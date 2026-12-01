@@ -392,6 +392,11 @@ test('Latest Models groups only selected OpenPix routes and leaves legacy models
  const ctx=vm.createContext({$:()=>select,customSelectSearchable:()=>true,syncCustomSelect(){},modelPickerOptionHtml:(_id,m,i)=>'<button data-index="'+i+'">'+m.textContent+'</button>'});
  vm.runInContext(studio.slice(start,end),ctx);ctx.rebuildCustomSelect('model');
  assert.match(markup,/<details[^>]*data-group-label="Latest Models"/);
+ assert.match(markup,/<summary class="model-picker-group-header">/);
+ assert.match(markup,/class="model-picker-group-name">Latest Models/);
+ assert.match(markup,/class="model-picker-group-count">2 models/);
+ assert.match(markup,/class="model-picker-group-chevron"/);
+ assert.match(markup,/class="model-picker-group-icon"/);
  const [group,flat]=markup.split('</details>');
  assert.match(group,/Kling 4.0 Flash/);assert.match(group,/Magi 2/);assert.match(flat,/Existing/);assert.doesNotMatch(markup,/Retired/);
 });
