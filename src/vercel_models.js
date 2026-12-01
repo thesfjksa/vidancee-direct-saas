@@ -171,6 +171,7 @@ function selection(model,input={}) {
   }
   const duration=choose(input.duration===undefined?undefined:Number(input.duration),model.durations,model.defaultDuration,'duration');
   const resolution=choose(input.resolution,model.resolutions,model.defaultResolution,'resolution');
+  if (model.openpix?.resolutionDurations&&!model.openpix.resolutionDurations[resolution]?.includes(duration)) fail('Unsupported duration for this resolution.');
   if (model.puream && !model.puream.tiers?.[resolution]?.durations.includes(duration)) fail('Unsupported duration for this resolution.');
   const generationMode=model.modes?.length?choose(input.generationMode,model.modes,model.defaultMode,'generation mode'):null;
   if (input.generationMode&&!model.modes?.length) fail('This model does not support a mode switch.');

@@ -5,6 +5,7 @@ const { ArgoLinkQueue } = require('./argolink_queue.js');
 const { HiggsfieldQueue } = require('./higgsfield_queue.js');
 const { LongAiQueue } = require('./longai_queue.js');
 const { PureamQueue } = require('./puream_queue.js');
+const {OpenPixQueue}=require('./openpix_queue');
 const { HuiquQueue } = require('./huiqu_queue.js');
 const { WxksaiQueue } = require('./wxksai_queue.js');
 const { SluiceQueue } = require('./sluice_queue.js');
@@ -85,6 +86,7 @@ class GenerationWorker {
     this.wxksaiQueue = new WxksaiQueue();
     this.pureamQueue = new PureamQueue();
     this.huiquQueue = new HuiquQueue();
+    this.openpixQueue = new OpenPixQueue();
     // Omni Flash on Vidancee.
     this.vidanceeQueue = new VidanceeQueue();
     this.aividQueue = new AividQueue();
@@ -160,6 +162,7 @@ class GenerationWorker {
     this.wxksaiQueue.start();
     this.pureamQueue.start();
     this.huiquQueue.start();
+    this.openpixQueue.start();
     this.vidanceeQueue.start();
     this.aividQueue.start();
     this.upscaleQueue.start();
@@ -183,6 +186,7 @@ class GenerationWorker {
     this.wxksaiQueue.stop();
     this.pureamQueue.stop();
     this.huiquQueue.stop();
+    this.openpixQueue.stop();
     this.vidanceeQueue.stop();
     this.aividQueue.stop();
     this.upscaleQueue.stop();

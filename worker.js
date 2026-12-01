@@ -63,8 +63,9 @@ function shutdown(signal){
     Promise.resolve(worker?.longAiQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0),
     Promise.resolve(worker?.pureamQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0),
     Promise.resolve(worker?.huiquQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0),
-    Promise.resolve(worker?.aividQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0)]).then(([left,,argoLeft,higgsfieldLeft,upscaleLeft,sluiceLeft,,longAiLeft,pureamLeft,huiquLeft])=>{
-    left=(left||0)+(argoLeft||0)+(higgsfieldLeft||0)+(upscaleLeft||0)+(sluiceLeft||0)+(longAiLeft||0)+(pureamLeft||0)+(huiquLeft||0)+(worker?.smartImageTasks?.size||0);
+    Promise.resolve(worker?.openpixQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0),
+    Promise.resolve(worker?.aividQueue?.drain?.(SHUTDOWN_DRAIN_MS)).catch(()=>0)]).then(([left,,argoLeft,higgsfieldLeft,upscaleLeft,sluiceLeft,,longAiLeft,pureamLeft,huiquLeft,openpixLeft])=>{
+    left=(left||0)+(argoLeft||0)+(higgsfieldLeft||0)+(upscaleLeft||0)+(sluiceLeft||0)+(longAiLeft||0)+(pureamLeft||0)+(huiquLeft||0)+(openpixLeft||0)+(worker?.smartImageTasks?.size||0);
     if(left)console.warn('[worker] exiting with',left,'image request(s) still running');
     setTimeout(()=>process.exit(0),150).unref();
   });
@@ -95,6 +96,7 @@ healthServer=http.createServer((req,res)=>{
       longAiPolling:worker.longAiQueue.health(),
       newModelPolling:worker.pureamQueue.health(),
       newlyListedPolling:worker.huiquQueue.health(),
+      latestPolling:worker.openpixQueue.health(),
       vidanceePolling:worker.vidanceeQueue.health(),
       aividPolling:worker.aividQueue.health(),
       upscalePolling:worker.upscaleQueue.health(),

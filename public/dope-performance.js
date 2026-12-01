@@ -5,33 +5,36 @@
     dope: { refreshMs: 10 * 60 * 1000 },
     api888: { refreshMs: 10 * 60 * 1000 },
     new: { refreshMs: 10 * 60 * 1000 },
+    latest: { refreshMs: 60 * 1000 },
     huiqu: { refreshMs: 10 * 60 * 1000 },
   };
-  const sourceName = id => id?.startsWith('huiqu_')?'huiqu':id?.startsWith('new_')?'new':id?.startsWith('api888_')?'api888':'dope';
+  const sourceName = id => id?.startsWith('latest_')?'latest':id?.startsWith('huiqu_')?'huiqu':id?.startsWith('new_')?'new':id?.startsWith('api888_')?'api888':'dope';
   const sourceFor = id => sources[sourceName(id)];
   const metricsFor = id => sourceFor(id).snapshot?.models[id];
 
   function describe(id, card = false) {
     const { snapshot } = sourceFor(id);
     const metrics = metricsFor(id);
-    const heading = sourceName(id)==='huiqu'&&metrics?.source!=='local'?'24h provider-reported performance': ['new','huiqu'].includes(sourceName(id))?'24h CMMTools performance':'24h performance';
+    const isLatest = sourceName(id)==='latest';
+    const heading = isLatest?'24h provider-reported performance':sourceName(id)==='huiqu'&&metrics?.source!=='local'?'24h provider-reported performance': ['new','huiqu'].includes(sourceName(id))?'24h CMMTools performance':'24h performance';
     if (!metrics) {
-      const status = !snapshot ? 'Loading…' : snapshot.stale ? 'Unavailable' : sourceName(id)==='huiqu'?'Not reported':'No data';
+      const status = !snapshot ? 'Loading…' : snapshot.stale ? 'Unavailable' : ['huiqu','latest'].includes(sourceName(id))?'Not reported':'No data';
       return card ? '<span class="model-picker-performance-heading">' + heading +
         '</span><span>' + status + '</span>' : heading + ' · ' + status;
     }
-    const seconds = Math.round(metrics.averageLatencyMs / 1000);
-    const latency = metrics.averageLatencyMs === null ? '—' :
+    const latencyMs = isLatest?metrics.p95LatencyMs:metrics.averageLatencyMs;
+    const seconds = Math.round(latencyMs / 1000);
+    const latency = latencyMs == null ? '—' :
       seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
     const success = metrics.successRate === null ? '—' : metrics.successRate.toFixed(2) + '%';
     if (card) {
       return '<span class="model-picker-performance-heading">' + heading + '</span>' +
         '<span class="model-picker-metric">Success <strong>' + success + '</strong></span>' +
-        '<span class="model-picker-metric">Avg latency <strong>' + latency + '</strong></span>' +
+        '<span class="model-picker-metric">'+(isLatest?'P95 latency':'Avg latency')+' <strong>' + latency + '</strong></span>' +
         (snapshot.stale && metrics.source!=='local' ? '<span class="model-picker-performance-stale">Last known</span>' : '') +
         (metrics.local ? '<span class="model-picker-metric">CMMTools: '+metrics.local.successRate.toFixed(2)+'% · '+metrics.local.samples+' jobs</span>' : '');
     }
-    return heading + ' · ' + success + ' success · ' + latency + ' avg latency' +
+    return heading + ' · ' + success + ' success · ' + latency + (isLatest?' P95 latency':' avg latency') +
       (snapshot.stale ? ' · Last known' : '');
   }
 
@@ -47,7 +50,7 @@
     }));
     // Fast failures must not outrank successful jobs.
     const tier = metrics => metrics?.successRate > 0 ? 0 : metrics ? 1 : 2;
-    const latency = metrics => metrics?.averageLatencyMs ?? Infinity;
+    const latency = metrics => metrics?.p95LatencyMs ?? metrics?.averageLatencyMs ?? Infinity;
     items.sort((a, b) => tier(a.metrics) - tier(b.metrics) ||
       latency(a.metrics) - latency(b.metrics) ||
       (b.metrics?.successRate ?? -1) - (a.metrics?.successRate ?? -1) ||
@@ -97,7 +100,7 @@
   window.sortDopePerformanceOptions = sortOptions;
   window.modelPerformanceMarkup = window.dopePerformanceMarkup = function (modelId, card = false) {
     const id = String(modelId || '').replace(/^wxksai_/, 'dope_');
-    if (!/^(dope|api888|new|huiqu)_[a-zA-Z0-9_]+$/.test(id)) return '';
+    if (!/^(dope|api888|new|huiqu|latest)_[a-zA-Z0-9_]+$/.test(id)) return '';
     void refresh(sourceName(id));
     if (card) return '<span class="model-picker-performance" data-dope-performance-card data-dope-performance="' +
       id + '">' + describe(id, true) + '</span>';

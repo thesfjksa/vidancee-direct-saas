@@ -200,6 +200,8 @@ const { isSluiceModel, sluiceMediaModels, fetchSluiceCatalog } = require('./src/
 const { isLongAiModel, longAiMediaModel } = require('./src/longai_models.js');
 const { isPureamModel, pureamMediaModels } = require('./src/puream_models.js');
 const { PureamClient } = require('./src/provider/puream.js');
+const {isOpenPixModel,validateMode:validateOpenPixMode}=require('./src/openpix_catalog');
+const {OpenPixClient}=require('./src/provider/openpix');
 const { isHuiquModel } = require('./src/huiqu_models.js');
 const { HuiquGroupPool } = require('./src/provider/huiqu.js');
 const {activeCredential:huiquActiveCredential,credentials:huiquCredentials}=require('./src/huiqu_credentials');
@@ -424,7 +426,7 @@ function adminAuthorized(req) {
   if (!supplied || !adminToken || supplied.length !== adminToken.length) return false;
   return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminToken));
 }
-const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
+const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
 const { visibleProviderAccess } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -652,6 +654,11 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('sluice',()=>publicProviderCatalog('sluice',{creditsPerUsd:providerSettings.sluice.customerCreditsPerUsd}));
     video=[...video,...catalog.video];
   }
+  if(access.openpix && providerSettings.openpix?.active){
+    const settings=await getProviderSettings(),client=new OpenPixClient(settings);
+    const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[]}}));
+    video.push(...catalog.video);
+  }
   if(access.huiqu && providerSettings.huiqu?.active){
     const settings=await getProviderSettings();
     const catalog=await safeCatalog('huiqu',()=>publicProviderCatalog('huiqu',{transform:m=>huiquActiveCredential(settings,m.huiqu?.credential)?m:{...m,resolutions:[]}}));
@@ -788,6 +795,13 @@ async function quoteModelForUser(userId,body){
       return {cost,isEstimate};
     }
     return {cost:getCost(String(body.model),Number(body.duration),body.resolution||null),isEstimate:false};
+  }
+  if(isOpenPixModel(body.model)&&mediaType==='video'){
+    if(!access.openpix||!providerSettings.openpix?.active)throw httpError(403,'This model source is unavailable.');
+    const model=await getProviderModelByPublicId('openpix',String(body.model),'video'),settings=await getProviderSettings();
+    if(!model?.ready||!new OpenPixClient(settings).key(model.openpix)||model.openpix.usdPerCredit!==settings.openpixUsdPerCredit)throw httpError(404,'This model is unavailable.');
+    validateReferences(model,body,{forQuote:true});
+    return {cost:quoteGateway(model,body,providerSettings.openpix.creditsPerUsd).cost,isEstimate:false};
   }
   if(isHuiquModel(body.model) && mediaType==='video'){
     if(!access.huiqu || !providerSettings.huiqu?.active)throw httpError(403,'This model source is unavailable for your account.');
@@ -1001,6 +1015,16 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     });
   }
 
+  if(!cartoonOptions&&isOpenPixModel(requestedModel)){
+    if(!customerAccess.openpix||!providerSettings.openpixEnabled)throw httpError(503,'This model is unavailable.');
+    const model=await getProviderModelByPublicId('openpix',requestedModel,'video');
+    if(!model?.ready||!new OpenPixClient(providerSettings).key(model.openpix)||model.openpix.usdPerCredit!==providerSettings.openpixUsdPerCredit)throw httpError(404,'This model is unavailable.');
+    validateReferences(model,body);
+    const quote=quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD);
+    const reuse=typeof body.reuseImageIds==='string'?JSON.parse(body.reuseImageIds):body.reuseImageIds||[];
+    try{validateOpenPixMode(model,quote.duration,(body.images||[]).length+reuse.length);}catch(e){throw httpError(400,e.message);}
+    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'openpix',dynamicModel:true,defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',generationOptions:{...quote,model}});
+  }
   if(!cartoonOptions&&isHuiquModel(requestedModel)){
     if(!customerAccess.huiqu||!providerSettings.huiquEnabled||!huiquCredentials(providerSettings,{activeOnly:true}).length)throw httpError(503,'This video model is currently unavailable.');
     const model=await getProviderModelByPublicId('huiqu',requestedModel,'video');
@@ -1541,7 +1565,7 @@ const server=http.createServer(async (req,res)=>{
         const providerSettings=await getAdminProviderSettings();
         generationBackendReady=Boolean(
           providerSettings.vgenv.active ||
-          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active
+          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.openpix?.active
         );
         imageGenerationReady=Boolean(providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
@@ -1600,6 +1624,13 @@ const server=http.createServer(async (req,res)=>{
       return sendJson(res,200,{...performance,models:Object.fromEntries(Object.entries(performance.models).map(([id,stats])=>[customerNewModelId(id),stats]).filter(([id])=>visible.has(id)))});
     }
 
+    if(req.method==='GET'&&routePath==='/api/latest-performance'){
+      requireDatabase();const user=await requireUser(req),access=await getVisibleUserProviderAccess(user.id);
+      if(!access.openpix)throw httpError(403,'Performance is unavailable.');
+      const [performance,catalog]=await Promise.all([require('./src/openpix_performance').openPixPerformance(),publicProviderCatalog('openpix')]);
+      const ids=new Set(catalog.video.map(m=>m.id));
+      return sendJson(res,200,{...performance,models:Object.fromEntries(Object.entries(performance.models).filter(([id])=>ids.has(id)))});
+    }
     if (req.method==='GET' && routePath==='/api/huiqu-performance') {
       requireDatabase();
       const user=await requireUser(req);
@@ -2430,6 +2461,11 @@ const server=http.createServer(async (req,res)=>{
             providerMessage:error.providerMessage||null});
         }
       }
+      if(req.method==='POST'&&['/admin/openpix/check','/admin/openpix/sync'].includes(routePath)){
+        requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models();
+        const stored=await syncProviderModels('openpix',models);
+        return sendJson(res,200,{ok:true,total:models.length,ready:stored.filter(m=>m.ready&&m.enabled&&m.available).length});
+      }
       if(req.method==='POST'&&['/admin/huiqu/check','/admin/huiqu/sync'].includes(routePath)){
         requireDatabase();
         const settings=await getProviderSettings();
@@ -2887,7 +2923,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){
@@ -2900,7 +2936,7 @@ const server=http.createServer(async (req,res)=>{
       if (req.method==='GET' && routePath==='/admin/provider-models') {
         requireDatabase();
         const provider=String(url.searchParams.get('provider')||'vercel');
-        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         let models=await listProviderModels(provider);
         if(provider==='api888'){
           const health=await loadApi888Health().catch(()=>null);
@@ -2935,7 +2971,7 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         const body=await readJson(req);
         const provider=String(body.provider||'vercel');
-        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         const model=await setProviderModelEnabled(provider,Number(providerModelMatch[1]),body.enabled===true);
         return sendJson(res,200,{ok:true,model});
       }

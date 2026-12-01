@@ -952,3 +952,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 
 
+
+### 2026-12-01 — OpenPix selected video models
+- Owner requested Kling 4.0 Flash, MiniMax H3, Seedance 2.5 D (upstream ID `seedance-2.5-line-h`, fixed per request), Magi 2, and Seedance 2.5 C (per second). Other provider inventory is admin-only; retired Puream/Huiqu groups stay hidden.
+- New neutral **Latest Models** group; provider public status feed supplies 24-hour success rate and P95 latency, never invented values. Public pricing catalog has 21 video entries; sync verifies exact model access using separate Video and Seedance Video keys. Actual USD per quota credit must be configured; never assume quota denomination is cash.
+- Implemented durable v2 receipt polling and no automatic resubmission of an ambiguous paid request. The first implementation supports text/image references conservatively; unimplemented audio/video references are not advertised.
+- Verification: focused catalog, billing, receipt and picker tests pass; full local suite before the last focused edits passed 782 tests, with one unrelated public image-download networking failure and two skipped tests. No paid generation or authenticated upstream access tested (keys not configured). Deployment pending CI and merge.

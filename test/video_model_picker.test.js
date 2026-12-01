@@ -381,3 +381,17 @@ test('Retired New and Newly Listed models stay absent even from stale picker dat
   assert.doesNotMatch(markup,/<details|Renamed by admin|Existing New|Wan/);
   assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[0]);
 });
+
+test('Latest Models groups only selected OpenPix routes and leaves legacy models flat',()=>{
+ const start=studio.indexOf('function rebuildCustomSelect(id){'),end=studio.indexOf('function syncCustomSelect(id){',start);
+ let markup='';
+ const options={querySelector:()=>null,querySelectorAll:()=>[],insertAdjacentHTML:(_p,html)=>markup=html};
+ const menu={querySelector:s=>s.includes('.model-picker-options')?options:null};
+ const wrap={querySelector:s=>s==='.custom-select-menu'?menu:null,classList:{toggle(){}}};
+ const select={options:[{value:'minimax_h3',textContent:'Existing'},{value:'latest_123',textContent:'Kling 4.0 Flash'},{value:'latest_456',textContent:'Magi 2'},{value:'huiqu_old',textContent:'Retired'}],selectedIndex:1,closest:()=>wrap};
+ const ctx=vm.createContext({$:()=>select,customSelectSearchable:()=>true,syncCustomSelect(){},modelPickerOptionHtml:(_id,m,i)=>'<button data-index="'+i+'">'+m.textContent+'</button>'});
+ vm.runInContext(studio.slice(start,end),ctx);ctx.rebuildCustomSelect('model');
+ assert.match(markup,/<details[^>]*data-group-label="Latest Models"/);
+ const [group,flat]=markup.split('</details>');
+ assert.match(group,/Kling 4.0 Flash/);assert.match(group,/Magi 2/);assert.match(flat,/Existing/);assert.doesNotMatch(markup,/Retired/);
+});

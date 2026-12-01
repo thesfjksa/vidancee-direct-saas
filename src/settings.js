@@ -16,6 +16,10 @@ const DEFAULTS = {
   puream_api_key: '',
   puream_enabled: 'true',
   puream_max_inflight: '1',
+  openpix_video_key: '',
+  openpix_seedance_key: '',
+  openpix_usd_per_credit: '0',
+  openpix_enabled: 'false',
   huiqu_api_key: '',
   huiqu_extra_credentials: '[]',
   huiqu_enabled: 'true',
@@ -215,6 +219,10 @@ async function getProviderSettings(db = getPool()) {
     pureamApiKey: String(read('puream_api_key') || '').trim(),
     pureamEnabled: asBool(read('puream_enabled')),
     pureamMaxInflight: Math.max(1,Math.min(5,Number(read('puream_max_inflight')||1))),
+    openpixVideoKey: String(read('openpix_video_key')||'').trim(),
+    openpixSeedanceKey: String(read('openpix_seedance_key')||'').trim(),
+    openpixUsdPerCredit: Number(read('openpix_usd_per_credit')||0),
+    openpixEnabled: asBool(read('openpix_enabled')),
     huiquApiKey: String(read('huiqu_api_key') || '').trim(),
     huiquExtraCredentials: require('./huiqu_credentials').parseExtra(read('huiqu_extra_credentials')),
     huiquEnabled: asBool(read('huiqu_enabled')),
@@ -285,6 +293,7 @@ async function getAdminProviderSettings() {
       enabled: s.pureamEnabled, active: Boolean(s.pureamEnabled && s.pureamApiKey),
       maxInflight: s.pureamMaxInflight, creditsPerUsd: CREDITS_PER_USD,
     },
+    openpix: {enabled:s.openpixEnabled,configured:!!(s.openpixVideoKey||s.openpixSeedanceKey),active:!!(s.openpixEnabled&&(s.openpixVideoKey||s.openpixSeedanceKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
     huiqu: {
       baseUrl: require('./huiqu_models.js').BASE_URL,
       apiKeyConfigured: Boolean(s.huiquApiKey), configured: require('./huiqu_credentials').credentials(s,{activeOnly:true}).length>0,
@@ -422,6 +431,19 @@ async function updateProviderSettings(input = {}) {
   for(const update of pureamUpdates)await put(...update);
   if(input.clearPureamApiKey===true)await del('puream_api_key');
   else if(input.pureamApiKey?.trim())await put('puream_api_key',input.pureamApiKey.trim(),true);
+  for(const [field,key] of [['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key']]){
+    if(Object.hasOwn(input,field)&&(typeof input[field]!=='string'||input[field].length>512||/\s/.test(input[field].trim())))throw Object.assign(Error('Invalid video API key'),{statusCode:400});
+    if(input[field]?.trim())await put(key,input[field].trim(),true);
+  }
+  if(Object.hasOwn(input,'openpixUsdPerCredit')){
+    const n=Number(input.openpixUsdPerCredit);
+    if(!Number.isFinite(n)||n<0||n>100)throw Object.assign(Error('Invalid quota-credit cost'),{statusCode:400});
+    await put('openpix_usd_per_credit',String(n));
+  }
+  if(Object.hasOwn(input,'openpixEnabled')){
+    if(typeof input.openpixEnabled!=='boolean')throw Object.assign(Error('Invalid provider enabled setting'),{statusCode:400});
+    await put('openpix_enabled',String(input.openpixEnabled));
+  }
   const huiquUpdates=[];
   if ('huiquEnabled' in input) {
     if (typeof input.huiquEnabled !== 'boolean') throw Object.assign(new Error('Huiqu enabled must be boolean.'),{statusCode:400});

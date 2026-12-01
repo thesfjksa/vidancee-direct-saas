@@ -85,6 +85,7 @@
     el('providerSaveFooter').hidden = key === 'aivid';
     if (key === 'longai') loadLongAiPrices();
     if (key === 'puream') loadPureamModels();
+    if (key === 'openpix') loadOpenPixModels();
     if (key === 'huiqu') loadHuiquModels();
   };
   setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); } }, 10*60*1000);
