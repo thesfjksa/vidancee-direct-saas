@@ -1,0 +1,41 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {inventory,publicId,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,validateMode,mediaRole}=require('../src/openpix_catalog');
+const {parsePerformance}=require('../src/openpix_performance');
+const {OpenPixClient}=require('../src/provider/openpix');
+const rows={success:true,group_ratio:{[VIDEO_GROUP]:1,[SEEDANCE_GROUP]:1},data:[
+ {model_name:'kling-v4.0-flash',enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],quota_type:1,model_price:.08},
+ {model_name:'magi-2-line-a',enable_groups:[SEEDANCE_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 1.80)'},
+ {model_name:'seedance-2.5-line-c',enable_groups:[SEEDANCE_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'u("resolution") == "480p" ? tier("480p", u("seconds") * 0.23) : tier("720p", u("seconds") * 0.35)'},
+ {model_name:'gemini-omni-flash',enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 0.66)'},
+]};
+const accounts={[VIDEO_GROUP]:{ids:new Set(['kling-v4.0-flash','gemini-omni-flash']),fingerprint:'v'},[SEEDANCE_GROUP]:{ids:new Set(['magi-2-line-a','seedance-2.5-line-c']),fingerprint:'s'}};
+test('catalog reads exact video prices without assuming quota currency',()=>{
+ const list=inventory(rows);assert.equal(list.length,4);assert.equal(list[0].price.credits,.08);assert.equal(list[1].price.credits,1.8);assert.equal(list[2].price.creditsByResolution['720p'],.35);
+ assert.equal(mediaModels(rows,accounts,0).filter(m=>m.options.adapterSupported).length,0);
+ const models=mediaModels(rows,accounts,.1);assert.equal(models.filter(m=>m.options.adapterSupported).length,3);
+ assert.equal(models[0].options.pricing.video_duration_prices[0].cost,.008);
+ assert.equal(mediaModels(rows,{},.1).filter(m=>m.options.adapterSupported).length,0);
+});
+test('Kling Flash separates first-frame from eleven-second reference fusion',()=>{
+ const row=mediaModels(rows,accounts,.1)[0],model={...row.options,providerModelId:row.providerModelId};
+ assert.throws(()=>validateMode(model,11,0));assert.throws(()=>validateMode(model,5,2));
+ assert.equal(mediaRole(model,10,0,1),'first_frame');assert.equal(mediaRole(model,11,0,1),'reference_image');
+});
+test('status metrics preserve missing samples, use exact model ID and 24h P95',()=>{
+ const result=parsePerformance({schema_version:2,generated_at:1,groups:[{group:VIDEO_GROUP,models:[
+  {model:'kling-v4.0-flash',windows:{'24h':{success_rate:98.5,p95_latency_s:1413}}},
+  {model:'gemini-omni-flash',windows:{'24h':{success_rate:null,p95_latency_s:null}}}
+ ]}]});
+ assert.deepEqual(result.models[publicId('kling-v4.0-flash')],{successRate:98.5,p95LatencyMs:1413000,source:'provider'});
+ assert.equal(result.models[publicId('gemini-omni-flash')],undefined);
+});
+test('paid submission uses durable receipt identifier and documented media role',async()=>{
+ let call;const client=new OpenPixClient({openpixVideoKey:'test'},{fetchImpl:async(url,opts)=>{call={url,opts};return new Response(JSON.stringify({remote_id:'task'}));}});
+ const row=mediaModels(rows,accounts,.1)[0];
+ await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt:'boat',duration:10,resolution:'720p',aspectRatio:'16:9'},[{url:'https://example.com/img.jpg'}],'test');
+ assert.equal(call.url,'https://openpix.cc/v2/videos/requests/receipt');
+ assert.deepEqual(JSON.parse(call.opts.body).media,[{role:'first_frame',url:'https://example.com/img.jpg'}]);
+ assert.equal(call.opts.headers.authorization,'Bearer test');
+});

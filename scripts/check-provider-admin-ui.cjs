@@ -177,7 +177,7 @@ const {renderAdminPage}=require('../src/page_assets');
   await page.locator('#providerSourceSearch').fill('voice');
   assert.equal(await page.locator('[data-source-key]:visible').count(), 1);
   await page.locator('#providerSourceSearch').fill('');
-  assert.equal(await page.locator('[data-source-key]:visible').count(), 15);
+  assert.equal(await page.locator('[data-source-key]:visible').count(), 16);
   assert.equal(await page.locator('[data-source-key="enhancer"]').count(), 0);
   assert.equal(await page.locator('[data-provider-source="enhancer"]').count(), 0);
   assert.equal(await page.locator('#providerSourceSelect option[value="enhancer"]').count(), 0);
