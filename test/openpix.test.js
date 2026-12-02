@@ -143,3 +143,37 @@ test('OpenPix defers only unsent jobs and coalesces catalog reads',async()=>{
  await queue.deferUnsent({execute:async(sql,args)=>writes.push({sql,args})},{id:'queued-job'});
  assert.match(writes[0].sql,/provider_operation IS NULL/);assert.deepEqual(writes[0].args,['queued-job']);
 });
+
+test('OpenPix admin recovery checks the original receipt and never starts a new paid task',async()=>{
+ const {openpixRecoveryEligible,manageOpenPixRecovery}=require('../src/openpix_queue');
+ const job={id:'original-receipt',provider:'openpix',media_type:'video',status:'submitted',provider_job_id:null,refunded_at:null,credits_cost:318.15,provider_operation:JSON.stringify({requestId:'original-receipt',group:'video',credential:'a'.repeat(64)})};
+ let locked=false,acquired=1,refunds=0,reads=0,taskId='task-original',state='accepted';
+ const db={getConnection:async()=>({
+   query:async sql=>{if(sql.includes('GET_LOCK')){locked=acquired===1;return [[{acquired}]];}if(sql.includes('RELEASE_LOCK')){locked=false;return [[{}]];}return [[job]];},
+   execute:async(sql,args)=>{assert.equal(locked,true);assert.match(sql,/provider_job_id/);assert.deepEqual(args,['task-original',job.id]);job.provider_job_id=args[0];return [{affectedRows:1}];},release(){}
+ })};
+ const client={key:()=> 'key',receipt:async id=>{assert.equal(id,job.id);reads++;return {state,remote_id:taskId};},status:async id=>{assert.equal(id,'task-original');return {status:'completed'};},submit:async()=>{throw Error('must not submit');}};
+ const refund=async(id,status,message,cost)=>{assert.equal(locked,true);assert.equal(id,job.id);assert.equal(status,'submit_error');assert.equal(cost,0);refunds++;job.refunded_at='now';return true;};
+ const deps={client,refund},confirmed={confirmedNoAcceptedTask:true,confirmedNoCharge:true,confirmedFinalSettlement:true};
+ assert.equal(openpixRecoveryEligible(job),true);assert.equal(openpixRecoveryEligible({...job,status:'submitting'}),false);assert.equal(openpixRecoveryEligible({...job,provider:'other'}),false);
+ assert.equal((await manageOpenPixRecovery(db,job.id,'check',{},deps)).taskStatus,'completed');
+ await assert.rejects(manageOpenPixRecovery(db,job.id,'reconcile',confirmed,deps),/accepted or unresolved/);
+ assert.equal((await manageOpenPixRecovery(db,job.id,'recover',{},deps)).collectionQueued,true);
+ const previousReads=reads;assert.equal((await manageOpenPixRecovery(db,job.id,'check',{},deps)).taskId,'task-original');assert.equal(reads,previousReads);
+ job.provider_job_id=null;taskId=null;state='dispatching';
+ await assert.rejects(manageOpenPixRecovery(db,job.id,'reconcile',confirmed,deps),/accepted or unresolved/);
+ state='unknown';await assert.rejects(manageOpenPixRecovery(db,job.id,'recover',{},deps),/No verified original/);
+ await assert.rejects(manageOpenPixRecovery(db,job.id,'reconcile',{confirmedNoCharge:true},deps),e=>e.statusCode===400);
+ acquired=0;await assert.rejects(manageOpenPixRecovery(db,job.id,'reconcile',confirmed,deps),/busy/);acquired=1;
+ assert.equal((await manageOpenPixRecovery(db,job.id,'reconcile',confirmed,deps)).creditsRefunded,318.15);
+ await assert.rejects(manageOpenPixRecovery(db,job.id,'reconcile',confirmed,deps),/Only active/);
+ assert.equal(refunds,1);assert.equal(locked,false);
+});
+test('OpenPix recovery distinguishes a missing receipt from transient upstream errors',async()=>{
+ const {inspectOriginalOpenPix}=require('../src/openpix_queue');
+ const job={provider_operation:JSON.stringify({requestId:'original-receipt'})};
+ const client={key:()=> 'key',receipt:async()=>{throw Object.assign(Error('not found'),{providerStatus:404});}};
+ assert.equal((await inspectOriginalOpenPix(job,client)).receiptState,'not_found');
+ await assert.rejects(inspectOriginalOpenPix(job,{...client,receipt:async()=>{throw Error('reset');}}),e=>e.statusCode===503);
+ await assert.rejects(inspectOriginalOpenPix(job,{...client,key:()=>null}),/credential/);
+});
