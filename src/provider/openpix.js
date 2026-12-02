@@ -20,11 +20,14 @@ class OpenPixClient{
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
       let payload;
-      if(body&&[400,422].includes(response.status)){
+      if(body&&[400,409,422,429,502,503,504].includes(response.status)){
         try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
       }else await response.body?.cancel?.();
-      const rejectedPrompt=!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
-      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt});
+      const retryHeader=response.headers.get('retry-after'),seconds=Number(retryHeader);
+      const retryAfterMs=retryHeader?(Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retryHeader)-Date.now())||0):0;
+      const rawTask=remoteTask(payload),remoteTaskId=typeof rawTask==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(rawTask)?rawTask:null;
+      const rejectedPrompt=[400,422].includes(response.status)&&!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
+      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId});
     }
     return response;
   }
