@@ -34,7 +34,7 @@ function contract(id){
   if(id==='kling-v4.0')return {durations:[5,6],resolutions:['720p'],images:10,kling:true};
   if(id==='kling-v3.0')return {durations:[10],resolutions:['720p'],images:2,kling:true};
   if(id==='kling-v2.6'||id==='kling-v2.1')return {durations:[5,10],resolutions:['720p'],images:1,kling:true,required:id==='kling-v2.1'};
-  if(id==='MiniMax-H3')return {durations:[...range(2,15),20,30],resolutions:['768p','672p'],resolutionDurations:{'768p':range(2,15),'672p':[20,30]},images:9};
+  if(id==='MiniMax-H3')return {durations:[...range(2,15),20,30],resolutions:['768p','672p'],resolutionDurations:{'768p':range(2,15),'672p':[20,30]},defaultDuration:30,defaultResolution:'672p',images:9};
   if(id==='magi-2-line-a')return {durations:range(4,12),resolutions:['1080p'],images:10};
   if(/^seedance-2\.5-line-[abch]$/.test(id))return {durations:range(4,30),resolutions:id.endsWith('-h')?['720p']:['480p','720p'],images:30};
   if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id))return {durations:range(5,15),resolutions:['480p','720p'],images:9};
@@ -55,7 +55,7 @@ function mediaModels(pricing,accounts,usdPerCredit){
     }
     return {providerModelId:row.providerModelId,publicModelId:row.id,label:LABELS[row.providerModelId]||row.providerModelId,mediaType:'video',options:{
       catalogVerified:true,adapterSupported:!reason,setupReason:reason,eligibility:{status:accessible?'eligible':'ineligible'},gatewayType:'video',
-      pricing,durations,resolutions,aspectRatios:['16:9','9:16'],defaultDuration:durations.includes(5)?5:durations[0],defaultResolution:resolutions[0],defaultAspectRatio:'16:9',
+      pricing,durations,resolutions,aspectRatios:['16:9','9:16'],defaultDuration:spec?.defaultDuration??(durations.includes(5)?5:durations[0]),defaultResolution:spec?.defaultResolution??resolutions[0],defaultAspectRatio:'16:9',
       inputLimits:{text:{max_chars:OPENPIX_PROMPT_CHARS}},referenceCapabilities:{textOnly:!spec?.required,totalMax:limit,image:ref(limit,spec?.required?1:0),video:ref(0),audio:ref(0)},
       supportedOperations:[...(spec?.required?[]:['text-to-video']),...(limit?['reference-to-video']:[])],openpix:{...spec,group:row.group,credential:account?.fingerprint,usdPerCredit,accessible}
     }};
