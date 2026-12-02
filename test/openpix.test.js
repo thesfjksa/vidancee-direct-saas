@@ -102,10 +102,10 @@ test('MiniMax H3 defaults to the supported 30s at 672p with unchanged short tier
  assert.equal(request.duration,30);assert.equal(request.resolution,'672p');
 });
 
-test('OpenPix allows two local jobs and preserves accepted task IDs across receipt failures',async()=>{
+test('OpenPix uses adaptive local capacity and preserves accepted task IDs across receipt failures',async()=>{
  const {OpenPixQueue}=require('../src/openpix_queue');
- const queue=new OpenPixQueue(),writes=[],statuses=[];
- assert.equal(queue.maxInflight(),2);
+ const queue=new OpenPixQueue({maxConcurrency:100}),writes=[],statuses=[];
+ assert.equal(queue.maxInflight(),10);
  const db={execute:async(sql,args)=>writes.push({sql,args})};
  const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
  const client={key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async id=>{statuses.push(id);return {status:'in_progress'};}};
@@ -113,4 +113,33 @@ test('OpenPix allows two local jobs and preserves accepted task IDs across recei
  assert.ok(writes.some(w=>w.sql.includes('provider_job_id=?')&&w.args[0]==='task'));
  await queue.pollJob(db,{...client,receipt:async()=>{throw Error('Receipt unavailable');}},{...job,provider_job_id:'task'});
  assert.deepEqual(statuses,['task','task']);
+});
+
+test('OpenPix capacity grows toward configured ceiling and honors upstream throttling',()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const queue=new OpenPixQueue({maxConcurrency:100});
+ assert.equal(queue.maxInflight(),10);queue.accepted();assert.equal(queue.maxInflight(),11);
+ queue.accepted();assert.equal(queue.maxInflight(),11);
+ queue.throttled({providerStatus:429,retryAfterMs:90000});
+ assert.equal(queue.maxInflight(),0);assert.equal(queue.pollBatchSize(),0);assert.equal(queue.concurrency,5);
+ assert.ok(queue.cooldownUntil>=Date.now()+89000);
+ queue.throttled({providerStatus:429});assert.equal(queue.concurrency,5);
+ queue.cooldownUntil=0;queue.nextIncreaseAt=0;queue.accepted();assert.equal(queue.maxInflight(),6);
+ const cap=new OpenPixQueue({maxConcurrency:10});cap.accepted();assert.equal(cap.maxInflight(),10);
+ assert.equal(cap.pollBatchSize(),3);cap.tasks.add('busy');assert.equal(cap.pollBatchSize(),2);
+});
+test('OpenPix retains task ID from ambiguous 409 and Retry-After on 429',async()=>{
+ const conflict=new OpenPixClient({},{fetchImpl:async()=>new Response(JSON.stringify({error:{data:{task_id:'original-task'}}}),{status:409})});
+ await assert.rejects(conflict.request('/v2/videos/requests/receipt','test',{}),e=>e.remoteTaskId==='original-task'&&e.providerStatus===409);
+ const limited=new OpenPixClient({},{fetchImpl:async()=>new Response('{}',{status:429,headers:{'Retry-After':'90'}})});
+ await assert.rejects(limited.request('/v2/videos/requests/receipt','test'),e=>e.retryAfterMs===90000&&e.providerStatus===429);
+});
+test('OpenPix defers only unsent jobs and coalesces catalog reads',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const queue=new OpenPixQueue(),writes=[];let calls=0;
+ const client={models:async()=>{calls++;return ['model'];}};
+ const results=await Promise.all([queue.models(client),queue.models(client)]);
+ assert.equal(calls,1);assert.deepEqual(results,[['model'],['model']]);
+ await queue.deferUnsent({execute:async(sql,args)=>writes.push({sql,args})},{id:'queued-job'});
+ assert.match(writes[0].sql,/provider_operation IS NULL/);assert.deepEqual(writes[0].args,['queued-job']);
 });
