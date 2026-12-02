@@ -74,8 +74,8 @@ test('confirmed receipt and task prompt-length failures refund with a specific m
  const calls=[],queue=new OpenPixQueue({refund:async(...args)=>calls.push(args)});
  const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
  await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'rejected',error:{message:'Prompt too long'}})},job);
- await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
- await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job);
+ await queue.pollJob({execute:async()=>{}}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
+ await assert.rejects(queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job),/reconciliation/);
  assert.deepEqual(calls,[['job','failed',PROMPT_LENGTH_MESSAGE,null],['job','failed',PROMPT_LENGTH_MESSAGE,null]]);
 });
 
@@ -100,4 +100,17 @@ test('MiniMax H3 defaults to the supported 30s at 672p with unchanged short tier
  let request;const client=new OpenPixClient({},{fetchImpl:async(url,opts)=>{request=JSON.parse(opts.body);return new Response(JSON.stringify({remote_id:'task'}));}});
  await client.submit('receipt',model,{...selection(model,{}),prompt:'test'},[],'test');
  assert.equal(request.duration,30);assert.equal(request.resolution,'672p');
+});
+
+test('OpenPix allows two local jobs and preserves accepted task IDs across receipt failures',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const queue=new OpenPixQueue(),writes=[],statuses=[];
+ assert.equal(queue.maxInflight(),2);
+ const db={execute:async(sql,args)=>writes.push({sql,args})};
+ const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
+ const client={key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async id=>{statuses.push(id);return {status:'in_progress'};}};
+ await queue.pollJob(db,client,job);
+ assert.ok(writes.some(w=>w.sql.includes('provider_job_id=?')&&w.args[0]==='task'));
+ await queue.pollJob(db,{...client,receipt:async()=>{throw Error('Receipt unavailable');}},{...job,provider_job_id:'task'});
+ assert.deepEqual(statuses,['task','task']);
 });
