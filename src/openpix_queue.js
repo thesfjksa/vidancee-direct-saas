@@ -9,7 +9,9 @@ class OpenPixQueue extends VercelQueue{
   constructor(opts={}){super({...opts,provider:'openpix'});}
   apiKey(s){return s.openpixVideoKey||s.openpixSeedanceKey?createHash('sha256').update(JSON.stringify([s.openpixVideoKey,s.openpixSeedanceKey,s.openpixUsdPerCredit])).digest('hex'):'';}
   sourceEnabled(s){return !!(s.openpixEnabled&&s.openpixUsdPerCredit>0);}
-  maxInflight(){return 1;}
+  // A single stalled receipt must not block every other customer. This is a
+  // conservative local limit, not a claim about upstream concurrency.
+  maxInflight(){return 2;}
   timeoutFor(){return Infinity;}
   async runOnce(db=getPool(),settings=null){
     const s=settings||await this.getSettings(),signature=this.apiKey(s);
@@ -34,23 +36,34 @@ class OpenPixQueue extends VercelQueue{
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
     if(!result.affectedRows)return;
     // Once the durable receipt is recorded, no retry may submit a second job.
+    let taskId=null;
     try{
       const receipt=await client.submit(job.id,model,options,refs,key);
+      taskId=remoteTask(receipt)||null;
       if((receipt.state||receipt.data?.state)==='rejected'&&!remoteTask(receipt)&&promptLengthError(receipt))
         return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
     }catch(error){
       if(error.promptLengthRejected)return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
       // Receipt lookup is authoritative after ambiguous submission.
     }
-    await db.execute("UPDATE generations SET status='submitted',started_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[job.id]).catch(()=>{});
+    await db.execute("UPDATE generations SET status='submitted',provider_job_id=COALESCE(?,provider_job_id),started_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[taskId?String(taskId).slice(0,191):null,job.id]).catch(()=>{});
   }
   async pollJob(db,client,job){
     const op=JSON.parse(job.provider_operation||'{}'),key=client.key(op);
     if(!key)throw Error('Original provider key is unavailable.');
-    const receipt=await client.receipt(op.requestId,key),id=remoteTask(receipt);
+    let id=job.provider_job_id;
     if(!id){
-      if((receipt.state||receipt.data?.state)==='rejected'&&promptLengthError(receipt))return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
-      return;
+      const receipt=await client.receipt(op.requestId,key);
+      id=remoteTask(receipt);
+      if(!id){
+        const state=receipt.state||receipt.data?.state;
+        if(state==='rejected'&&promptLengthError(receipt))return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+        // Unknown/rejected receipts must be reconciled against upstream history
+        // and billing, not automatically refunded or resubmitted.
+        if(['unknown','rejected'].includes(state))throw Error('Original video submission requires provider receipt reconciliation.');
+        return;
+      }
+      await db.execute("UPDATE generations SET provider_job_id=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[String(id).slice(0,191),job.id]);
     }
     const task=await client.status(id,key),status=task.status||task.data?.status;
     if(status==='failed')return this.refund(job.id,'failed',promptLengthError(task)?PROMPT_LENGTH_MESSAGE:'Video generation failed. Credits were refunded.',null);
