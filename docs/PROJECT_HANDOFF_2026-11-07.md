@@ -1,3 +1,8 @@
+## 2 December 2026 — OpenPix prompt limits
+
+- Owner authorized a 10,000-character limit on every OpenPix video model, with a useful error if upstream rejects a prompt. Catalog and runtime prompt limit both use the same 10,000-character constant (including older cached rows). Full prompts are sent unchanged; other providers, pricing and reference limits are unchanged.
+- Only explicit prompt-length rejections or confirmed failed tasks receive the provider-neutral prompt-length refund message. Ambiguous submissions retain the durable receipt and are not automatically retried. Added mocked regressions for catalog, full payload, error classification and refund behavior. CI and web/worker production uptake must be verified; actual OpenPix per-model limits remain unconfirmed. No paid generation has been submitted.
+
 ## 28 November 2026 — Retire Huiqu Newly Listed submenu
 
 - Owner requested removal of Newly Listed and all of its models after repeated provider failures. Customer-facing access now denies Huiqu and the previously retired New provider, regardless of saved account or model visibility settings; the picker excludes stale public IDs and renders no provider submenu. Existing other models, credentials, history, and recovery of already accepted jobs are preserved. No paid requests. Updated Node/browser regression coverage; actual test execution and production deployment not yet verified.
