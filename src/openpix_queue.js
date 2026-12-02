@@ -18,7 +18,7 @@ class OpenPixQueue extends VercelQueue{
   // Grow with accepted traffic; back off on real provider throttling. The
   // ceiling is an operator setting, not a published upstream limit.
   maxInflight(){return Date.now()<this.cooldownUntil?0:this.concurrency;}
-  pollBatchSize(){return Math.max(0,3-this.tasks.size);}
+  pollBatchSize(){return Date.now()<this.cooldownUntil?0:Math.max(0,3-this.tasks.size);}
   throttled(error){
     if(error?.providerStatus!==429)return;
     const now=Date.now();
@@ -49,17 +49,23 @@ class OpenPixQueue extends VercelQueue{
     await db.execute("UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP() WHERE provider='openpix' AND provider_operation IS NOT NULL AND refunded_at IS NULL AND (status='queued' OR (status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE)))");
     return super.runOnce(db,s);
   }
+  async deferUnsent(db,job){
+    await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
+  }
   async submit(db,job,client){
     const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video');
     if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==options.model.openpix.credential)throw Error('Model access changed. Try again.');
-    const row=(await this.models(client)).find(m=>m.providerModelId===saved.providerModelId);
+    let rows;
+    try{rows=await this.models(client);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}
+    const row=rows.find(m=>m.providerModelId===saved.providerModelId);
     if(!row?.options.adapterSupported)throw Error('Model is no longer available.');
     const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'video'};
     if(quoteGateway(model,options).sourceUsd>Number(job.provider_cost)+1e-6)throw Error('Price changed. Refresh and try again.');
     const key=client.key(model.openpix),refs=await this.references(db,job);
     require('./openpix_catalog').validateMode(model,options.duration,refs.length);
+    if(Date.now()<this.cooldownUntil)return this.deferUnsent(db,job);
     const op={requestId:job.id,group:model.openpix.group,credential:model.openpix.credential};
-    const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
+    const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
     if(!result.affectedRows)return;
     // Once the durable receipt is recorded, no retry may submit a second job.
     let taskId=null;
