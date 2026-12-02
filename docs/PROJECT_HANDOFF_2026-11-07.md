@@ -1,3 +1,8 @@
+## 2 December 2026 — OpenPix MiniMax H3 default duration
+
+- Owner reported the picker stops at 15s. Existing route contract allows 2–15s at 768p and 20/30s at 672p; default resolution was 768p. Set 30s/672p as default in catalog and eligible cached model rows, without changing prices, supported combinations, access, or the prior 10,000-character limit. The existing picker selects the maximum duration for the default resolution and preserves valid manual selections.
+- Added catalog, cached row, quote, payload, and picker regression tests. CI and production deployment require verification. No paid generation submitted.
+
 ## 2 December 2026 — OpenPix prompt limits
 
 - Owner authorized a 10,000-character limit on every OpenPix video model, with a useful error if upstream rejects a prompt. Catalog and runtime prompt limit both use the same 10,000-character constant (including older cached rows). Full prompts are sent unchanged; other providers, pricing and reference limits are unchanged.

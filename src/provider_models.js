@@ -233,6 +233,16 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
     base.toolName = row.tool_name;
     base.inputSchema = safeJson(row.input_schema, {});
   }
+  if(row.provider==='openpix'&&row.provider_model_id==='MiniMax-H3'&&row.media_type==='video'&&base.adapterSupported){
+    // The old synced row already contains the long-duration tiers. Prefer the
+    // supported long pair immediately, without changing access or price data.
+    const spec=require('./openpix_catalog').contract(row.provider_model_id);
+    if(base.durations.includes(spec.defaultDuration)&&base.resolutions.includes(spec.defaultResolution)&&
+      base.openpix?.resolutionDurations?.[spec.defaultResolution]?.includes(spec.defaultDuration)){
+      base.defaultDuration=spec.defaultDuration;
+      base.defaultResolution=spec.defaultResolution;
+    }
+  }
   if(row.provider==='vercel')applyModelFixups(base);
   if(row.provider==='wxksai' && row.media_type==='video' && base.adapterSupported) {
     // Existing imports were persisted as text-only. Apply the now-verified V1

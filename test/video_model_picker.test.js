@@ -400,3 +400,25 @@ test('Latest Models groups only selected OpenPix routes and leaves legacy models
  const [group,flat]=markup.split('</details>');
  assert.match(group,/Kling 4.0 Flash/);assert.match(group,/Magi 2/);assert.match(flat,/Existing/);assert.doesNotMatch(markup,/Retired/);
 });
+
+test('selecting OpenPix MiniMax H3 resets the picker to 30s at 672p',()=>{
+ const fields={};
+ for(const id of ['duration','resolution','resolutionControl','ratio','model','cost','premiumDesktopLink']){
+  fields[id]={value:'',innerHTML:'',classList:{add(){},remove(){},toggle(){}}};
+ }
+ const {publicVideoModel}=require('../src/provider_models');
+ const {contract,publicId}=require('../src/openpix_catalog');
+ const spec=contract('MiniMax-H3');
+ const m=publicVideoModel({provider:'openpix',publicModelId:publicId('MiniMax-H3'),label:'MiniMax H3',...spec,openpix:spec,aspectRatios:['16:9','9:16'],referenceCapabilities:{}});
+ fields.model.value=m.id;fields.duration.value='15';fields.resolution.value='768p';
+ let quote;
+ const ctx=vm.createContext({$:id=>fields[id],config:{pricing:[m]},renderGatewayVideoSettings(){},showModelWarning(){},escapeHtml:String,ensureCustomSelect(){},syncCustomSelect(){},updateCost(){quote=[fields.duration.value,fields.resolution.value];}});
+ vm.runInContext(studio.slice(studio.indexOf('function renderDurations('),studio.indexOf('function renderGatewayVideoSettings(')),ctx);
+ ctx.renderDurations(true);
+ assert.equal(fields.duration.value,'30');assert.equal(fields.resolution.value,'672p');
+ assert.deepEqual(quote,['30','672p']);
+ fields.resolution.value='768p';ctx.renderDurations(false);
+ assert.equal(fields.duration.value,'15');assert.doesNotMatch(fields.duration.innerHTML,/value="30"/);
+ fields.resolution.value='672p';ctx.renderDurations(false);
+ assert.equal(fields.duration.value,'30');
+});

@@ -78,3 +78,26 @@ test('confirmed receipt and task prompt-length failures refund with a specific m
  await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job);
  assert.deepEqual(calls,[['job','failed',PROMPT_LENGTH_MESSAGE,null],['job','failed',PROMPT_LENGTH_MESSAGE,null]]);
 });
+
+test('MiniMax H3 defaults to the supported 30s at 672p with unchanged short tiers and pricing',async()=>{
+ const {selection,quoteGateway}=require('../src/vercel_models');
+ const {serializeProviderModel,publicVideoModel}=require('../src/provider_models');
+ const modelId='MiniMax-H3';
+ const pricing={success:true,group_ratio:{[VIDEO_GROUP]:1},data:[{model_name:modelId,enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],quota_type:1,model_price:1}]};
+ const row=mediaModels(pricing,{[VIDEO_GROUP]:{ids:new Set([modelId]),fingerprint:'v'}},.1)[0];
+ const model={...row.options,provider:'openpix',providerModelId:modelId,mediaType:'video'};
+ assert.equal(model.defaultDuration,30);assert.equal(model.defaultResolution,'672p');
+ assert.equal(selection(model,{}).duration,30);assert.equal(selection(model,{}).resolution,'672p');
+ assert.equal(quoteGateway(model,{}).sourceUsd,.1);
+ assert.equal(quoteGateway(model,{duration:15,resolution:'768p'}).sourceUsd,.1);
+ assert.throws(()=>selection(model,{duration:30,resolution:'768p'}),/Unsupported duration/);
+ const old={...row.options,defaultDuration:5,defaultResolution:'768p'};
+ const saved=serializeProviderModel({id:1,provider:'openpix',provider_model_id:modelId,public_model_id:row.publicModelId,label:row.label,media_type:'video',enabled:1,available:1,options_json:JSON.stringify(old)});
+ const picker=publicVideoModel(saved);
+ assert.equal(picker.defaultDuration,30);assert.equal(picker.defaultResolution,'672p');
+ assert.deepEqual(picker.resolutions.find(r=>r.id==='672p').durations.map(d=>d.seconds),[20,30]);
+ assert.equal(Math.max(...picker.resolutions.find(r=>r.id==='768p').durations.map(d=>d.seconds)),15);
+ let request;const client=new OpenPixClient({},{fetchImpl:async(url,opts)=>{request=JSON.parse(opts.body);return new Response(JSON.stringify({remote_id:'task'}));}});
+ await client.submit('receipt',model,{...selection(model,{}),prompt:'test'},[],'test');
+ assert.equal(request.duration,30);assert.equal(request.resolution,'672p');
+});
