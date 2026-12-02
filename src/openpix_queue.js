@@ -1,6 +1,6 @@
 'use strict';
 const {VercelQueue,savedOptions}=require('./vercel_queue');
-const {OpenPixClient}=require('./provider/openpix');
+const {OpenPixClient,promptLengthError,remoteTask,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
@@ -34,17 +34,26 @@ class OpenPixQueue extends VercelQueue{
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
     if(!result.affectedRows)return;
     // Once the durable receipt is recorded, no retry may submit a second job.
-    try{await client.submit(job.id,model,options,refs,key);}
-    catch{ /* Receipt lookup is authoritative after ambiguous submission. */ }
+    try{
+      const receipt=await client.submit(job.id,model,options,refs,key);
+      if((receipt.state||receipt.data?.state)==='rejected'&&!remoteTask(receipt)&&promptLengthError(receipt))
+        return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+    }catch(error){
+      if(error.promptLengthRejected)return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+      // Receipt lookup is authoritative after ambiguous submission.
+    }
     await db.execute("UPDATE generations SET status='submitted',started_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[job.id]).catch(()=>{});
   }
   async pollJob(db,client,job){
     const op=JSON.parse(job.provider_operation||'{}'),key=client.key(op);
     if(!key)throw Error('Original provider key is unavailable.');
-    const receipt=await client.receipt(op.requestId,key),id=receipt.remote_id||receipt.data?.remote_id;
-    if(!id)return;
+    const receipt=await client.receipt(op.requestId,key),id=remoteTask(receipt);
+    if(!id){
+      if((receipt.state||receipt.data?.state)==='rejected'&&promptLengthError(receipt))return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+      return;
+    }
     const task=await client.status(id,key),status=task.status||task.data?.status;
-    if(status==='failed')return this.refund(job.id,'failed','Video generation failed. Credits were refunded.',null);
+    if(status==='failed')return this.refund(job.id,'failed',promptLengthError(task)?PROMPT_LENGTH_MESSAGE:'Video generation failed. Credits were refunded.',null);
     if(status==='completed'){
       const video=await client.download(id,key);
       try{return await this.complete(db,job,video);}finally{await video.cleanup();}

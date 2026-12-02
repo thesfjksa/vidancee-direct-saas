@@ -145,6 +145,8 @@ function modelReady(model) {
 // 888API rows synced before the change still hold its old 4,096, and rows
 // synced before the 8,000 cap on some models still hold 20,000.
 function promptLimit(model) {
+  // Apply to existing synced rows as well as newly refreshed catalog rows.
+  if(model.provider==='openpix')return require('./openpix_catalog').OPENPIX_PROMPT_CHARS;
   const stated=Number(model.inputLimits?.text?.max_chars)||0;
   if (model.provider==='api888'&&(stated===4096||stated===API888_PROMPT_CHARS)) return api888PromptLimit(model.providerModelId);
   const oldDefault=model.provider==='argolink'&&stated===8000;

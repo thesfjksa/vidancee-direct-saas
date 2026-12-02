@@ -5,11 +5,27 @@ const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const fingerprint=key=>createHash('sha256').update(key).digest('hex');
 const safeId=id=>{if(!/^[a-zA-Z0-9_-]{1,191}$/.test(String(id)))throw Error('Invalid task ID');return id;};
+// Recognize explicit prompt-length errors only; never expose raw provider text or secrets.
+const PROMPT_LENGTH_MESSAGE='Generation failed: the prompt exceeds the selected model’s supported character limit. Shorten the prompt and try again. Credits were refunded.';
+function promptLengthError(payload){
+  const fields=[payload,payload?.error,payload?.data,payload?.data?.error,payload?.error?.data];
+  const parts=fields.flatMap(v=>typeof v==='string'?[v]:v&&typeof v==='object'?[v.code,v.message,v.detail,v.reason,v.error_message,v.fail_reason,v.failure_reason,v.param]:[]).filter(v=>typeof v==='string');
+  const message=parts.join(' ').slice(0,16000);
+  return /(?:prompt|提示词|提示語|提示语)[\s_:-]*(?:too[_\s-]*long|length[_\s-]*(?:exceeded|limit|error)|max[_\s-]*(?:length|chars|characters)|超过|超出|过长|過長)|(?:prompt|提示词|提示語|提示语)[^\n]{0,120}(?:too long|exceeds?[^\n]{0,45}(?:length|limit|characters|tokens)|(?:maximum|at most|no more than|less than|up to)[^\n]{0,40}(?:characters|tokens|chars)|(?:长度|字数)[^\n]{0,25}(?:超|限制)|(?:超过|超出)[^\n]{0,30}(?:长度|字数|字符))|(?:maximum|exceed|too long|length limit)[^\n]{0,100}(?:prompt|提示词)/i.test(message);
+}
+function remoteTask(payload){return payload?.remote_id||payload?.data?.remote_id||payload?.task_id||payload?.data?.task_id||payload?.error?.data?.task_id||payload?.error?.data?.remote_id;}
 class OpenPixClient{
   constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
-    if(!response.ok){await response.body?.cancel?.();throw Object.assign(Error('Video service returned HTTP '+response.status),{providerStatus:response.status});}
+    if(!response.ok){
+      let payload;
+      if(body&&[400,422].includes(response.status)){
+        try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
+      }else await response.body?.cancel?.();
+      const rejectedPrompt=!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
+      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt});
+    }
     return response;
   }
   async json(path,key,body){return JSON.parse((await readBounded(await this.request(path,key,body),8*1024*1024)).toString('utf8'));}
@@ -32,4 +48,4 @@ class OpenPixClient{
   status(id,key){return this.json('/v2/videos/'+safeId(id),key);}
   async download(id,key){const response=await this.request('/v2/videos/'+safeId(id)+'/content',key);return stageVideo(response.body,{contentLength:response.headers.get('content-length'),maxBytes:256*1024*1024});}
 }
-module.exports={OpenPixClient,fingerprint};
+module.exports={OpenPixClient,fingerprint,promptLengthError,remoteTask,PROMPT_LENGTH_MESSAGE};

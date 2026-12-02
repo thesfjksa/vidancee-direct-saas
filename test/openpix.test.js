@@ -39,3 +39,42 @@ test('paid submission uses durable receipt identifier and documented media role'
  assert.deepEqual(JSON.parse(call.opts.body).media,[{role:'first_frame',url:'https://example.com/img.jpg'}]);
  assert.equal(call.opts.headers.authorization,'Bearer test');
 });
+
+test('every OpenPix catalog row permits 10000 characters, including existing synced rows',()=>{
+ const {promptLimit}=require('../src/vercel_models');
+ const all=mediaModels(rows,accounts,.1);
+ assert.ok(all.every(m=>m.options.inputLimits.text.max_chars===10000));
+ assert.equal(promptLimit({provider:'openpix',inputLimits:{text:{max_chars:2000}}}),10000);
+});
+test('OpenPix sends the entire 10000 character prompt unchanged',async()=>{
+ let request;const client=new OpenPixClient({openpixVideoKey:'test'},{fetchImpl:async(url,opts)=>{request=JSON.parse(opts.body);return new Response(JSON.stringify({remote_id:'task'}));}});
+ const row=mediaModels(rows,accounts,.1)[0],prompt='a'.repeat(10000);
+ await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt,duration:10,resolution:'720p',aspectRatio:'16:9'},[],'test');
+ assert.equal(request.prompt,prompt);
+});
+test('explicit prompt rejection is safe to display; ambiguous and unrelated errors are not',async()=>{
+ const {promptLengthError,PROMPT_LENGTH_MESSAGE}=require('../src/provider/openpix');
+ assert.equal(promptLengthError({error:{message:'Prompt length exceeds the limit of 2000 characters'}}),true);
+ assert.equal(promptLengthError({error:{code:'prompt_too_long'}}),true);
+ assert.equal(promptLengthError({data:{error:'提示词超过最大长度 2000'}}),true);
+ assert.equal(promptLengthError({error:{message:'Insufficient credits'}}),false);
+ assert.equal(promptLengthError({prompt:'prompt too long'}),false);
+ for(const [status,payload,expected] of [[400,{error:{message:'Prompt too long'}},true],[422,{error:{code:'prompt_too_long'}},true],[409,{error:{message:'Prompt too long'}},false],[400,{error:{message:'Prompt too long',data:{task_id:'abc'}}},false],[400,{error:{message:'Invalid resolution'}},false]]){
+  const client=new OpenPixClient({},{fetchImpl:async()=>new Response(JSON.stringify(payload),{status})});
+  await assert.rejects(client.request('/v2/videos/requests/receipt','test',{}),error=>{
+   assert.equal(error.promptLengthRejected,expected);
+   if(expected)assert.equal(error.message,PROMPT_LENGTH_MESSAGE);
+   return true;
+  });
+ }
+});
+test('confirmed receipt and task prompt-length failures refund with a specific message',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const {PROMPT_LENGTH_MESSAGE}=require('../src/provider/openpix');
+ const calls=[],queue=new OpenPixQueue({refund:async(...args)=>calls.push(args)});
+ const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
+ await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'rejected',error:{message:'Prompt too long'}})},job);
+ await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
+ await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job);
+ assert.deepEqual(calls,[['job','failed',PROMPT_LENGTH_MESSAGE,null],['job','failed',PROMPT_LENGTH_MESSAGE,null]]);
+});

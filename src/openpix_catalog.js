@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const BASE_URL='https://openpix.cc';
+const OPENPIX_PROMPT_CHARS=10000;
 const VIDEO_GROUP='视频分组', SEEDANCE_GROUP='seedance视频分组';
 const publicId=id=>'latest_'+createHash('sha256').update(id).digest('hex').slice(0,24);
 const isOpenPixModel=id=>/^latest_[a-f0-9]{24}$/.test(String(id));
@@ -22,7 +23,7 @@ function inventory(pricing){
     return {id:publicId(row.model_name),providerModelId:row.model_name,group,price:group&&Number(pricing.group_ratio?.[group])===1?priceFor(row):null};
   });
 }
-module.exports={BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,publicId,isOpenPixModel,priceFor,inventory};
+module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,publicId,isOpenPixModel,priceFor,inventory};
 // Conservative documented text/first-frame modes. Unsupported modes remain
 // in admin inventory, rather than being advertised as working.
 const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','seedance-2.5-line-h','magi-2-line-a','seedance-2.5-line-c']);
@@ -55,7 +56,7 @@ function mediaModels(pricing,accounts,usdPerCredit){
     return {providerModelId:row.providerModelId,publicModelId:row.id,label:LABELS[row.providerModelId]||row.providerModelId,mediaType:'video',options:{
       catalogVerified:true,adapterSupported:!reason,setupReason:reason,eligibility:{status:accessible?'eligible':'ineligible'},gatewayType:'video',
       pricing,durations,resolutions,aspectRatios:['16:9','9:16'],defaultDuration:durations.includes(5)?5:durations[0],defaultResolution:resolutions[0],defaultAspectRatio:'16:9',
-      inputLimits:{text:{max_chars:2000}},referenceCapabilities:{textOnly:!spec?.required,totalMax:limit,image:ref(limit,spec?.required?1:0),video:ref(0),audio:ref(0)},
+      inputLimits:{text:{max_chars:OPENPIX_PROMPT_CHARS}},referenceCapabilities:{textOnly:!spec?.required,totalMax:limit,image:ref(limit,spec?.required?1:0),video:ref(0),audio:ref(0)},
       supportedOperations:[...(spec?.required?[]:['text-to-video']),...(limit?['reference-to-video']:[])],openpix:{...spec,group:row.group,credential:account?.fingerprint,usdPerCredit,accessible}
     }};
   });
