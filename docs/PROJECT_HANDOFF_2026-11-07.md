@@ -1,3 +1,9 @@
+## 2 December 2026 — OpenPix queued jobs and receipt recovery
+
+- Owner showed two queued OpenPix videos (11s/720p and 30s/672p) with blank provider job IDs and a common usage log with no newer consumption visible. These billing logs do not establish whether the requests reached OpenPix. Source inspection confirms one global local in-flight slot, infinite polling timeout, and no persistence of remote task IDs. One unresolved receipt can block all following jobs.
+- Raise only the local OpenPix in-flight cap to two as a provisional conservative setting; actual account/provider concurrency is unconfirmed. Persist remote task IDs from submit and receipt, then poll the known original task without depending on repeated receipt lookups. Flag unknown/rejected receipts for reconciliation rather than silently waiting; preserve single paid POST, credit checks and original IDs. Do not resubmit or refund the two existing jobs without provider history and billing verification. Official receipt contract: https://openpix.cc/docs/video-v2.html.
+- Regression coverage added for local cap, task ID persistence/reuse and unknown receipt reporting. Tests not executed locally; CI and merge verification required. Hostinger standalone worker deployment and production job/credit reconciliation remain unverified; Vercel is not the production host. No paid request or production mutation performed.
+
 ## 2 December 2026 — OpenPix MiniMax H3 default duration
 
 - Owner reported the picker stops at 15s. Existing route contract allows 2–15s at 768p and 20/30s at 672p; default resolution was 768p. Set 30s/672p as default in catalog and eligible cached model rows, without changing prices, supported combinations, access, or the prior 10,000-character limit. The existing picker selects the maximum duration for the default resolution and preserves valid manual selections.
