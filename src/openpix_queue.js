@@ -113,4 +113,73 @@ class OpenPixQueue extends VercelQueue{
     return this.markProcessing(db,job);
   }
 }
-module.exports={OpenPixQueue};
+
+const recoveryError=(message,statusCode=409)=>Object.assign(new Error(message),{statusCode});
+function openpixRecoveryEligible(job){
+  if(!job||job.provider!=='openpix'||job.media_type!=='video'||!['submitted','processing'].includes(job.status)||job.refunded_at)return false;
+  try{
+    const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
+    return !!(op&&op.requestId===job.id&&/^[a-f0-9]{64}$/.test(op.credential||'')&&typeof op.group==='string');
+  }catch{return false;}
+}
+const validTask=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(id);
+async function inspectOriginalOpenPix(job,client){
+  const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
+  const key=client.key(op);
+  if(!key)throw recoveryError('Original OpenPix credential is unavailable. Restore its access or contact provider support.');
+  let taskId=job.provider_job_id||null,state=taskId?'linked':'unknown';
+  if(!taskId){
+    let receipt;
+    try{receipt=await client.receipt(op.requestId,key);}catch(error){
+      if(error.providerStatus===404)return {requestId:op.requestId,receiptState:'not_found',taskId:null,taskStatus:null};
+      throw recoveryError('OpenPix receipt lookup unavailable. Do not refund or resubmit while its outcome is unknown.',503);
+    }
+    const rawState=receipt?.state||receipt?.data?.state;
+    state=['accepted','unconfirmed','dispatching','unknown','rejected'].includes(rawState)?rawState:'unrecognized';
+    taskId=remoteTask(receipt)||null;
+  }
+  if(!taskId)return {requestId:op.requestId,receiptState:state,taskId:null,taskStatus:null};
+  if(!validTask(taskId))throw recoveryError('Invalid original task ID returned by provider.');
+  let task;
+  try{task=await client.status(taskId,key);}catch(error){
+    throw recoveryError('Original task '+taskId+' could not be checked. Keep the original request and retry lookup.',503);
+  }
+  const raw=task?.status||task?.data?.status;
+  return {requestId:op.requestId,receiptState:state,taskId,taskStatus:['queued','in_progress','completed','failed'].includes(raw)?raw:'unrecognized'};
+}
+// The same per-job lock is used by the worker. Never POST a paid generation
+// from these admin actions. Unknown receipts require final account reconciliation.
+async function manageOpenPixRecovery(db,id,action,input={},deps={}){
+  if(!['check','recover','reconcile'].includes(action))throw recoveryError('Invalid recovery action.',400);
+  if(action==='reconcile'&&(input.confirmedNoAcceptedTask!==true||input.confirmedNoCharge!==true||input.confirmedFinalSettlement!==true))
+    throw recoveryError('Confirm final provider reconciliation, no accepted task and no outstanding charge.',400);
+  const conn=await db.getConnection(),name='cmm_job_'+id;
+  let locked=false;
+  try{
+    const [[lock]]=await conn.query('SELECT GET_LOCK(?,0) AS acquired',[name]);
+    locked=Number(lock?.acquired)===1;
+    if(!locked)throw recoveryError('Generation is busy. Try checking it again.');
+    const [[job]]=await conn.query('SELECT * FROM generations WHERE id=?',[id]);
+    if(!openpixRecoveryEligible(job))throw recoveryError('Only active OpenPix jobs with an original receipt can be managed.');
+    const client=deps.client||new OpenPixClient(await (deps.getSettings||require('./settings').getProviderSettings)());
+    const result=await inspectOriginalOpenPix(job,client);
+    if(action==='check')return result;
+    if(action==='recover'){
+      if(!result.taskId)throw recoveryError('No verified original task ID. Check provider history or contact support with the receipt ID.');
+      const [write]=await conn.execute("UPDATE generations SET provider_job_id=?,status='submitted',error_message=NULL,updated_at=UTC_TIMESTAMP() WHERE id=? AND provider='openpix' AND status IN ('submitted','processing') AND refunded_at IS NULL",[result.taskId,id]);
+      if(!write.affectedRows)throw recoveryError('Generation state changed. Refresh and check again.');
+      return {...result,collectionQueued:true};
+    }
+    if(result.taskId||!['unknown','rejected','not_found'].includes(result.receiptState))
+      throw recoveryError('Provider still has an accepted or unresolved task. Recover or finish reconciliation before refunding.');
+    const refund=deps.refund||require('./generations').refundGeneration;
+    if(!await refund(id,'submit_error','Admin confirmed no accepted provider task and no outstanding charge. Credits were refunded.',0))
+      throw recoveryError('Generation no longer exists.');
+    return {...result,reconciled:true,creditsRefunded:Number(job.credits_cost)};
+  }finally{
+    if(locked)await conn.query('SELECT RELEASE_LOCK(?)',[name]).catch(()=>{});
+    conn.release();
+  }
+}
+module.exports={OpenPixQueue,openpixRecoveryEligible,inspectOriginalOpenPix,manageOpenPixRecovery};
+

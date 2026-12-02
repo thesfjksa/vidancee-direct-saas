@@ -2758,6 +2758,15 @@ const server=http.createServer(async (req,res)=>{
         logActivity({category:'admin',event:'aivid.'+aividManage[2],provider:'aivid',generationId:aividManage[1],message:'Admin '+aividManage[2]+' video job.'});
         return sendJson(res,200,{ok:true,...result});
       }
+      const openpixRecovery=routePath.match(/^\/admin\/openpix\/generations\/([0-9a-f-]{36})\/(check|recover|reconcile)$/i);
+      if(req.method==='POST'&&openpixRecovery){
+        requireDatabase();
+        const action=openpixRecovery[2].toLowerCase(),id=openpixRecovery[1];
+        const result=await require('./src/openpix_queue.js').manageOpenPixRecovery(getPool(),id,action,await readJson(req));
+        logActivity({category:'admin',event:'openpix.'+action,provider:'openpix',generationId:id,message:'Admin OpenPix '+action+' completed.',details:{receiptState:result.receiptState,taskId:result.taskId,taskStatus:result.taskStatus}});
+        if(action!=='check')wakeGenerationWorker(req);
+        return sendJson(res,200,{ok:true,...result});
+      }
       const huiquReconcile=routePath.match(/^\/admin\/huiqu\/generations\/([0-9a-f-]{36})\/reconcile$/i);
       if(req.method==='POST'&&huiquReconcile){
         requireDatabase();
@@ -3333,6 +3342,7 @@ const server=http.createServer(async (req,res)=>{
           provider_job_id:row.provider_job_id,
           manualHandoff:row.provider==='aivid'?require('./src/aivid_manual.js').activeStage(row):null,
           huiquHeld:require('./src/huiqu_queue.js').heldHuiquSubmission(row),
+          openpixRecovery:require('./src/openpix_queue.js').openpixRecoveryEligible(row),
           collectionPaused:row.provider==='aivid'&&require('./src/aivid_queue.js').operation(row).collectionPaused===true,
         }))});
       }
