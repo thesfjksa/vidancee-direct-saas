@@ -3005,6 +3005,15 @@ const server=http.createServer(async (req,res)=>{
         return sendJson(res,200,{ok:true,web:{...runtimeSnapshot(),...diagnostics.details()},boots});
       }
 
+      if (req.method==='GET' && routePath==='/admin/credit-usage') {
+        requireDatabase();
+        const {creditUsageRange,creditUsage}=require('./src/admin_credit_usage.js');
+        let range;
+        try { range=creditUsageRange(url.searchParams.get('period')||'today',url.searchParams.get('date')); }
+        catch(error){if(error instanceof RangeError)return sendJson(res,400,{ok:false,error:error.message});throw error;}
+        return sendJson(res,200,await creditUsage(getPool(),range));
+      }
+
       if (req.method==='GET' && routePath==='/admin/stats') {
         requireDatabase();
         const db=getPool();
