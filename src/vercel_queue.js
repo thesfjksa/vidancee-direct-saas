@@ -147,9 +147,11 @@ class VercelQueue {
   timeoutFor() {
     return this.videoTimeoutMs;
   }
+  pollBatchSize(){return 12;}
   async pollVideos(db,client) {
+    const limit=this.pollBatchSize();if(!limit)return;
     const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND media_type='video'
-      AND status IN ('submitted','processing') AND refunded_at IS NULL ORDER BY updated_at ASC LIMIT 12`);
+      AND status IN ('submitted','processing') AND refunded_at IS NULL ORDER BY updated_at ASC LIMIT ${limit}`);
     for(const job of jobs) {
       if(this.tasks.has(job.id))continue;
       const stamp=job.submitted_at||job.created_at;
