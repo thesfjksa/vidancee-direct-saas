@@ -1,3 +1,8 @@
+## 2 December 2026 — Daily credit usage in admin Overview
+
+- Add read-only authenticated /admin/credit-usage and Overview controls for Today, Last 7 days, This month (month to date), and a selected historical date. Include all generation debit/refund ledger entries across video, image, and voice; exclude balance adjustments and plan top-ups. Show daily and range net, gross deductions, and refunds with four-decimal precision and zero-activity dates. Net is cash-flow style: refunds are attributed to their transaction date, pending reservations count until refunded. Pakistan calendar dates use the existing application UTC timestamp convention; production DB timezone and historical data retention require live verification.
+- Add unit coverage for UTC boundary, date validation, aggregation and refunds. No billing writes or paid requests. Hostinger web app must deploy the merged revision before live availability is confirmed.
+
 ## 2 December 2026 — Admin OpenPix receipt recovery and reconciliation
 
 - Owner supplied Activity logs showing successful OpenPix generation 3c139e26, unresolved original submissions 1f32d7ce and b8cf0bb1, and a connection reset. OpenPix Task Logs showed seven successful tasks and no visibly pending tasks. These screenshots are not conclusive per-job settlement evidence; no production credit refund or task replay was performed.
