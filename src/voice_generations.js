@@ -106,9 +106,9 @@ async function createVoiceGenerationForUser(userId,input,options={}){
 
     await conn.execute('UPDATE users SET credits=credits-? WHERE id=?',[cost,userId]);
     await conn.execute(
-      `INSERT INTO credit_transactions (user_id,generation_id,amount,type,note)
-       VALUES (?, ?, ?, 'generation_debit', ?)`,
-      [userId,id,-cost,'Reserved for voice generation']
+      `INSERT INTO credit_transactions (user_id,generation_id,amount,type,note,generation_provider,generation_model,generation_media_type)
+       VALUES (?, ?, ?, 'generation_debit', ?, ?, ?, 'audio')`,
+      [userId,id,-cost,'Reserved for voice generation',provider,model]
     );
     await require('./customer_api_store.js').completeRequest(conn,userId,options.apiRequest,id);
     if(options.studioRequest)await require('./voice_studio_store').saveRequest(conn,userId,options.studioRequest,{generationId:id});
@@ -162,10 +162,7 @@ async function deleteUserVoiceGeneration(userId, generationId, { verify } = {}) 
     if(row.status==='submit_error'&&!row.refunded_at){const error=new Error('This unconfirmed voice submission needs support review before it can be deleted.');error.statusCode=409;throw error;}
     if (verify) await verify(conn, generationId);
 
-    await conn.execute(
-      'UPDATE credit_transactions SET generation_id=NULL WHERE generation_id=? AND user_id=?',
-      [generationId,userId]
-    );
+    await require('./credit_attribution.js').detachGenerationCredits(conn,generationId,userId);
     await conn.execute(
       "DELETE FROM generations WHERE id=? AND user_id=? AND media_type='audio'",
       [generationId,userId]

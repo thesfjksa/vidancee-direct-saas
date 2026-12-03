@@ -22,7 +22,7 @@
   <div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Model ID</th><th>Provider</th><th>Media</th><th>Generations</th><th>Completed</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageModels"></tbody></table></div>
   <h3 style="margin-top:16px">Provider usage</h3>
   <div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Provider</th><th>Generations</th><th>Completed</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageProviders"></tbody></table></div>
-  <p class="muted" style="font-size:12px">Generations count all requests created in the selected period, including pending and failed requests. Completed shows their current status. Credit totals use ledger posting dates; refunds may relate to earlier requests. Unknown means the ledger entry no longer links to a generation.</p>
+  <p class="muted" style="font-size:12px">Generations count all requests created in the selected period, including pending and failed requests. Completed shows their current status. Credit totals use ledger posting dates; refunds may relate to earlier requests. Deleted jobs retain their credit attribution; generation counts cover retained job records. Unknown means a historical ledger entry has no recoverable model/provider.</p>
 </div><div class="card"><h2>Server health</h2><div id="healthInfo" class="muted">Loading...</div></div><div class="card"><h2>System</h2><pre id="systemInfo">Loading...</pre></div></section>
 
 

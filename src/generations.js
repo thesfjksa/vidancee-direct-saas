@@ -570,9 +570,9 @@ async function createGenerationForUser(userId, input, options = {}) {
 
     await conn.execute('UPDATE users SET credits = credits - ? WHERE id = ?', [cost, userId]);
     await conn.execute(
-      `INSERT INTO credit_transactions (user_id, generation_id, amount, type, note)
-       VALUES (?, ?, ?, 'generation_debit', ?)`,
-      [userId, id, -cost, 'Reserved for video generation'],
+      `INSERT INTO credit_transactions (user_id, generation_id, amount, type, note, generation_provider, generation_model, generation_media_type)
+       VALUES (?, ?, ?, 'generation_debit', ?, ?, ?, 'video')`,
+      [userId, id, -cost, 'Reserved for video generation', provider, model],
     );
 
     await customerApiStore.completeRequest(conn, userId, options.apiRequest, id);
@@ -682,10 +682,7 @@ async function deleteUserGeneration(userId, generationId, { verify } = {}) {
     // Do the child cleanup explicitly instead of relying only on FK actions.
     // Older deployments may have been created before ON DELETE CASCADE / SET NULL
     // was added, because CREATE TABLE IF NOT EXISTS does not rewrite existing FKs.
-    await conn.execute(
-      'UPDATE credit_transactions SET generation_id = NULL WHERE generation_id = ? AND user_id = ?',
-      [generationId, userId],
-    );
+    await require('./credit_attribution.js').detachGenerationCredits(conn,generationId,userId);
     // Cloud-stored reference files are removed after the commit below.
     const [tagRows] = await conn.execute(
       `SELECT image_data AS data FROM generation_images WHERE generation_id = ? AND LENGTH(image_data) < 512
@@ -783,9 +780,9 @@ async function refundGeneration(generationId, status, message, providerCost = nu
       const amount = Number(row.credits_cost);
       await conn.execute('UPDATE users SET credits = credits + ? WHERE id = ?', [amount, row.user_id]);
       await conn.execute(
-        `INSERT INTO credit_transactions (user_id, generation_id, amount, type, note)
-         VALUES (?, ?, ?, 'generation_refund', ?)`,
-        [row.user_id, row.id, amount, hideVendors(message) || 'Generation refunded'],
+        `INSERT INTO credit_transactions (user_id, generation_id, amount, type, note, generation_provider, generation_model, generation_media_type)
+         VALUES (?, ?, ?, 'generation_refund', ?, ?, ?, ?)`,
+        [row.user_id, row.id, amount, hideVendors(message) || 'Generation refunded', row.provider, row.model, row.media_type],
       );
       await conn.execute(
         'UPDATE generations SET refunded_at = UTC_TIMESTAMP() WHERE id = ?',

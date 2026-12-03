@@ -126,8 +126,8 @@ async function createUpscaleJob(userId, { resolution, source }, settings) {
           await require('./object_storage.js').offloadBlob('media/' + id, source.video.data, source.video.mimeType)]);
     }
     await conn.execute('UPDATE users SET credits = credits - ? WHERE id = ?', [quote.cost, userId]);
-    await conn.execute("INSERT INTO credit_transactions (user_id, generation_id, amount, type, note) VALUES (?, ?, ?, 'generation_debit', ?)",
-      [userId, id, -quote.cost, 'Reserved for video upscaling']);
+    await conn.execute("INSERT INTO credit_transactions (user_id, generation_id, amount, type, note, generation_provider, generation_model, generation_media_type) VALUES (?, ?, ?, 'generation_debit', ?, 'fal', ?, 'video')",
+      [userId, id, -quote.cost, 'Reserved for video upscaling', UPSCALE_MODEL]);
     await conn.commit();
   } catch (error) {
     await conn.rollback();

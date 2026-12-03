@@ -223,6 +223,9 @@ async function initDb() {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       user_id BIGINT UNSIGNED NOT NULL,
       generation_id CHAR(36) NULL,
+      generation_provider VARCHAR(40) NULL,
+      generation_model VARCHAR(80) NULL,
+      generation_media_type VARCHAR(20) NULL,
       amount DECIMAL(12,4) NOT NULL,
       type VARCHAR(40) NOT NULL,
       note VARCHAR(255) NULL,
@@ -485,6 +488,8 @@ async function initDb() {
   if (transactionAmountColumn[0] && !/decimal\(12,4\)/i.test(String(transactionAmountColumn[0].Type || ''))) {
     await db.query("ALTER TABLE credit_transactions MODIFY amount DECIMAL(12,4) NOT NULL");
   }
+
+  await require('./credit_attribution.js').ensureCreditAttribution(db);
 
   initialized = true;
   return true;
