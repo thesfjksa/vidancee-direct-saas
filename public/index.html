@@ -1435,7 +1435,8 @@ function ensureCustomSelect(id){
         if(!willOpen && menu.open)menu.close();
       }
       if(willOpen){
-        if(id==='model'){watchPickerQuotes();void loadVideoFavorites();syncVideoFavoriteButtons();}
+        if(id==='model')watchPickerQuotes();
+        if(id==='model'){void loadVideoFavorites();syncVideoFavoriteButtons();}
         const optionsRoot=menu.querySelector('.model-picker-options,.ratio-picker-options');
         if(optionsRoot)optionsRoot.scrollTop=0;
         const search=wrap.querySelector('.custom-select-search input');
