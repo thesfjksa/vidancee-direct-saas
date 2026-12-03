@@ -32,7 +32,7 @@ test('top users, provider-qualified models, all generation counts and unattribut
   const bounds=[range.fromUtc,range.toUtc];
   const db={execute:async(sql,params)=>{
     if(/JOIN users u/.test(sql)){
-      assert.deepEqual(params,bounds);assert.match(sql,/ORDER BY deducted-refunded DESC,u.id ASC LIMIT 3/);
+      assert.deepEqual(params,bounds);assert.match(sql,/\) AS spending\s+WHERE spending\.deducted-spending\.refunded>0/);assert.match(sql,/ORDER BY spending\.deducted-spending\.refunded DESC,spending\.userId ASC LIMIT 3/);assert.doesNotMatch(sql,/HAVING deducted/);
       return [[{userId:7,email:'test@example.com',deducted:'12.5',refunded:'2.2'}]];
     }
     if(/AS usage_rows/.test(sql)){
@@ -54,4 +54,41 @@ test('top users, provider-qualified models, all generation counts and unattribut
   assert.equal(result.providers[2].provider,null);
   assert.equal(result.providers[2].net,-1);
   assert.equal(Math.round(result.providers.reduce((n,r)=>n+r.net,0)*10000),Math.round(result.totals.net*10000));
+});
+
+test('ledger totals remain available if a breakdown query fails',async()=>{
+  const range=creditUsageRange('today',null,now);
+  const db={execute:async sql=>{
+    if(/JOIN users u/.test(sql))throw new Error('SQL regression test');
+    return [[{day:range.start,deducted:'25.5',refunded:'3.25'}]];
+  }};
+  const result=await creditUsage(db,range);
+  assert.deepEqual(result.totals,{deducted:25.5,refunded:3.25,net:22.25});
+  assert.equal(result.breakdownError,true);
+  assert.deepEqual(result.models,[]);
+});
+
+test('credit usage executes against MySQL with grouped rankings and refunds',{skip:!process.env.CREDIT_USAGE_MYSQL_TEST},async()=>{
+  const mysql=require('mysql2/promise');
+  const db=await mysql.createConnection(process.env.CREDIT_USAGE_MYSQL_TEST);
+  const schema='credit_usage_regression_'+process.pid+'_'+Date.now();
+  let created=false;
+  try{
+    await db.query('CREATE DATABASE '+schema);created=true;
+    await db.query('USE '+schema);
+    await db.query('CREATE TABLE users (id BIGINT PRIMARY KEY,email VARCHAR(190))');
+    await db.query('CREATE TABLE generations (id CHAR(36) PRIMARY KEY,provider VARCHAR(40),model VARCHAR(80),media_type VARCHAR(20),status VARCHAR(30),created_at DATETIME)');
+    await db.query('CREATE TABLE credit_transactions (user_id BIGINT,generation_id CHAR(36),amount DECIMAL(12,4),type VARCHAR(40),created_at DATETIME)');
+    await db.query("INSERT INTO users VALUES (1,'a@example.com'),(2,'b@example.com'),(3,'c@example.com'),(4,'d@example.com'),(5,'e@example.com')");
+    await db.query("INSERT INTO generations VALUES ('a','openpix','shared','video','completed','2026-12-02 01:00:00'),('b','other','shared','video','failed','2026-12-02 02:00:00'),('c','openpix','free','image','completed','2026-12-02 03:00:00')");
+    await db.query("INSERT INTO credit_transactions VALUES (1,'a',-20,'generation_debit','2026-12-02 01:00:00'),(1,'a',5,'generation_refund','2026-12-02 02:00:00'),(2,'b',-8,'generation_debit','2026-12-02 02:00:00'),(2,'b',8,'generation_refund','2026-12-02 03:00:00'),(3,NULL,-10,'generation_debit','2026-12-02 03:00:00'),(4,NULL,-5,'generation_debit','2026-12-02 04:00:00'),(5,NULL,-2,'generation_debit','2026-12-02 04:00:00'),(1,NULL,999,'topup','2026-12-02 05:00:00'),(1,NULL,-100,'generation_debit','2026-12-02 19:00:00')");
+    const result=await creditUsage(db,creditUsageRange('today',null,now));
+    assert.equal(result.breakdownError,undefined);
+    assert.deepEqual(result.topUsers.map(r=>[r.userId,r.net]),[['1',15],['3',10],['4',5]]);
+    assert.deepEqual(result.totals,{deducted:45,refunded:13,net:32});
+    assert.equal(result.models.filter(r=>r.model==='shared').length,2);
+    assert.equal(result.providers.find(r=>r.provider==='openpix').generations,2);
+    assert.equal(result.providers.find(r=>r.provider===null).net,17);
+    assert.equal(result.providers.reduce((n,r)=>n+r.net,0),result.totals.net);
+  }finally{try{if(created)await db.query('DROP DATABASE '+schema);}finally{await db.end();}}
 });

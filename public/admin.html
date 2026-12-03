@@ -716,11 +716,11 @@ async function loadHealth(){const box=$('healthInfo');try{
 }catch(e){box.className='err';box.textContent=e.message}}
 let creditUsageRequest=0,creditUsageBreakdowns=null;
 const creditUsageFormat=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:4});
-function creditUsageTable(id,values,columns){
+function creditUsageTable(id,values,columns,emptyMessage='No usage for this period'){
   const body=$(id);body.replaceChildren();
   if(!values.length){
     const tr=document.createElement('tr'),td=document.createElement('td');
-    td.colSpan=columns;td.textContent='No usage for this period';tr.appendChild(td);body.appendChild(tr);return;
+    td.colSpan=columns;td.textContent=emptyMessage;tr.appendChild(td);body.appendChild(tr);return;
   }
   const fragment=document.createDocumentFragment();
   for(const valuesRow of values){
@@ -733,6 +733,10 @@ function creditUsageTable(id,values,columns){
 function renderCreditUsageBreakdowns(){
   if(!creditUsageBreakdowns)return;
   const d=creditUsageBreakdowns,fmt=creditUsageFormat,sort=$('creditUsageSort').value;
+  if(d.breakdownError){
+    for(const [id,columns] of [['creditUsageUsers',5],['creditUsageModels',8],['creditUsageProviders',6]])creditUsageTable(id,[],columns,'Breakdown unavailable — please refresh.');
+    return;
+  }
   const order=items=>[...items].sort((a,b)=>b[sort]-a[sort]||b.generations-a.generations||b.net-a.net);
   const spend=r=>[fmt(r.deducted),fmt(r.refunded),fmt(r.net)];
   creditUsageTable('creditUsageUsers',(d.topUsers||[]).map((r,i)=>[i+1,r.email,...spend(r)]),5);

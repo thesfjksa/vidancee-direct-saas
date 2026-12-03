@@ -490,3 +490,5 @@ All customer-credit examples in this handoff describe the reviewed application s
 
 ### Admin credit usage breakdowns (2026-12-03)
 - Overview > Daily credit usage now returns top 3 users by positive net ledger spend, model + actual provider + media-type rows, and provider totals. All use the existing PKT period. Model/provider sort toggles between request count and net credits; counts use generation creation date and credits use ledger posting date, including pending reservations and later refunds. Deleted/unlinked generation entries remain in Unknown, preserving totals. No schema migration. Admin-only endpoint unchanged.
+
+- Credit usage hotfix: rank users in an outer query over aggregated spend to avoid MySQL error 1247 (reference to group function). Model ordering uses explicit sums. Preserve ledger totals and label unavailable breakdowns on SQL errors; added real MySQL integration coverage and graceful-degradation test.
