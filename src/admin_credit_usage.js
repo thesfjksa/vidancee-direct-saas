@@ -30,12 +30,15 @@ const summarizeSpend=row=>{
 async function usageBreakdowns(db,range){
   const bounds=[range.fromUtc,range.toUtc];
   const [users]=await db.execute(
-    `SELECT u.id AS userId,u.email,${spendFields('t.')}
-     FROM credit_transactions t JOIN users u ON u.id=t.user_id
-     WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
-     GROUP BY u.id,u.email
-     HAVING deducted-refunded>0
-     ORDER BY deducted-refunded DESC,u.id ASC LIMIT 3`,bounds);
+    `SELECT spending.userId,spending.email,spending.deducted,spending.refunded
+     FROM (
+       SELECT u.id AS userId,u.email,${spendFields('t.')}
+       FROM credit_transactions t JOIN users u ON u.id=t.user_id
+       WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
+       GROUP BY u.id,u.email
+     ) AS spending
+     WHERE spending.deducted-spending.refunded>0
+     ORDER BY spending.deducted-spending.refunded DESC,spending.userId ASC LIMIT 3`,bounds);
   // Count each generation once, by submission date, independently of ledger
   // posting dates. LEFT JOIN preserves spend whose generation was deleted.
   const [rows]=await db.execute(
@@ -54,7 +57,7 @@ async function usageBreakdowns(db,range){
        WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
        GROUP BY g.provider,g.model,g.media_type
      ) AS usage_rows GROUP BY provider,model,mediaType
-     ORDER BY generations DESC, deducted DESC,provider,model,mediaType`,[...bounds,...bounds]);
+     ORDER BY SUM(generations) DESC, SUM(deducted) DESC,provider,model,mediaType`,[...bounds,...bounds]);
   const models=rows.map(row=>({provider:row.provider,model:row.model,mediaType:row.mediaType,
     generations:Number(row.generations||0),completed:Number(row.completed||0),...summarizeSpend(row)}));
   const grouped=new Map();
@@ -84,7 +87,13 @@ async function creditUsage(db,range){
     deducted+=d;refunded+=r;
     days.push({date,deducted:credits(d),refunded:credits(r),net:credits(d-r)});
   }
-  const breakdowns=await usageBreakdowns(db,range);
+  // A breakdown failure must not blank the independently calculated ledger.
+  let breakdowns;
+  try { breakdowns=await usageBreakdowns(db,range); }
+  catch(error){
+    console.error('Admin credit usage breakdown failed:',error.message);
+    breakdowns={topUsers:[],models:[],providers:[],breakdownError:true};
+  }
   return {ok:true,start:range.start,end:range.end,today:range.today,timezone:'Asia/Karachi',days,...breakdowns,
     totals:{deducted:credits(deducted),refunded:credits(refunded),net:credits(deducted-refunded)}};
 }
