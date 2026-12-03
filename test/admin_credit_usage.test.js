@@ -77,10 +77,10 @@ test('credit usage executes against MySQL with grouped rankings and refunds',{sk
     await db.query('CREATE DATABASE '+schema);created=true;
     await db.query('USE '+schema);
     await db.query('CREATE TABLE users (id BIGINT PRIMARY KEY,email VARCHAR(190))');
-    await db.query('CREATE TABLE generations (id CHAR(36) PRIMARY KEY,provider VARCHAR(40),model VARCHAR(80),media_type VARCHAR(20),status VARCHAR(30),created_at DATETIME)');
+    await db.query('CREATE TABLE generations (id CHAR(36) PRIMARY KEY,user_id BIGINT NOT NULL,provider VARCHAR(40),model VARCHAR(80),media_type VARCHAR(20),status VARCHAR(30),created_at DATETIME)');
     await db.query('CREATE TABLE credit_transactions (user_id BIGINT,generation_id CHAR(36),amount DECIMAL(12,4),type VARCHAR(40),created_at DATETIME)');
     await db.query("INSERT INTO users VALUES (1,'a@example.com'),(2,'b@example.com'),(3,'c@example.com'),(4,'d@example.com'),(5,'e@example.com')");
-    await db.query("INSERT INTO generations VALUES ('a','openpix','shared','video','completed','2026-12-02 01:00:00'),('b','other','shared','video','failed','2026-12-02 02:00:00'),('c','openpix','free','image','completed','2026-12-02 03:00:00')");
+    await db.query("INSERT INTO generations VALUES ('a',1,'openpix','shared','video','completed','2026-12-02 01:00:00'),('b',2,'other','shared','video','failed','2026-12-02 02:00:00'),('c',1,'openpix','free','image','completed','2026-12-02 03:00:00')");
     await db.query("INSERT INTO credit_transactions VALUES (1,'a',-20,'generation_debit','2026-12-02 01:00:00'),(1,'a',5,'generation_refund','2026-12-02 02:00:00'),(2,'b',-8,'generation_debit','2026-12-02 02:00:00'),(2,'b',8,'generation_refund','2026-12-02 03:00:00'),(3,NULL,-10,'generation_debit','2026-12-02 03:00:00'),(4,NULL,-5,'generation_debit','2026-12-02 04:00:00'),(5,NULL,-2,'generation_debit','2026-12-02 04:00:00'),(1,NULL,999,'topup','2026-12-02 05:00:00'),(1,NULL,-100,'generation_debit','2026-12-02 19:00:00')");
     const {ensureCreditAttribution,detachGenerationCredits}=require('../src/credit_attribution');
     await ensureCreditAttribution(db);
