@@ -33,12 +33,20 @@ const modelFixtures=[
     const errors = [];
     const quotes = [];
     let submitted;
+    const favorites=new Set();
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
       if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,imagePricing:[],signupsEnabled:true}});
+      if (path === '/api/video-model-favorites') {
+        if(route.request().method()==='PUT'){
+          const {modelId,favorite}=route.request().postDataJSON();
+          if(favorite)favorites.add(modelId);else favorites.delete(modelId);
+        }
+        return route.fulfill({json:{ok:true,favorites:[...favorites]}});
+      }
       if (path === '/api/model-cost') return route.fulfill({json:{cost:50}});
       if (path === '/api/new-performance') return route.fulfill({json:{models:{
         new_sd25_abcdef123456:{successRate:25,averageLatencyMs:2000},
@@ -105,13 +113,35 @@ const modelFixtures=[
     await trigger.click();
     const picker=page.locator('#modelPicker');
     assert.equal(await picker.locator('.model-picker-new-group').count(),0);
-    assert.equal(await picker.locator('.model-picker-options > .custom-select-option').count(),2);
+    assert.equal(await picker.locator('.model-picker-options > .video-model-row > .custom-select-option').count(),2);
     const search=picker.locator('input[type=search]');
     for(const query of ['Wan 3.0','Huiqu fixture','Newly Listed']){
       await search.fill(query);
       assert.equal(await picker.locator('.custom-select-empty').isVisible(),true);
     }
     await search.fill('');
+    const star=picker.locator('.video-model-favorite[data-model-id="minimax_h3"]');
+    const selectedBefore=await page.locator('#model').inputValue();
+    await star.click();
+    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
+    assert.equal(await page.locator('#model').inputValue(),selectedBefore);
+    assert(await picker.isVisible());
+    await picker.getByRole('button',{name:/Favorites/}).click();
+    assert.equal(await picker.locator('.video-model-row:visible').count(),1);
+    assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'MiniMax H3');
+    await search.fill('Dope');
+    assert(await picker.locator('.custom-select-empty').isVisible());
+    await search.fill('');
+    await star.click();
+    await picker.locator('.custom-select-empty').waitFor();
+    await picker.getByRole('button',{name:'All models'}).click();
+    assert.equal(await picker.locator('.video-model-row:visible').count(),2);
+    await star.click();
+    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
+    await page.reload();
+    await page.locator('[data-section="create"]').click();
+    await trigger.click();
+    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await picker.locator('.model-picker-new-group').count(),0);
     assert(await page.evaluate(()=>document.querySelector('#modelPicker .model-picker-options').scrollWidth<=document.querySelector('#modelPicker .model-picker-options').clientWidth),'Flat model list fits on mobile');

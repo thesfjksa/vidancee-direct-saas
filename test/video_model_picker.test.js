@@ -422,3 +422,17 @@ test('selecting OpenPix MiniMax H3 resets the picker to 30s at 672p',()=>{
  fields.resolution.value='672p';ctx.renderDurations(false);
  assert.equal(fields.duration.value,'30');
 });
+
+test('favorite-only filtering combines saved stars with search and expands matching latest groups',()=>{
+  const start=studio.indexOf('function filterCustomSelectOptions('),end=studio.indexOf('function modelPickerSource(',start);
+  const item=(textContent,favorite)=>{const row={hidden:false,querySelector:()=>({getAttribute:()=>String(favorite)})};return {textContent,style:{},row,closest:()=>row};};
+  const items=[item('Seedance',true),item('MiniMax',false),item('MAGI',true)];
+  const count={},empty={classList:{toggle(){}}};
+  const group={open:false,hidden:false,dataset:{groupLabel:'Latest Models'},contains:el=>el===items[2],querySelector:()=>count};
+  const wrap={dataset:{favoritesOnly:'true'},querySelector:()=>empty,querySelectorAll:s=>s==='.model-picker-new-group'?[group]:items};
+  const ctx=vm.createContext({});vm.runInContext(studio.slice(start,end),ctx);
+  ctx.filterCustomSelectOptions(wrap,'');
+  assert.deepEqual(items.map(x=>x.row.hidden),[false,true,false]);assert.equal(group.open,true);
+  ctx.filterCustomSelectOptions(wrap,'Seedance');assert.deepEqual(items.map(x=>x.row.hidden),[false,true,true]);assert.equal(group.hidden,true);
+  wrap.dataset.favoritesOnly='false';ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[false,false,false]);assert.equal(group.open,false);
+});
