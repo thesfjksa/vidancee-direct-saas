@@ -21,6 +21,53 @@ function creditUsageRange(period='today',date=null,now=Date.now()){
 }
 const units=value=>Math.round(Number(value||0)*10000);
 const credits=value=>value/10000;
+const spendFields=(alias='')=>`SUM(CASE WHEN ${alias}type='generation_debit' AND ${alias}amount<0 THEN -${alias}amount ELSE 0 END) AS deducted,
+       SUM(CASE WHEN ${alias}type='generation_refund' AND ${alias}amount>0 THEN ${alias}amount ELSE 0 END) AS refunded`;
+const summarizeSpend=row=>{
+  const d=units(row.deducted),r=units(row.refunded);
+  return {deducted:credits(d),refunded:credits(r),net:credits(d-r)};
+};
+async function usageBreakdowns(db,range){
+  const bounds=[range.fromUtc,range.toUtc];
+  const [users]=await db.execute(
+    `SELECT u.id AS userId,u.email,${spendFields('t.')}
+     FROM credit_transactions t JOIN users u ON u.id=t.user_id
+     WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
+     GROUP BY u.id,u.email
+     HAVING deducted-refunded>0
+     ORDER BY deducted-refunded DESC,u.id ASC LIMIT 3`,bounds);
+  // Count each generation once, by submission date, independently of ledger
+  // posting dates. LEFT JOIN preserves spend whose generation was deleted.
+  const [rows]=await db.execute(
+    `SELECT provider,model,mediaType,SUM(generations) AS generations,
+       SUM(completed) AS completed,SUM(deducted) AS deducted,SUM(refunded) AS refunded
+     FROM (
+       SELECT g.provider,g.model,g.media_type AS mediaType,COUNT(*) AS generations,
+         SUM(CASE WHEN g.status='completed' THEN 1 ELSE 0 END) AS completed,
+         0 AS deducted,0 AS refunded
+       FROM generations g WHERE g.created_at>=? AND g.created_at<?
+       GROUP BY g.provider,g.model,g.media_type
+       UNION ALL
+       SELECT g.provider,g.model,g.media_type AS mediaType,0 AS generations,0 AS completed,
+         ${spendFields('t.')}
+       FROM credit_transactions t LEFT JOIN generations g ON g.id=t.generation_id
+       WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
+       GROUP BY g.provider,g.model,g.media_type
+     ) AS usage_rows GROUP BY provider,model,mediaType
+     ORDER BY generations DESC, deducted DESC,provider,model,mediaType`,[...bounds,...bounds]);
+  const models=rows.map(row=>({provider:row.provider,model:row.model,mediaType:row.mediaType,
+    generations:Number(row.generations||0),completed:Number(row.completed||0),...summarizeSpend(row)}));
+  const grouped=new Map();
+  for(const row of models){
+    const p=grouped.get(row.provider)||{provider:row.provider,generations:0,completed:0,deducted:0,refunded:0};
+    p.generations+=row.generations;p.completed+=row.completed;
+    p.deducted+=units(row.deducted);p.refunded+=units(row.refunded);
+    grouped.set(row.provider,p);
+  }
+  const providers=[...grouped.values()].map(p=>({...p,deducted:credits(p.deducted),refunded:credits(p.refunded),net:credits(p.deducted-p.refunded)}))
+    .sort((a,b)=>b.generations-a.generations||b.net-a.net||String(a.provider).localeCompare(String(b.provider)));
+  return {topUsers:users.map(row=>({userId:String(row.userId),email:row.email,...summarizeSpend(row)})),models,providers};
+}
 async function creditUsage(db,range){
   const [rows]=await db.execute(
     `SELECT DATE_FORMAT(DATE_ADD(created_at, INTERVAL 5 HOUR),'%Y-%m-%d') AS day,
@@ -37,7 +84,8 @@ async function creditUsage(db,range){
     deducted+=d;refunded+=r;
     days.push({date,deducted:credits(d),refunded:credits(r),net:credits(d-r)});
   }
-  return {ok:true,start:range.start,end:range.end,today:range.today,timezone:'Asia/Karachi',days,
+  const breakdowns=await usageBreakdowns(db,range);
+  return {ok:true,start:range.start,end:range.end,today:range.today,timezone:'Asia/Karachi',days,...breakdowns,
     totals:{deducted:credits(deducted),refunded:credits(refunded),net:credits(deducted-refunded)}};
 }
 module.exports={creditUsageRange,creditUsage};

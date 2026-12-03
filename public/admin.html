@@ -16,6 +16,13 @@
   <div class="muted" id="creditUsageStatus" role="status">Loading...</div>
   <div style="overflow-x:auto"><table style="width:100%;margin-top:8px"><thead><tr><th>Date (PKT)</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageRows"></tbody></table></div>
   <p class="muted" style="font-size:12px">Net = deductions minus refunds posted on each date. Pending reservations are included until refunded. Top-ups and manual balance adjustments are excluded.</p>
+  <h3>Top 3 users by net credits used</h3>
+  <div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Rank</th><th>User email</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageUsers"></tbody></table></div>
+  <div class="top" style="flex-wrap:wrap;gap:8px;margin-top:16px"><h3>Model usage by provider</h3><select id="creditUsageSort" aria-label="Sort model and provider usage" onchange="renderCreditUsageBreakdowns()"><option value="generations">Most generations</option><option value="net">Most net credits used</option></select></div>
+  <div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Model ID</th><th>Provider</th><th>Media</th><th>Generations</th><th>Completed</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageModels"></tbody></table></div>
+  <h3 style="margin-top:16px">Provider usage</h3>
+  <div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Provider</th><th>Generations</th><th>Completed</th><th>Deducted</th><th>Refunded</th><th>Net used</th></tr></thead><tbody id="creditUsageProviders"></tbody></table></div>
+  <p class="muted" style="font-size:12px">Generations count all requests created in the selected period, including pending and failed requests. Completed shows their current status. Credit totals use ledger posting dates; refunds may relate to earlier requests. Unknown means the ledger entry no longer links to a generation.</p>
 </div><div class="card"><h2>Server health</h2><div id="healthInfo" class="muted">Loading...</div></div><div class="card"><h2>System</h2><pre id="systemInfo">Loading...</pre></div></section>
 
 
@@ -707,7 +714,31 @@ async function loadHealth(){const box=$('healthInfo');try{
   if(boots.length)lines.push('<b>Recent starts</b>: '+boots.slice(0,6).map(b=>esc(b.service)+' '+esc(fmt(b.startedAt))).join(' · '));
   box.className='';box.innerHTML=lines.map(l=>'<div style="margin:4px 0">'+l+'</div>').join('');
 }catch(e){box.className='err';box.textContent=e.message}}
-let creditUsageRequest=0;
+let creditUsageRequest=0,creditUsageBreakdowns=null;
+const creditUsageFormat=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:4});
+function creditUsageTable(id,values,columns){
+  const body=$(id);body.replaceChildren();
+  if(!values.length){
+    const tr=document.createElement('tr'),td=document.createElement('td');
+    td.colSpan=columns;td.textContent='No usage for this period';tr.appendChild(td);body.appendChild(tr);return;
+  }
+  const fragment=document.createDocumentFragment();
+  for(const valuesRow of values){
+    const row=document.createElement('tr');
+    for(const value of valuesRow){const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell);}
+    fragment.appendChild(row);
+  }
+  body.appendChild(fragment);
+}
+function renderCreditUsageBreakdowns(){
+  if(!creditUsageBreakdowns)return;
+  const d=creditUsageBreakdowns,fmt=creditUsageFormat,sort=$('creditUsageSort').value;
+  const order=items=>[...items].sort((a,b)=>b[sort]-a[sort]||b.generations-a.generations||b.net-a.net);
+  const spend=r=>[fmt(r.deducted),fmt(r.refunded),fmt(r.net)];
+  creditUsageTable('creditUsageUsers',(d.topUsers||[]).map((r,i)=>[i+1,r.email,...spend(r)]),5);
+  creditUsageTable('creditUsageModels',order(d.models||[]).map(r=>[r.model||'Unknown',r.provider||'Unknown',r.mediaType||'Unknown',fmt(r.generations),fmt(r.completed),...spend(r)]),8);
+  creditUsageTable('creditUsageProviders',order(d.providers||[]).map(r=>[r.provider||'Unknown',fmt(r.generations),fmt(r.completed),...spend(r)]),6);
+}
 function creditUsageToday(){return new Date(Date.now()+5*3600000).toISOString().slice(0,10)}
 function changeCreditUsagePeriod(){
   const date=$('creditUsageDate');
@@ -721,6 +752,7 @@ async function loadCreditUsage(){
   const status=$('creditUsageStatus'),rows=$('creditUsageRows');
   const ids=['creditUsageNet','creditUsageDeducted','creditUsageRefunded'];
   ids.forEach(id=>$(id).textContent='—');rows.replaceChildren();status.textContent='Loading credit usage…';
+  creditUsageBreakdowns=null;['creditUsageUsers','creditUsageModels','creditUsageProviders'].forEach(id=>$(id).replaceChildren());
   const format=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:4});
   try{
     const query=new URLSearchParams({period});if(period==='date')query.set('date',date.value);
@@ -738,6 +770,7 @@ async function loadCreditUsage(){
       fragment.appendChild(row);
     }
     rows.appendChild(fragment);
+    creditUsageBreakdowns=d;renderCreditUsageBreakdowns();
   }catch(error){if(request===creditUsageRequest)status.textContent='Could not load credit usage: '+error.message}
 }
 async function loadOverview(loaded){loadHealth();loadCreditUsage();try{const [d,c]=await Promise.all([loaded?.stats?loaded:api('/admin/stats'),api('/admin/config')]);$('sUsers').textContent=d.stats.users;$('sGen').textContent=d.stats.generations;$('sActive').textContent=d.stats.active;$('sCompleted').textContent=d.stats.completed;$('systemInfo').textContent=JSON.stringify({stats:d.stats,config:c},null,2)}catch(e){$('systemInfo').textContent='ERROR: '+e.message}}
