@@ -567,6 +567,18 @@ function directVideoModels(access,providerSettings){
 // Names the admin gave models ({"video:<id>": "Name"}); studios show these
 // instead of the source's name.
 const MODEL_NAMES_SETTING='model_display_names';
+const recommendations=require('./src/model_recommendations.js');
+async function recommendedVideoIds(){
+  return recommendations.parseRecommendations(await getSettingValue(recommendations.SETTING,'[]'));
+}
+async function adminRecommendationCatalog(){
+  const catalog=await customerMediaCatalog(defaultCustomerProviderAccess());
+  return scalePrices(catalog.video,priceRate(null)).filter(m=>!/^(new|huiqu)_/.test(m.id)).map(m=>({
+    id:m.id,label:m.label,vendor:isOpenPixModel(m.id)?'OpenPix':modelVendor(m.id),
+    billingMode:m.billingMode,billingRateCredits:m.billingRateCredits,dynamicCost:m.dynamicCost,
+    defaultResolution:m.defaultResolution,resolutions:m.resolutions,durations:m.durations
+  }));
+}
 const MODEL_NAME_STUDIOS=['video','image','cartoon'];
 async function modelDisplayNames(){
   try{const names=JSON.parse(await getSettingValue(MODEL_NAMES_SETTING,'{}')||'{}');return names&&typeof names==='object'&&!Array.isArray(names)?names:{};}
@@ -1659,6 +1671,7 @@ const server=http.createServer(async (req,res)=>{
       // Video Studio: ArgoLink, Higgsfield and MiniMax H3 (vgenv). Cartoon Studio: MiniMax H3 (vgenv). Image Studio: AI Gateway and SmartAIPI first,
       // then ArgoLink models they do not offer. Voice Studio: Vibi.
       let videoPricing=[];
+      let recommendedModels=[];
       let catalogError=false;
       let imagePricing=[];
       let cartoonPricing=[];
@@ -1686,6 +1699,7 @@ const server=http.createServer(async (req,res)=>{
           // Customers on boosted pricing see every price at their rate.
           const rate=await userPriceRate(currentUser?.id);
           videoPricing=scalePrices(videoPricing,rate);
+          recommendedModels=recommendations.visibleRecommendations(await recommendedVideoIds().catch(()=>[]),videoPricing);
           imagePricing=scalePrices(imagePricing,rate);
           cartoonPricing=scalePrices(cartoonPricing,rate);
           upscalerConfig=media.upscaler;
@@ -1704,6 +1718,7 @@ const server=http.createServer(async (req,res)=>{
         ok:true,
         signupsEnabled:allowSignups,
         pricing:videoPricing,
+        recommendedModels,
         catalogError,
         aspectRatios:ASPECT_RATIOS,
         imagePricing,
@@ -2830,6 +2845,18 @@ const server=http.createServer(async (req,res)=>{
       if (req.method==='GET' && routePath==='/admin/activity') {
         requireDatabase();
         return sendJson(res,200,{ok:true,entries:await listActivity(getPool(),activityFilters(url))});
+      }
+      if (routePath==='/admin/model-recommendations' && ['GET','POST'].includes(req.method)) {
+        requireDatabase();
+        const [models,previous]=await Promise.all([adminRecommendationCatalog(),recommendedVideoIds()]);
+        let ids=previous;
+        if(req.method==='POST'){
+          const body=await readJson(req);
+          ids=recommendations.validateRecommendations(body?.ids,models,previous);
+          await setSettingValue(recommendations.SETTING,JSON.stringify(ids));
+          logActivity({category:'admin',event:'model_recommendations.saved',message:'Updated recommended video models',details:{count:ids.length}});
+        }
+        return sendJson(res,200,{ok:true,models,ids});
       }
       if (req.method==='GET' && routePath==='/admin/model-names') {
         requireDatabase();

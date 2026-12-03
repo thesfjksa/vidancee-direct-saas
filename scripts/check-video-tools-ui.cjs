@@ -39,7 +39,7 @@ const modelFixtures=[
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
-      if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,imagePricing:[],signupsEnabled:true}});
+      if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:['dope_seedance_2_0_mini_720p'],imagePricing:[],signupsEnabled:true}});
       if (path === '/api/video-model-favorites') {
         if(route.request().method()==='PUT'){
           const {modelId,favorite}=route.request().postDataJSON();
@@ -120,6 +120,10 @@ const modelFixtures=[
       assert.equal(await picker.locator('.custom-select-empty').isVisible(),true);
     }
     await search.fill('');
+    await picker.getByRole('button',{name:/Recommended/}).click();
+    assert.equal(await picker.locator('.video-model-row:visible').count(),1);
+    assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'Dope Seedance');
+    await picker.getByRole('button',{name:'All models'}).click();
     const star=picker.locator('.video-model-favorite[data-model-id="minimax_h3"]');
     const assertIntegratedStar=async()=>{
       assert(await star.evaluate(button=>{
