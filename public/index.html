@@ -9,10 +9,10 @@
 <title>CMM Tools — Creation Studio</title>
 <link rel="preload" href="/assets/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
-<link rel="stylesheet" href="/studio.css?v=cmm-21">
+<link rel="stylesheet" href="/studio.css?v=cmm-22">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
-<script src="/dope-performance.js?v=7"></script>
+<script src="/dope-performance.js?v=8"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1"></head>
 <body>
 
@@ -787,6 +787,51 @@ let imageReferenceItems=[],imageReferenceSeq=0,imageDraggedKey=null;
 let videoCostRequestSeq=0,imageCostRequestSeq=0;
 const $=id=>document.getElementById(id);
 const API_READ_TIMEOUT_MS=20000;
+let videoFavorites=new Set(),videoFavoritesOwner=null,videoFavoritesReady=false,videoFavoritesRequest=null,videoFavoritesSaving=false,videoFavoritesError='';
+function syncVideoFavoriteButtons(){
+  const wrap=$('model')?.closest('.custom-select');
+  if(!wrap)return;
+  for(const button of wrap.querySelectorAll('.video-model-favorite')){
+    const active=videoFavorites.has(button.dataset.modelId);
+    button.setAttribute('aria-pressed',String(active));
+    button.setAttribute('aria-label',(active?'Remove favorite: ':'Add favorite: ')+button.dataset.modelLabel);
+    button.title=active?'Remove from favorites':'Add to favorites';
+    button.disabled=!videoFavoritesReady||videoFavoritesSaving;
+  }
+  const filter=wrap.querySelector('.model-favorites-filter');
+  if(filter){
+    filter.querySelector('[data-favorite-count]').textContent=String([...wrap.querySelectorAll('.video-model-favorite')].filter(b=>videoFavorites.has(b.dataset.modelId)).length);
+    filter.setAttribute('aria-pressed',String(wrap.dataset.favoritesOnly==='true'));
+  }
+  const status=wrap.querySelector('.model-favorites-status');
+  if(status)status.textContent=videoFavoritesError||(!videoFavoritesReady?'Loading favorites…':'');
+  filterCustomSelectOptions(wrap,wrap.querySelector('.custom-select-search input')?.value||'');
+}
+async function loadVideoFavorites(){
+  const owner=String(me?.id||'');
+  if(!owner)return;
+  if(videoFavoritesOwner!==owner){videoFavoritesOwner=owner;videoFavorites=new Set();videoFavoritesReady=false;videoFavoritesRequest=null;videoFavoritesSaving=false;videoFavoritesError='';}
+  if(videoFavoritesReady||videoFavoritesRequest)return videoFavoritesRequest;
+  videoFavoritesError='';syncVideoFavoriteButtons();
+  const request=api('/api/video-model-favorites').then(data=>{
+    if(videoFavoritesOwner!==owner)return;
+    videoFavorites=new Set(data.favorites||[]);videoFavoritesReady=true;
+  }).catch(()=>{if(videoFavoritesOwner===owner)videoFavoritesError='Could not load favorites. Reopen the picker to retry.';}).finally(()=>{
+    if(videoFavoritesOwner===owner&&videoFavoritesRequest===request){videoFavoritesRequest=null;syncVideoFavoriteButtons();}
+  });
+  videoFavoritesRequest=request;return request;
+}
+async function toggleVideoFavorite(modelId){
+  if(!videoFavoritesReady||videoFavoritesSaving)return;
+  const owner=videoFavoritesOwner;
+  videoFavoritesSaving=true;videoFavoritesError='';syncVideoFavoriteButtons();
+  try{
+    const data=await api('/api/video-model-favorites',{method:'PUT',body:JSON.stringify({modelId,favorite:!videoFavorites.has(modelId)}),signal:AbortSignal.timeout(API_READ_TIMEOUT_MS)});
+    if(owner===videoFavoritesOwner)videoFavorites=new Set(data.favorites||[]);
+  }catch{if(owner===videoFavoritesOwner)videoFavoritesError='Could not save favorite. Please try again.';}
+  finally{if(owner===videoFavoritesOwner){videoFavoritesSaving=false;syncVideoFavoriteButtons();}}
+}
+
 
 document.querySelectorAll('label.ref-drop').forEach(label=>{
   label.tabIndex=0;
@@ -868,6 +913,7 @@ function enterApp(){
   $('shell').classList.remove('hide');
   syncUser();
   renderConfig();
+  void loadVideoFavorites();
   renderImageConfig();
   renderVoiceConfig();
   setupReferenceDrop();
@@ -994,30 +1040,39 @@ function ratioPickerOptionHtml(o,i,selected){
 function filterCustomSelectOptions(wrap,query){
   if(!wrap)return;
   const q=String(query||'').trim().toLowerCase();
+  const favoritesOnly=wrap.dataset?.favoritesOnly==='true';
+  const filtering=Boolean(q)||favoritesOnly;
   let visible=0;
   const groups=[...wrap.querySelectorAll('.model-picker-new-group')];
   const matches=new Map(groups.map(group=>[group,0]));
   for(const group of groups){
-    if(q&&!Object.hasOwn(group.dataset,'beforeSearch'))group.dataset.beforeSearch=String(group.open);
-    if(!q&&Object.hasOwn(group.dataset,'beforeSearch')){
+    if(filtering&&!Object.hasOwn(group.dataset,'beforeSearch'))group.dataset.beforeSearch=String(group.open);
+    if(!filtering&&Object.hasOwn(group.dataset,'beforeSearch')){
       group.open=group.dataset.beforeSearch==='true';
       delete group.dataset.beforeSearch;
     }
   }
   wrap.querySelectorAll('.custom-select-option').forEach(option=>{
     const group=groups.find(g=>g.contains(option));
-    const match=!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'New').toLowerCase().includes(q));
+    const row=option.closest?.('.video-model-row');
+    const favorite=row?.querySelector('.video-model-favorite')?.getAttribute('aria-pressed')==='true';
+    const match=(!favoritesOnly||favorite)&&(!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'New').toLowerCase().includes(q)));
     option.style.display=match?'':'none';
+    if(row)row.hidden=!match;
     if(match){visible++;if(group)matches.set(group,matches.get(group)+1);}
   });
   for(const group of groups){
     const count=matches.get(group);
     group.hidden=count===0;
-    if(q&&count)group.open=true;
+    if(filtering&&count)group.open=true;
     group.querySelector('.model-picker-group-count').textContent=count+(count===1?' model':' models');
   }
   const empty=wrap.querySelector('.custom-select-empty');
-  if(empty)empty.classList.toggle('show',visible===0);
+  if(empty){
+    empty.classList.toggle('show',visible===0);
+    if(favoritesOnly)empty.textContent=q?'No favorite models match your search':'No available favorites yet. Star a model under All models.';
+    else empty.textContent='No models found';
+  }
 }
 
 function modelPickerSource(id,index){
@@ -1247,11 +1302,15 @@ function modelPickerOptionHtml(id,o,i,selected){
     :id==='voiceModel'
       ?'<path d="M5 15V9M9.5 18V6M14.5 16V8M19 13v-2"/>'
       :'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/>';
-  return '<button type="button" class="custom-select-option'+(performance?' has-performance-panel':'')+(selected?' selected':'')+'" data-index="'+i+'" role="option" aria-selected="'+(selected?'true':'false')+'">'+
+  const option='<button type="button" class="custom-select-option'+(performance?' has-performance-panel':'')+(selected?' selected':'')+'" data-index="'+i+'" role="option" aria-selected="'+(selected?'true':'false')+'">'+
     '<span class="model-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">'+icon+'</svg></span>'+
     '<span class="model-picker-copy"><span class="model-picker-name">'+escapeHtml(o.textContent)+'</span>' +price+(tags?'<span class="model-picker-tags">'+tags+'</span>':'')+'</span>'+
     performance+'<span class="model-picker-check">✓</span>'+
   '</button>';
+  if(id!=='model')return option;
+  const modelId=String(o.value||modelPickerSource(id,i)?.id||'');
+  return '<div class="video-model-row" data-index="'+i+'">'+option+
+    '<button type="button" class="video-model-favorite" data-model-id="'+escapeHtml(modelId)+'" data-model-label="'+escapeHtml(o.textContent)+'" aria-pressed="false" aria-label="Add favorite: '+escapeHtml(o.textContent)+'" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg></button></div>';
 }
 
 function ensureCustomSelect(id){
@@ -1317,6 +1376,19 @@ function ensureCustomSelect(id){
         search.className='custom-select-search';
         search.innerHTML='<input type="search" autocomplete="off" spellcheck="false" placeholder="Search models..." aria-label="Search models">';
         menu.appendChild(search);
+        if(id==='model'){
+          const filters=document.createElement('div');
+          filters.className='model-favorites-bar';
+          filters.innerHTML='<button type="button" class="model-all-filter" aria-pressed="true">All models</button><button type="button" class="model-favorites-filter" aria-pressed="false">★ Favorites <span data-favorite-count>0</span></button><span class="model-favorites-status" role="status"></span>';
+          menu.appendChild(filters);
+          const setFilter=only=>{
+            wrap.dataset.favoritesOnly=String(only);
+            filters.querySelector('.model-all-filter').setAttribute('aria-pressed',String(!only));
+            syncVideoFavoriteButtons();
+          };
+          filters.querySelector('.model-all-filter').addEventListener('click',()=>setFilter(false));
+          filters.querySelector('.model-favorites-filter').addEventListener('click',()=>setFilter(true));
+        }
         const options=document.createElement('div');
         options.className='model-picker-options';
         options.setAttribute('role','listbox');
@@ -1350,7 +1422,7 @@ function ensureCustomSelect(id){
 
     trigger.addEventListener('click',e=>{
       e.stopPropagation();
-      if(select.options.length<=1){
+      if(select.options.length<=1&&!(id==='model'&&select.options.length===1)){
         closeCustomSelects();
         return;
       }
@@ -1363,7 +1435,7 @@ function ensureCustomSelect(id){
         if(!willOpen && menu.open)menu.close();
       }
       if(willOpen){
-        if(id==='model')watchPickerQuotes();
+        if(id==='model'){watchPickerQuotes();void loadVideoFavorites();syncVideoFavoriteButtons();}
         const optionsRoot=menu.querySelector('.model-picker-options,.ratio-picker-options');
         if(optionsRoot)optionsRoot.scrollTop=0;
         const search=wrap.querySelector('.custom-select-search input');
@@ -1408,6 +1480,8 @@ function ensureCustomSelect(id){
     });
 
     menu.addEventListener('click',e=>{
+      const star=e.target.closest('.video-model-favorite');
+      if(star){e.stopPropagation();void toggleVideoFavorite(star.dataset.modelId);return;}
       const option=e.target.closest('.custom-select-option');
       if(!option){
         if(e.target===menu && menu instanceof HTMLDialogElement){
@@ -1441,6 +1515,7 @@ function rebuildCustomSelect(id){
   const empty=optionsRoot.querySelector('.custom-select-empty');
   const previousGroups=[...optionsRoot.querySelectorAll('.model-picker-new-group')];
   previousGroups.forEach(group=>group.remove());
+  optionsRoot.querySelectorAll('.video-model-row').forEach(node=>node.remove());
   optionsRoot.querySelectorAll('.custom-select-option').forEach(node=>node.remove());
   const mainOptions=[],latestOptions=[];
   [...select.options].forEach((o,i)=>{
@@ -1460,7 +1535,8 @@ function rebuildCustomSelect(id){
     const input=searchWrap.querySelector('input');
     if(input){input.value='';filterCustomSelectOptions(wrap,'')}
   }
-  const single=select.options.length<=1;
+  if(id==='model'&&typeof syncVideoFavoriteButtons==='function')syncVideoFavoriteButtons();
+  const single=select.options.length<=1&&!(id==='model'&&select.options.length===1);
   wrap.classList.toggle('single-option',single);
   const trigger=wrap.querySelector('.custom-select-trigger');
   if(trigger){

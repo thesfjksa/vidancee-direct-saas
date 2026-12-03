@@ -43,7 +43,7 @@
     const children = [...root.children];
     // Keep section headers/disclosures in place and rank options only within
     // their original list. A New model metric must never pull a card out of New.
-    const positions = children.map((item,index) => item.matches('.custom-select-option') ? index : -1).filter(index=>index>=0);
+    const positions = children.map((item,index) => (item.matches('.custom-select-option')||item.matches('.video-model-row')) ? index : -1).filter(index=>index>=0);
     const items = positions.map(index => children[index]).map(item => ({
       item,
       metrics: metricsFor(item.querySelector('[data-dope-performance-card]')?.dataset.dopePerformance),

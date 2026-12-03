@@ -1779,6 +1779,15 @@ const server=http.createServer(async (req,res)=>{
       return sendJson(res,200,{ok:true,user:userPayload(user)});
     }
 
+    if (routePath==='/api/video-model-favorites' && ['GET','PUT'].includes(req.method)) {
+      requireDatabase();
+      const user=await requireUser(req);
+      const favorites=require('./src/model_favorites.js');
+      if(req.method==='GET')return sendJson(res,200,{ok:true,favorites:await favorites.getFavorites(getPool(),user.id)});
+      const body=await readJson(req);
+      return sendJson(res,200,{ok:true,favorites:await favorites.setFavorite(getPool(),user.id,body?.modelId,body?.favorite)});
+    }
+
     if (req.method==='GET' && routePath==='/api/dashboard') {
       requireDatabase();
       const user=await requireUser(req);

@@ -79,6 +79,7 @@ async function initDb() {
       password_hash VARCHAR(255) NOT NULL,
       credits DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
       plan_code VARCHAR(20) NULL,
+      video_model_favorites TEXT NULL,
       role VARCHAR(20) NOT NULL DEFAULT 'user',
       status VARCHAR(20) NOT NULL DEFAULT 'active',
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -445,6 +446,12 @@ async function initDb() {
   const [userPlanColumn] = await db.query("SHOW COLUMNS FROM users LIKE 'plan_code'");
   if (!userPlanColumn.length) {
     await db.query("ALTER TABLE users ADD COLUMN plan_code VARCHAR(20) NULL AFTER credits");
+  }
+
+  const [favoriteColumns]=await db.query("SHOW COLUMNS FROM users LIKE 'video_model_favorites'");
+  if(!favoriteColumns.length){
+    try{await db.query('ALTER TABLE users ADD COLUMN video_model_favorites TEXT NULL');}
+    catch(error){if(error.code!=='ER_DUP_FIELDNAME')throw error;}
   }
 
   // Per-customer price multiplier (1 = normal); see billing.js BOOSTED_PRICE_RATE.
