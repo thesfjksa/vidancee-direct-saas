@@ -62,7 +62,8 @@ class OpenPixQueue extends VercelQueue{
     const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'video'};
     if(quoteGateway(model,options).sourceUsd>Number(job.provider_cost)+1e-6)throw Error('Price changed. Refresh and try again.');
     const key=client.key(model.openpix),refs=await this.references(db,job);
-    require('./openpix_catalog').validateMode(model,options.duration,refs.length);
+    // Validate before the durable paid receipt is written.
+    require('./openpix_catalog').buildMedia(model,options.duration,refs);
     if(Date.now()<this.cooldownUntil)return this.deferUnsent(db,job);
     const op={requestId:job.id,group:model.openpix.group,credential:model.openpix.credential};
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);

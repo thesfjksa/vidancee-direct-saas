@@ -233,6 +233,10 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
     base.toolName = row.tool_name;
     base.inputSchema = safeJson(row.input_schema, {});
   }
+  if(row.provider==='openpix'&&row.media_type==='video'&&base.adapterSupported){
+    const caps=require('./openpix_catalog').referenceCapabilities(row.provider_model_id);
+    if(caps)base.referenceCapabilities=caps;
+  }
   if(row.provider==='openpix'&&row.provider_model_id==='MiniMax-H3'&&row.media_type==='video'&&base.adapterSupported){
     // The old synced row already contains the long-duration tiers. Prefer the
     // supported long pair immediately, without changing access or price data.
@@ -424,6 +428,7 @@ function normalizedReferenceCapabilities(model) {
       requiredRoles: [...new Set(requiredRoles)],
       ...(source.maxBytes?{maxBytes:source.maxBytes}:{}),
       ...(source.formats?{formats:source.formats}:{}),
+      ...(source.needsImage?{needsImage:true}:{}),
     };
   };
 

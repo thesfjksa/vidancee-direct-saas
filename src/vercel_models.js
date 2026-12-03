@@ -355,7 +355,7 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
   // WXKSAI BD2 counts every media type in its combined 30-file quota.
   // Preserve established caps for other providers (some exclude audio from
   // the combined image/video quota).
-  const combined=images.length+videos.length+reused+(['wxksai','puream','huiqu'].includes(model.provider)?audios.length:0);
+  const combined=images.length+videos.length+reused+(['wxksai','puream','huiqu','openpix'].includes(model.provider)?audios.length:0);
   if (combined>caps.totalMax) fail('Too many total reference files for this model.');
   if (model.provider==='wxksai' && model.providerModelId==='seedance-2.5-bd-2') {
     const imageCount=images.length+reused;

@@ -41,13 +41,34 @@ function contract(id){
   if(/^seedance-2\.0-fast-line-[fg]$/.test(id))return {durations:range(4,15),resolutions:id.endsWith('-g')?['480p']:['480p','720p'],images:9};
   return null;
 }
+// OpenPix v2 reference roles and model limits. Existing CMM upload ceilings
+// remain 25 MiB video / 15 MiB audio, below the provider's generic ceiling.
+function referenceCapabilities(id){
+  const spec=contract(id);
+  if(!spec)return null;
+  let videos=0,audios=0,total=spec.images||0,videoTotalSeconds,audioTotalSeconds,minSeconds,needsImage=false;
+  if(/^seedance-2\.5-line-[abh]$/.test(id)){
+    videos=10;audios=10;total=50;
+    if(id.endsWith('-h')){videoTotalSeconds=30;minSeconds=2;}
+  }
+  // Line C is not enumerated in the current v2 reference-limit table.
+  if(id==='MiniMax-H3'){videos=3;audios=3;total=12;}
+  if(id==='magi-2-line-a'){videos=3;audios=3;total=16;videoTotalSeconds=90;audioTotalSeconds=90;needsImage=true;}
+  if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id)){videos=3;audios=3;total=15;}
+  if(/^seedance-2\.0-fast-line-[fg]$/.test(id)){audios=3;total=12;audioTotalSeconds=15;}
+  const ref=(max,role,formats,maxBytes,min=0)=>({supported:max>0,max,min,roles:max?[role]:[],formats,maxBytes});
+  return {textOnly:!spec.required,totalMax:total,
+    image:ref(spec.images||0,'image_references',['jpg','jpeg','png'],10*1024*1024,spec.required?1:0),
+    video:{...ref(videos,'video_references',['mp4','mov'],25*1024*1024),...(videoTotalSeconds?{maxTotalSeconds:videoTotalSeconds}:{}),...(minSeconds?{minSeconds}:{})},
+    audio:{...ref(audios,'audio_references',['mp3','wav'],15*1024*1024),...(audioTotalSeconds?{maxTotalSeconds:audioTotalSeconds}:{}),...(minSeconds?{minSeconds}:{}),...(needsImage?{needsImage:true}:{})}};
+}
 function mediaModels(pricing,accounts,usdPerCredit){
   return inventory(pricing).map(row=>{
     const spec=contract(row.providerModelId),account=accounts[row.group],accessible=!!account?.ids.has(row.providerModelId);
     const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
     const durations=spec?.durations||[5],resolutions=spec?.resolutions||['720p'];
     const limit=spec?.images||0;
-    const ref=(max,min=0)=>({supported:max>0,max,min,roles:max?['image_references']:[],formats:['jpg','jpeg','png'],maxBytes:10*1024*1024});
+    const refs=referenceCapabilities(row.providerModelId)||{textOnly:true,totalMax:0,image:{supported:false,max:0,min:0,roles:[]},video:{supported:false,max:0,min:0,roles:[]},audio:{supported:false,max:0,min:0,roles:[]}};
     const pricing={video_duration_prices:[],video_duration_pricing:[]};
     if(usdPerCredit>0&&row.price)for(const resolution of resolutions){
       if(row.price.unit==='second'&&row.price.creditsByResolution[resolution])pricing.video_duration_pricing.push({resolution,cost_per_second:row.price.creditsByResolution[resolution]*usdPerCredit});
@@ -56,7 +77,7 @@ function mediaModels(pricing,accounts,usdPerCredit){
     return {providerModelId:row.providerModelId,publicModelId:row.id,label:LABELS[row.providerModelId]||row.providerModelId,mediaType:'video',options:{
       catalogVerified:true,adapterSupported:!reason,setupReason:reason,eligibility:{status:accessible?'eligible':'ineligible'},gatewayType:'video',
       pricing,durations,resolutions,aspectRatios:['16:9','9:16'],defaultDuration:spec?.defaultDuration??(durations.includes(5)?5:durations[0]),defaultResolution:spec?.defaultResolution??resolutions[0],defaultAspectRatio:'16:9',
-      inputLimits:{text:{max_chars:OPENPIX_PROMPT_CHARS}},referenceCapabilities:{textOnly:!spec?.required,totalMax:limit,image:ref(limit,spec?.required?1:0),video:ref(0),audio:ref(0)},
+      inputLimits:{text:{max_chars:OPENPIX_PROMPT_CHARS}},referenceCapabilities:refs,
       supportedOperations:[...(spec?.required?[]:['text-to-video']),...(limit?['reference-to-video']:[])],openpix:{...spec,group:row.group,credential:account?.fingerprint,usdPerCredit,accessible}
     }};
   });
@@ -73,4 +94,47 @@ function validateMode(model,duration,count){
   if((model.providerModelId==='kling-v4.0-flash'&&duration===11||model.providerModelId==='kling-v4.0'&&duration===6)&&!count)throw Error('This duration requires at least one reference image.');
   if(count)mediaRole(model,duration,count-1,count);
 }
-Object.assign(module.exports,{contract,mediaModels,mediaRole,validateMode});
+function validateCounts(model,duration,counts){
+  const caps=referenceCapabilities(model.providerModelId);
+  if(!caps)throw Error('Unsupported reference model.');
+  const {image=0,video=0,audio=0}=counts;
+  for(const [kind,count] of Object.entries({image,video,audio})){
+    if(count>caps[kind].max)throw Error('Too many '+kind+' references for this model.');
+  }
+  if(image+video+audio>caps.totalMax)throw Error('Too many total reference files for this model.');
+  if(audio&&caps.audio.needsImage&&!image&&!video)throw Error('This model needs an image or video reference with audio.');
+  validateMode(model,duration,image);
+}
+function buildMedia(model,duration,refs){
+  const kindOf=r=>{
+    const mime=String(r.mimeType||'').toLowerCase(),role=String(r.role||'');
+    const kind=mime?mime.split('/')[0]:['video_references','reference_video'].includes(role)?'video':['audio_references','reference_audio'].includes(role)?'audio':'image';
+    if(!['image','video','audio'].includes(kind))throw Error('Unsupported reference media type.');
+    if(role&&!(kind==='image'?['image_references','reference_image']:kind==='video'?['video_references','reference_video']:['audio_references','reference_audio']).includes(role))throw Error('Invalid reference media role.');
+    if(!r.url||!/^https:\/\//i.test(r.url))throw Error('Reference media needs a readable HTTPS URL.');
+    return kind;
+  };
+  const kinds=refs.map(kindOf),counts={image:0,video:0,audio:0};
+  for(const k of kinds)counts[k]++;
+  validateCounts(model,duration,counts);
+  let i=0;
+  return refs.map((r,index)=>({role:kinds[index]==='image'?mediaRole(model,duration,i++,counts.image):'reference_'+kinds[index],url:r.url}));
+}
+function validateInputReferences(model,input){
+  const caps=referenceCapabilities(model.providerModelId);
+  if(!caps)return;
+  const {mp4Seconds}=require('./vercel_models'),{wavSeconds}=require('./media_info');
+  for(const [kind,files,measure] of [['video',input.videos||[],mp4Seconds],['audio',input.audios||[],wavSeconds]]){
+    let total=0;
+    for(const file of files){
+      let seconds=null;
+      try{seconds=measure(file.data);}catch{}
+      // MP3 duration and other unmeasurable containers are checked upstream.
+      if(seconds==null)continue;
+      if(caps[kind].minSeconds&&seconds<caps[kind].minSeconds-0.01)throw Error('Each reference '+kind+' must be at least '+caps[kind].minSeconds+' seconds.');
+      total+=seconds;
+    }
+    if(caps[kind].maxTotalSeconds&&total>caps[kind].maxTotalSeconds+0.01)throw Error('Total reference '+kind+' duration exceeds '+caps[kind].maxTotalSeconds+' seconds.');
+  }
+}
+Object.assign(module.exports,{contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});

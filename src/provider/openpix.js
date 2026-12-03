@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,mediaRole,validateMode}=require('../openpix_catalog');
+const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const fingerprint=key=>createHash('sha256').update(key).digest('hex');
@@ -43,8 +43,7 @@ class OpenPixClient{
   }
   key(model){const key=this.keys[model.group];return key&&fingerprint(key)===model.credential?key:null;}
   async submit(requestId,model,options,refs,key){
-    validateMode(model,options.duration,refs.length);
-    const media=refs.map((r,i)=>({role:mediaRole(model,options.duration,i,refs.length),url:r.url}));
+    const media=buildMedia(model,options.duration,refs);
     return this.json('/v2/videos/requests/'+safeId(requestId),key,{model:model.providerModelId,prompt:options.prompt,duration:options.duration,resolution:options.resolution,aspect_ratio:options.aspectRatio,...(media.length?{media}:{})});
   }
   receipt(id,key){return this.json('/v2/videos/requests/'+safeId(id),key);}
