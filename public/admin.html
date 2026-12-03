@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CMM Tools — Admin</title>
 <meta name="theme-color" content="#004574"><link rel="icon" type="image/png" href="/assets/cmmtools-icon.png">
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
-<link rel="stylesheet" href="/admin.css?v=cmm-2"><script src="/dope-performance.js"></script>
+<link rel="stylesheet" href="/admin.css?v=cmm-3"><script src="/dope-performance.js"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1"></head><body><div class="wrap">
 <div id="loginBox" class="card login"><img class="cmm-admin-login-art cmm-visual" src="/assets/site-art/developer.svg" alt="" decoding="async"><img class="brand-logo" src="/assets/cmmtools-logo-sm.png" alt="CMM Tools"><div class="brand">CMM Tools Admin</div><p class="muted">Enter the private admin token configured in hPanel.</p><input id="tokenInput" type="password" style="width:100%" placeholder="ADMIN_TOKEN"><button class="btn" style="width:100%;margin-top:10px" onclick="adminLogin()">Open dashboard</button><div id="loginMsg" class="muted" style="margin-top:10px"></div></div>
 <div id="adminApp" class="hide">
   <div class="top"><div class="admin-brand"><img class="brand-logo" src="/assets/cmmtools-logo-sm.png" alt="CMM Tools"><img class="cmm-admin-badge cmm-visual" src="/assets/site-art/developer.svg" alt="" loading="lazy" decoding="async"><div><div class="brand">Admin console</div><div class="muted">Production control center</div></div></div><button class="secondary" onclick="adminLogout()">Lock admin</button></div>
-  <div class="tabs"><button class="active" data-tab="overview" onclick="tab('overview',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#overview"></use></svg>Overview</button><button data-tab="users" onclick="tab('users',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#users"></use></svg>Users</button><button data-tab="generations" onclick="tab('generations',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#generations"></use></svg>Generations</button><button data-tab="plans" onclick="tab('plans',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#plans"></use></svg>Plans</button><button data-tab="credits" onclick="tab('credits',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#credits"></use></svg>Credit ledger</button><button data-tab="storage" onclick="tab('storage',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#storage"></use></svg>Storage</button><button data-tab="provider" onclick="tab('provider',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#provider"></use></svg>Provider</button><button data-tab="modelNames" onclick="tab('modelNames',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#video"></use></svg>Video Model Names</button><button data-tab="activity" onclick="tab('activity',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#activity"></use></svg>Activity</button><button data-tab="aividHistory" onclick="tab('aividHistory',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#history"></use></svg>AIVID History</button><button data-tab="longAiVideoTests" onclick="tab('longAiVideoTests',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#video"></use></svg>LONG AI Video Tests</button></div>
+  <div class="tabs"><button class="active" data-tab="overview" onclick="tab('overview',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#overview"></use></svg>Overview</button><button data-tab="users" onclick="tab('users',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#users"></use></svg>Users</button><button data-tab="generations" onclick="tab('generations',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#generations"></use></svg>Generations</button><button data-tab="plans" onclick="tab('plans',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#plans"></use></svg>Plans</button><button data-tab="credits" onclick="tab('credits',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#credits"></use></svg>Credit ledger</button><button data-tab="storage" onclick="tab('storage',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#storage"></use></svg>Storage</button><button data-tab="provider" onclick="tab('provider',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#provider"></use></svg>Provider</button><button data-tab="modelNames" onclick="tab('modelNames',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#video"></use></svg>Video Model Names</button><button data-tab="recommendations" onclick="tab('recommendations',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#video"></use></svg>Recommended Models</button><button data-tab="activity" onclick="tab('activity',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#activity"></use></svg>Activity</button><button data-tab="aividHistory" onclick="tab('aividHistory',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#history"></use></svg>AIVID History</button><button data-tab="longAiVideoTests" onclick="tab('longAiVideoTests',this)"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#video"></use></svg>LONG AI Video Tests</button></div>
 
   <section id="overview" class="section active"><div class="grid"><div class="card"><svg class="cmm-glyph cmm-stat-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#users"></use></svg><div class="muted">Users</div><div id="sUsers" class="n">0</div></div><div class="card"><svg class="cmm-glyph cmm-stat-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#generations"></use></svg><div class="muted">Generations</div><div id="sGen" class="n">0</div></div><div class="card"><svg class="cmm-glyph cmm-stat-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#activity"></use></svg><div class="muted">In progress</div><div id="sActive" class="n">0</div></div><div class="card"><svg class="cmm-glyph cmm-stat-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#check"></use></svg><div class="muted">Completed</div><div id="sCompleted" class="n">0</div></div></div><div class="card" id="creditUsageCard" style="margin:16px 0">
   <div class="top" style="flex-wrap:wrap;gap:12px"><div><h2>Daily credit usage</h2><p class="muted">Generation deductions and refunds across all users · Pakistan time (PKT)</p></div>
@@ -108,6 +108,15 @@
 
   <section id="credits" class="section"><div class="card"><div class="top"><h2>Credit ledger</h2><button class="secondary" onclick="loadCredits()">Refresh</button></div><div class="tablewrap"><table><thead><tr><th>Date</th><th>User</th><th>Generation</th><th>Type</th><th>Note</th><th>Amount</th></tr></thead><tbody id="creditRows"></tbody></table></div></div></section>
 
+  <section id="recommendations" class="section">
+    <div class="card admin-recommend-card">
+      <div class="top"><div><h2>Recommended video models</h2><p class="muted">Choose the models customers see under Recommended. The list uses the customer-facing model names and currently enabled video catalog.</p></div><button class="secondary" onclick="loadRecommendations()">Refresh</button></div>
+      <input type="search" id="recommendSearch" placeholder="Search models..." aria-label="Search video models" oninput="renderRecommendations()" style="width:100%">
+      <div class="admin-recommend-toolbar"><button id="recommendAll" type="button" aria-pressed="true" onclick="setRecommendFilter(false)">All models</button><button id="recommendOnly" type="button" aria-pressed="false" onclick="setRecommendFilter(true)">Recommended <span id="recommendCount">0</span></button><button class="btn" id="recommendSave" onclick="saveRecommendations()" disabled>Save recommendations</button></div>
+      <p id="recommendStatus" class="muted" role="status"></p>
+      <div id="recommendRows"></div>
+    </div>
+  </section>
   <section id="activity" class="section">
     <div class="card">
       <div class="top"><div><h2 id="activityHeading" style="margin:0">Activity log</h2><div id="activityDescription" class="muted">Every action in CMM Tools: sign-ins, generations, provider requests and replies, retries, upscales, refunds and Admin changes. Keys and passwords are always masked. Kept for 30 days.</div></div><button class="secondary" onclick="loadActivity()">Refresh</button></div>
@@ -678,6 +687,7 @@ function tab(name,btn,activityJobId){
   document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===section));
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
   if(name==='overview')loadOverview();
+  if(name==='recommendations'&&!recommendLoaded)loadRecommendations();
   if(name==='users')loadUsers();
   if(name==='generations')loadGenerations();
   if(name==='plans')loadPlanRequests();
@@ -1788,6 +1798,60 @@ function toggleActivityLive(on){
   if(on===false)$('actLive').checked=false;
   clearInterval(activityTimer);activityTimer=null;
   if($('actLive').checked)activityTimer=setInterval(()=>loadActivity(),5000);
+}
+let recommendModels=[],recommendIds=new Set(),recommendSaved=new Set(),recommendOnly=false,recommendLoaded=false,recommendBusy=false;
+function recommendPrice(m){
+  const num=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:4});
+  const res=m.defaultResolution||m.resolutions?.[0]?.id||'';
+  const rows=(m.resolutions?.length?m.resolutions.flatMap(r=>(r.durations||[]).map(d=>({...d,res:r.id}))):(m.durations||[]).map(d=>({...d,res}))).filter(d=>Number(d.cost)>0);
+  const durations=(m.durations||m.resolutions?.flatMap(r=>r.durations||[])||[]).map(d=>Number(d.seconds)).filter(n=>n>0);
+  const rate=Number(m.billingRateCredits);
+  let price='Live quote required';
+  if(rate>0&&m.billingMode==='per_second')price='Min '+num(rate)+' credits/sec';
+  else if(rate>0&&m.billingMode==='per_request')price=num(rate)+' credits · Constant price';
+  else if(!m.dynamicCost&&rows.length)price='From '+num(Math.min(...rows.map(d=>Number(d.cost))))+' credits';
+  return {price,details:[durations.length?'Up to '+Math.max(...durations)+'s':'',res].filter(Boolean).join(' · ')};
+}
+function setRecommendFilter(only){recommendOnly=only;renderRecommendations();}
+function renderRecommendations(){
+  const q=$('recommendSearch').value.trim().toLowerCase();
+  $('recommendAll').setAttribute('aria-pressed',String(!recommendOnly));$('recommendOnly').setAttribute('aria-pressed',String(recommendOnly));
+  $('recommendCount').textContent=String(recommendIds.size);
+  $('recommendSave').disabled=!recommendLoaded||recommendBusy||([...recommendIds].every(id=>recommendSaved.has(id))&&recommendIds.size===recommendSaved.size);
+  const known=new Set(recommendModels.map(m=>m.id));
+  const list=[...recommendModels,...[...recommendIds].filter(id=>!known.has(id)).map(id=>({id,label:id,unavailable:true}))];
+  const visible=list.filter(m=>(!recommendOnly||recommendIds.has(m.id))&&(!q||(m.label+' '+m.id+' '+(m.vendor||'')).toLowerCase().includes(q)));
+  const markup=m=>{
+    const on=recommendIds.has(m.id),info=recommendPrice(m),p=m.performance;
+    const latency=p?.p95LatencyMs??p?.averageLatencyMs;
+    const seconds=latency==null?null:Math.round(latency/1000);
+    const duration=seconds==null?'—':seconds<60?seconds+'s':Math.floor(seconds/60)+'m '+seconds%60+'s';
+    const stats=p?'<div class="admin-recommend-performance"><span>24h performance'+(p.stale?' · Last known':'')+'</span><div>Success <strong>'+esc(p.successRate==null?'—':Number(p.successRate).toFixed(2)+'%')+'</strong></div><div>'+ (p.p95LatencyMs!=null?'P95 latency':'Avg latency')+' <strong>'+esc(duration)+'</strong></div></div>':'<div class="admin-recommend-performance muted">Performance not reported</div>';
+    return '<div class="admin-recommend-row'+(on?' is-recommended':'')+'"><span class="admin-recommend-icon" aria-hidden="true">▣</span><div class="admin-recommend-copy"><strong>'+esc(m.label)+'</strong><div class="admin-recommend-price">'+esc(m.unavailable?'Currently unavailable':info.price)+'</div><div class="muted">'+esc([info.details,m.vendor].filter(Boolean).join(' · '))+'</div></div>'+stats+'<button type="button" data-recommend-id="'+esc(m.id)+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Remove recommendation: ':'Recommend: ')+m.label)+'" '+(recommendBusy?'disabled':'')+' onclick="toggleRecommendation(this)">'+(on?'✓ Recommended':'+ Recommend')+'</button></div>';
+  };
+  const latest=visible.filter(m=>m.id.startsWith('latest_')&&!m.unavailable),other=visible.filter(m=>!latest.includes(m));
+  $('recommendRows').innerHTML=(latest.length?'<h3 class="admin-recommend-heading">Latest Models · '+latest.length+'</h3>'+latest.map(markup).join(''):'')+other.map(markup).join('')||'<p class="muted">No models match.</p>';
+}
+function toggleRecommendation(button){
+  if(recommendBusy||!recommendLoaded)return;
+  const id=button.dataset.recommendId;
+  if(recommendIds.has(id))recommendIds.delete(id);else recommendIds.add(id);
+  renderRecommendations();$('recommendStatus').textContent='Unsaved changes. Select Save recommendations to publish.';
+}
+async function loadRecommendations(){
+  if(recommendBusy)return;
+  if(recommendLoaded&&([...recommendIds].some(id=>!recommendSaved.has(id))||recommendIds.size!==recommendSaved.size)&&!confirm('Discard unsaved recommendation changes?'))return;
+  recommendBusy=true;renderRecommendations();$('recommendStatus').textContent='Loading video models…';
+  try{const d=await api('/admin/model-recommendations');recommendModels=d.models||[];recommendIds=new Set(d.ids||[]);recommendSaved=new Set(recommendIds);recommendLoaded=true;$('recommendStatus').textContent='';}
+  catch(e){$('recommendStatus').textContent=e.message;}
+  finally{recommendBusy=false;renderRecommendations();}
+}
+async function saveRecommendations(){
+  if(recommendBusy||!recommendLoaded)return;
+  recommendBusy=true;renderRecommendations();$('recommendStatus').textContent='Saving…';
+  try{const d=await api('/admin/model-recommendations',{method:'POST',body:JSON.stringify({ids:[...recommendIds]})});recommendModels=d.models||[];recommendIds=new Set(d.ids||[]);recommendSaved=new Set(recommendIds);$('recommendStatus').textContent='Saved. Customers see recommendations after refreshing their page.';}
+  catch(e){$('recommendStatus').textContent=e.message;}
+  finally{recommendBusy=false;renderRecommendations();}
 }
 let modelNameRows=[];const modelNameEdits=new Map(),hdEdits=new Map();
 const STUDIO_LABELS={video:'Video',image:'Image',cartoon:'Cartoon'};

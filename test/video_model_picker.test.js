@@ -436,3 +436,14 @@ test('favorite-only filtering combines saved stars with search and expands match
   ctx.filterCustomSelectOptions(wrap,'Seedance');assert.deepEqual(items.map(x=>x.row.hidden),[false,true,true]);assert.equal(group.hidden,true);
   wrap.dataset.favoritesOnly='false';ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[false,false,false]);assert.equal(group.open,false);
 });
+
+test('recommended filter is independent of personal favorites and combines with search',()=>{
+  const start=studio.indexOf('function filterCustomSelectOptions('),end=studio.indexOf('function modelPickerSource(',start);
+  const item=(textContent,recommended,favorite)=>{const row={hidden:false,dataset:{recommended:String(recommended)},querySelector:()=>({getAttribute:()=>String(favorite)})};return {textContent,style:{},row,closest:()=>row};};
+  const items=[item('Seedance',true,false),item('MiniMax',false,true),item('MAGI',true,true)];
+  const empty={classList:{toggle(){}}},wrap={dataset:{recommendedOnly:'true'},querySelector:()=>empty,querySelectorAll:s=>s==='.model-picker-new-group'?[]:items};
+  const ctx=vm.createContext({});vm.runInContext(studio.slice(start,end),ctx);
+  ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[false,true,false]);
+  ctx.filterCustomSelectOptions(wrap,'MAGI');assert.deepEqual(items.map(x=>x.row.hidden),[true,true,false]);
+  wrap.dataset.recommendedOnly='false';wrap.dataset.favoritesOnly='true';ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[true,false,false]);
+});

@@ -233,3 +233,23 @@ pre { overflow: auto; max-height: 430px; padding: 18px; background: var(--panel-
   .provider-page-actions > span { display: none; }
 }
 
+
+.admin-recommend-card { max-width:850px; margin-inline:auto; }
+.admin-recommend-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; align-items:center; }
+.admin-recommend-toolbar button[aria-pressed="true"] { color:var(--brand); border-color:var(--accent); background:var(--accent-soft); }
+#recommendSave { margin-left:auto; }
+.admin-recommend-row { display:flex; align-items:center; gap:14px; padding:15px; margin-bottom:9px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+.admin-recommend-row.is-recommended { border-color:var(--accent); background:#f8fcfd; }
+.admin-recommend-icon { display:grid; place-items:center; flex:0 0 36px; height:36px; border:1px solid var(--line); border-radius:9px; color:var(--brand); }
+.admin-recommend-copy { flex:1; min-width:0; overflow-wrap:anywhere; }
+.admin-recommend-price { margin-top:4px; color:var(--brand); font-weight:650; }
+.admin-recommend-row button { flex:0 0 auto; box-shadow:none; }
+.admin-recommend-row button[aria-pressed="true"] { color:var(--accent-2); border-color:var(--accent); background:var(--accent-soft); }
+.admin-recommend-heading { margin:16px 0 9px; }
+@media(max-width:480px){.admin-recommend-row {gap:8px;padding:10px;}.admin-recommend-icon{display:none;}.admin-recommend-row button{padding:6px 8px;}#recommendSave{margin-left:0;}}
+
+.admin-recommend-performance { flex:0 1 160px; min-width:120px; border-left:1px solid var(--line); padding-left:12px; color:var(--muted); font-size:12px; line-height:1.5; }
+.admin-recommend-performance span { display:block; font-size:10px; text-transform:uppercase; font-weight:650; }
+.admin-recommend-performance div { display:flex; justify-content:space-between; gap:8px; }
+.admin-recommend-performance strong { color:var(--text); white-space:nowrap; }
+@media(max-width:600px){.admin-recommend-row{flex-wrap:wrap;}.admin-recommend-performance{flex:1 0 100%;order:3;border-left:0;border-top:1px solid var(--line);padding:6px 0 0;}}

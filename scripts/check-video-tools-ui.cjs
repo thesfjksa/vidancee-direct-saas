@@ -34,12 +34,22 @@ const modelFixtures=[
     const quotes = [];
     let submitted;
     const favorites=new Set();
+    let recommended=['dope_seedance_2_0_mini_720p'];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
-      if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,imagePricing:[],signupsEnabled:true}});
+      if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:recommended,imagePricing:[],signupsEnabled:true}});
+      if(path==='/admin/model-recommendations'){
+        assert.equal(route.request().headers()['x-admin-token'],'fixture-admin');
+        if(route.request().method()==='POST')recommended=route.request().postDataJSON().ids;
+        return route.fulfill({json:{ok:true,models:modelFixtures.filter(m=>!/^(new|huiqu)_/.test(m.id)),ids:recommended}});
+      }
+      if(path==='/admin/stats')return route.fulfill({json:{ok:true,stats:{users:1,generations:0,active:0,completed:0}}});
+      if(path==='/admin/credit-usage')return route.fulfill({json:{ok:true,start:'2026-12-03',end:'2026-12-03',today:'2026-12-03',days:[],totals:{net:0,deducted:0,refunded:0},topUsers:[],models:[],providers:[]}});
+      if(path==='/admin/diagnostics')return route.fulfill({json:{ok:true,web:{slowRequests:[]},boots:[]}});
+      if(path==='/admin/config')return route.fulfill({json:{ok:true}});
       if (path === '/api/video-model-favorites') {
         if(route.request().method()==='PUT'){
           const {modelId,favorite}=route.request().postDataJSON();
@@ -67,7 +77,7 @@ const modelFixtures=[
         return route.fulfill({ json: { ok: true, user, pricing: [], imagePricing: [], signupsEnabled: true,
           generations: [], items: [], transactions: [], clones: [], stats: {}, plans: [] } });
       }
-      const file = join('public', path === '/app' ? 'index.html' : path.slice(1));
+      const file = join('public', path === '/app' ? 'index.html' : path==='/admin-console'?'admin.html':path.slice(1));
       if (!existsSync(file)) return route.fulfill({ status: 404 });
       return route.fulfill({ contentType: mime[extname(file)] || 'application/octet-stream', body: readFileSync(file) });
     });
@@ -120,6 +130,10 @@ const modelFixtures=[
       assert.equal(await picker.locator('.custom-select-empty').isVisible(),true);
     }
     await search.fill('');
+    await picker.getByRole('button',{name:/Recommended/}).click();
+    assert.equal(await picker.locator('.video-model-row:visible').count(),1);
+    assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'Dope Seedance');
+    await picker.getByRole('button',{name:'All models'}).click();
     const star=picker.locator('.video-model-favorite[data-model-id="minimax_h3"]');
     const assertIntegratedStar=async()=>{
       assert(await star.evaluate(button=>{
@@ -157,6 +171,24 @@ const modelFixtures=[
     await assertIntegratedStar();
     await picker.screenshot({path:join(artifacts,'flat-model-menu-mobile.png')});
 
+    await page.setViewportSize({width:1440,height:1010});
+    await page.goto(origin+'/admin-console');
+    await page.locator('#tokenInput').fill('fixture-admin');
+    await page.getByRole('button',{name:'Open dashboard'}).click();
+    await page.getByRole('button',{name:'Recommended Models',exact:true}).click();
+    const adminRow=page.locator('[data-recommend-id="minimax_h3"]');
+    await adminRow.waitFor();
+    assert.equal(await adminRow.getAttribute('aria-pressed'),'false');
+    await adminRow.click();
+    await page.locator('#recommendSave').click();
+    await page.locator('#recommendStatus').getByText(/Saved/).waitFor();
+    assert.deepEqual(recommended.sort(),['dope_seedance_2_0_mini_720p','minimax_h3'].sort());
+    await page.locator('#recommendOnly').click();
+    assert.equal(await page.locator('.admin-recommend-row:visible').count(),2);
+    await page.goto(origin+'/app');
+    await page.locator('#model').locator('..').locator('.custom-select-trigger').click();
+    await page.locator('#modelPicker').getByRole('button',{name:/Recommended/}).click();
+    assert.equal(await page.locator('#modelPicker .video-model-row:visible').count(),2);
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');
   } finally {

@@ -803,6 +803,11 @@ function syncVideoFavoriteButtons(){
     filter.querySelector('[data-favorite-count]').textContent=String([...wrap.querySelectorAll('.video-model-favorite')].filter(b=>videoFavorites.has(b.dataset.modelId)).length);
     filter.setAttribute('aria-pressed',String(wrap.dataset.favoritesOnly==='true'));
   }
+  const recommended=wrap.querySelector('.model-recommended-filter');
+  if(recommended){
+    recommended.querySelector('[data-recommended-count]').textContent=String(wrap.querySelectorAll('.video-model-row[data-recommended="true"]').length);
+    recommended.setAttribute('aria-pressed',String(wrap.dataset.recommendedOnly==='true'));
+  }
   const status=wrap.querySelector('.model-favorites-status');
   if(status)status.textContent=videoFavoritesError||(!videoFavoritesReady?'Loading favorites…':'');
   filterCustomSelectOptions(wrap,wrap.querySelector('.custom-select-search input')?.value||'');
@@ -1041,7 +1046,8 @@ function filterCustomSelectOptions(wrap,query){
   if(!wrap)return;
   const q=String(query||'').trim().toLowerCase();
   const favoritesOnly=wrap.dataset?.favoritesOnly==='true';
-  const filtering=Boolean(q)||favoritesOnly;
+  const recommendedOnly=wrap.dataset?.recommendedOnly==='true';
+  const filtering=Boolean(q)||favoritesOnly||recommendedOnly;
   let visible=0;
   const groups=[...wrap.querySelectorAll('.model-picker-new-group')];
   const matches=new Map(groups.map(group=>[group,0]));
@@ -1056,7 +1062,7 @@ function filterCustomSelectOptions(wrap,query){
     const group=groups.find(g=>g.contains(option));
     const row=option.closest?.('.video-model-row');
     const favorite=row?.querySelector('.video-model-favorite')?.getAttribute('aria-pressed')==='true';
-    const match=(!favoritesOnly||favorite)&&(!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'New').toLowerCase().includes(q)));
+    const match=(!favoritesOnly||favorite)&&(!recommendedOnly||row?.dataset?.recommended==='true')&&(!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'New').toLowerCase().includes(q)));
     option.style.display=match?'':'none';
     if(row)row.hidden=!match;
     if(match){visible++;if(group)matches.set(group,matches.get(group)+1);}
@@ -1071,6 +1077,7 @@ function filterCustomSelectOptions(wrap,query){
   if(empty){
     empty.classList.toggle('show',visible===0);
     if(favoritesOnly)empty.textContent=q?'No favorite models match your search':'No available favorites yet. Star a model under All models.';
+    else if(recommendedOnly)empty.textContent=q?'No recommended models match your search':'No recommended models are available for your account.';
     else empty.textContent='No models found';
   }
 }
@@ -1309,7 +1316,8 @@ function modelPickerOptionHtml(id,o,i,selected){
   '</button>';
   if(id!=='model')return option;
   const modelId=String(o.value||modelPickerSource(id,i)?.id||'');
-  return '<div class="video-model-row" data-index="'+i+'">'+option+
+  const recommended=Array.isArray(config?.recommendedModels)&&config.recommendedModels.includes(modelId);
+  return '<div class="video-model-row" data-recommended="'+recommended+'" data-index="'+i+'">'+option+
     '<button type="button" class="video-model-favorite" data-model-id="'+escapeHtml(modelId)+'" data-model-label="'+escapeHtml(o.textContent)+'" aria-pressed="false" aria-label="Add favorite: '+escapeHtml(o.textContent)+'" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg></button></div>';
 }
 
@@ -1379,15 +1387,17 @@ function ensureCustomSelect(id){
         if(id==='model'){
           const filters=document.createElement('div');
           filters.className='model-favorites-bar';
-          filters.innerHTML='<button type="button" class="model-all-filter" aria-pressed="true">All models</button><button type="button" class="model-favorites-filter" aria-pressed="false">★ Favorites <span data-favorite-count>0</span></button><span class="model-favorites-status" role="status"></span>';
+          filters.innerHTML='<button type="button" class="model-all-filter" aria-pressed="true">All models</button><button type="button" class="model-favorites-filter" aria-pressed="false">★ Favorites <span data-favorite-count>0</span></button><button type="button" class="model-recommended-filter" aria-pressed="false">Recommended <span data-recommended-count>0</span></button><span class="model-favorites-status" role="status"></span>';
           menu.appendChild(filters);
-          const setFilter=only=>{
-            wrap.dataset.favoritesOnly=String(only);
-            filters.querySelector('.model-all-filter').setAttribute('aria-pressed',String(!only));
+          const setFilter=mode=>{
+            wrap.dataset.favoritesOnly=String(mode==='favorites');
+            wrap.dataset.recommendedOnly=String(mode==='recommended');
+            filters.querySelector('.model-all-filter').setAttribute('aria-pressed',String(mode==='all'));
             syncVideoFavoriteButtons();
           };
-          filters.querySelector('.model-all-filter').addEventListener('click',()=>setFilter(false));
-          filters.querySelector('.model-favorites-filter').addEventListener('click',()=>setFilter(true));
+          filters.querySelector('.model-all-filter').addEventListener('click',()=>setFilter('all'));
+          filters.querySelector('.model-favorites-filter').addEventListener('click',()=>setFilter('favorites'));
+          filters.querySelector('.model-recommended-filter').addEventListener('click',()=>setFilter('recommended'));
         }
         const options=document.createElement('div');
         options.className='model-picker-options';
