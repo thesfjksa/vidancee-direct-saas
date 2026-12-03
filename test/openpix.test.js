@@ -177,3 +177,35 @@ test('OpenPix recovery distinguishes a missing receipt from transient upstream e
  await assert.rejects(inspectOriginalOpenPix(job,{...client,receipt:async()=>{throw Error('reset');}}),e=>e.statusCode===503);
  await assert.rejects(inspectOriginalOpenPix(job,{...client,key:()=>null}),/credential/);
 });
+
+test('OpenPix mixed references use the correct v2 roles and preserve order',async()=>{
+ const {contract,referenceCapabilities,buildMedia}=require('../src/openpix_catalog');
+ const id='seedance-2.5-line-h',model={providerModelId:id,openpix:contract(id)};
+ const caps=referenceCapabilities(id);
+ assert.equal(caps.video.max,10);assert.equal(caps.audio.max,10);assert.equal(caps.totalMax,50);
+ const refs=[{url:'https://example.com/image.png',mimeType:'image/png',role:'image_references'},{url:'https://example.com/video.mp4',mimeType:'video/mp4',role:'video_references'},{url:'https://example.com/audio.wav',mimeType:'audio/wav',role:'audio_references'}];
+ let body;const client=new OpenPixClient({},{fetchImpl:async(url,opts)=>{body=JSON.parse(opts.body);return new Response(JSON.stringify({remote_id:'task'}));}});
+ await client.submit('receipt',model,{prompt:'Follow @Video1 and @Audio1',duration:30,resolution:'720p',aspectRatio:'9:16'},refs,'test');
+ assert.deepEqual(body.media,refs.map((r,i)=>({url:r.url,role:['reference_image','reference_video','reference_audio'][i]})));
+ assert.equal(body.generate_audio,undefined);
+ assert.equal(buildMedia(model,5,[refs[2]])[0].role,'reference_audio');
+ assert.throws(()=>buildMedia(model,5,Array(11).fill(refs[2])),/Too many audio/);
+ const kling={providerModelId:'kling-v4.0-flash',openpix:contract('kling-v4.0-flash')};
+ assert.throws(()=>buildMedia(kling,10,[refs[1]]),/Too many video/);
+ const magi={providerModelId:'magi-2-line-a',openpix:contract('magi-2-line-a')};
+ assert.throws(()=>buildMedia(magi,5,[refs[2]]),/needs an image or video/);
+ assert.equal(buildMedia(magi,5,[refs[1],refs[2]]).length,2);
+ const h3={providerModelId:'MiniMax-H3',openpix:contract('MiniMax-H3')};
+ assert.equal(buildMedia(h3,30,refs).length,3);
+ assert.throws(()=>buildMedia(h3,15,Array(8).fill(refs[0])),/Too many reference images/);
+ assert.equal(referenceCapabilities('seedance-2.5-line-c').video.max,0);
+});
+test('old synced OpenPix rows expose updated multimodal capabilities without resync',()=>{
+ const {serializeProviderModel,publicVideoModel}=require('../src/provider_models');
+ const {contract}=require('../src/openpix_catalog');
+ const id='seedance-2.5-line-h',spec=contract(id);
+ const row=serializeProviderModel({id:1,provider:'openpix',provider_model_id:id,public_model_id:publicId(id),label:'Seedance 2.5 Line D',media_type:'video',enabled:1,available:1,options_json:JSON.stringify({adapterSupported:true,durations:spec.durations,resolutions:spec.resolutions,referenceCapabilities:{image:{max:30},video:{max:0},audio:{max:0}},openpix:spec})});
+ const caps=publicVideoModel(row).capabilities;
+ assert.equal(caps.video.supported,true);assert.equal(caps.audio.supported,true);
+ assert.equal(caps.audio.max,10);
+});

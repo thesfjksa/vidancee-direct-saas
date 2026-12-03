@@ -200,7 +200,7 @@ const { isSluiceModel, sluiceMediaModels, fetchSluiceCatalog } = require('./src/
 const { isLongAiModel, longAiMediaModel } = require('./src/longai_models.js');
 const { isPureamModel, pureamMediaModels } = require('./src/puream_models.js');
 const { PureamClient } = require('./src/provider/puream.js');
-const {isOpenPixModel,validateMode:validateOpenPixMode}=require('./src/openpix_catalog');
+const {isOpenPixModel,validateCounts:validateOpenPixCounts,validateInputReferences:validateOpenPixInputReferences}=require('./src/openpix_catalog');
 const {OpenPixClient}=require('./src/provider/openpix');
 const { isHuiquModel } = require('./src/huiqu_models.js');
 const { HuiquGroupPool } = require('./src/provider/huiqu.js');
@@ -1045,7 +1045,10 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     validateReferences(model,body);
     const quote=quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD);
     const reuse=typeof body.reuseImageIds==='string'?JSON.parse(body.reuseImageIds):body.reuseImageIds||[];
-    try{validateOpenPixMode(model,quote.duration,(body.images||[]).length+reuse.length);}catch(e){throw httpError(400,e.message);}
+    try{
+      validateOpenPixCounts(model,quote.duration,{image:(body.images||[]).length+reuse.length,video:(body.videos||[]).length,audio:(body.audios||[]).length});
+      validateOpenPixInputReferences(model,body);
+    }catch(e){throw httpError(400,e.message);}
     generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'openpix',dynamicModel:true,defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',generationOptions:{...quote,model}});
   }
   if(!cartoonOptions&&isHuiquModel(requestedModel)){
