@@ -51,11 +51,13 @@ async function usageBreakdowns(db,range){
        FROM generations g WHERE g.created_at>=? AND g.created_at<?
        GROUP BY g.provider,g.model,g.media_type
        UNION ALL
-       SELECT g.provider,g.model,g.media_type AS mediaType,0 AS generations,0 AS completed,
+       SELECT COALESCE(g.provider,t.generation_provider) AS provider,
+         COALESCE(g.model,t.generation_model) AS model,
+         COALESCE(g.media_type,t.generation_media_type) AS mediaType,0 AS generations,0 AS completed,
          ${spendFields('t.')}
        FROM credit_transactions t LEFT JOIN generations g ON g.id=t.generation_id
        WHERE t.created_at>=? AND t.created_at<? AND t.type IN ('generation_debit','generation_refund')
-       GROUP BY g.provider,g.model,g.media_type
+       GROUP BY COALESCE(g.provider,t.generation_provider),COALESCE(g.model,t.generation_model),COALESCE(g.media_type,t.generation_media_type)
      ) AS usage_rows GROUP BY provider,model,mediaType
      ORDER BY SUM(generations) DESC, SUM(deducted) DESC,provider,model,mediaType`,[...bounds,...bounds]);
   const models=rows.map(row=>({provider:row.provider,model:row.model,mediaType:row.mediaType,

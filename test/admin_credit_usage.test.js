@@ -82,6 +82,9 @@ test('credit usage executes against MySQL with grouped rankings and refunds',{sk
     await db.query("INSERT INTO users VALUES (1,'a@example.com'),(2,'b@example.com'),(3,'c@example.com'),(4,'d@example.com'),(5,'e@example.com')");
     await db.query("INSERT INTO generations VALUES ('a','openpix','shared','video','completed','2026-12-02 01:00:00'),('b','other','shared','video','failed','2026-12-02 02:00:00'),('c','openpix','free','image','completed','2026-12-02 03:00:00')");
     await db.query("INSERT INTO credit_transactions VALUES (1,'a',-20,'generation_debit','2026-12-02 01:00:00'),(1,'a',5,'generation_refund','2026-12-02 02:00:00'),(2,'b',-8,'generation_debit','2026-12-02 02:00:00'),(2,'b',8,'generation_refund','2026-12-02 03:00:00'),(3,NULL,-10,'generation_debit','2026-12-02 03:00:00'),(4,NULL,-5,'generation_debit','2026-12-02 04:00:00'),(5,NULL,-2,'generation_debit','2026-12-02 04:00:00'),(1,NULL,999,'topup','2026-12-02 05:00:00'),(1,NULL,-100,'generation_debit','2026-12-02 19:00:00')");
+    const {ensureCreditAttribution,detachGenerationCredits}=require('../src/credit_attribution');
+    await ensureCreditAttribution(db);
+    await ensureCreditAttribution(db);
     const result=await creditUsage(db,creditUsageRange('today',null,now));
     assert.equal(result.breakdownError,undefined);
     assert.deepEqual(result.topUsers.map(r=>[r.userId,r.net]),[['1',15],['3',10],['4',5]]);
@@ -90,5 +93,20 @@ test('credit usage executes against MySQL with grouped rankings and refunds',{sk
     assert.equal(result.providers.find(r=>r.provider==='openpix').generations,2);
     assert.equal(result.providers.find(r=>r.provider===null).net,17);
     assert.equal(result.providers.reduce((n,r)=>n+r.net,0),result.totals.net);
+    // A provider failover must survive the normal delete path.
+    await db.query("UPDATE generations SET provider='final-provider',model='final-model' WHERE id='a'");
+    await db.beginTransaction();
+    await detachGenerationCredits(db,'a',1);
+    await db.query("DELETE FROM generations WHERE id='a'");
+    await db.commit();
+    const after=await creditUsage(db,creditUsageRange('today',null,now));
+    assert.equal(after.breakdownError,undefined);
+    assert.deepEqual(after.totals,result.totals);
+    assert.deepEqual(after.models.find(r=>r.model==='final-model'),{provider:'final-provider',model:'final-model',mediaType:'video',generations:0,completed:0,deducted:20,refunded:5,net:15});
+    assert.equal(after.providers.find(r=>r.provider===null).net,17);
+    // A new ledger entry can retain its attribution even without a live job.
+    await db.query("INSERT INTO credit_transactions (user_id,generation_id,amount,type,created_at,generation_provider,generation_model,generation_media_type) VALUES (1,NULL,-4,'generation_debit','2026-12-02 06:00:00','new-provider','new-model','audio')");
+    const latest=await creditUsage(db,creditUsageRange('today',null,now));
+    assert.equal(latest.providers.find(r=>r.provider==='new-provider').net,4);
   }finally{try{if(created)await db.query('DROP DATABASE '+schema);}finally{await db.end();}}
 });

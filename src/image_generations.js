@@ -175,9 +175,9 @@ async function createImageGenerationForUser(userId, input, options = {}) {
 
     await conn.execute('UPDATE users SET credits=credits-? WHERE id=?', [cost, userId]);
     await conn.execute(
-      `INSERT INTO credit_transactions (user_id,generation_id,amount,type,note)
-       VALUES (?, ?, ?, 'generation_debit', ?)`,
-      [userId, id, -cost, 'Reserved for image generation'],
+      `INSERT INTO credit_transactions (user_id,generation_id,amount,type,note,generation_provider,generation_model,generation_media_type)
+       VALUES (?, ?, ?, 'generation_debit', ?, ?, ?, 'image')`,
+      [userId, id, -cost, 'Reserved for image generation', provider, model],
     );
 
     await customerApiStore.completeRequest(conn, userId, options.apiRequest, id);
@@ -265,10 +265,7 @@ async function deleteUserImageGeneration(userId, generationId, { verify } = {}) 
 
     if (verify) await verify(conn, generationId);
 
-    await conn.execute(
-      'UPDATE credit_transactions SET generation_id=NULL WHERE generation_id=? AND user_id=?',
-      [generationId, userId],
-    );
+    await require('./credit_attribution.js').detachGenerationCredits(conn,generationId,userId);
     const [tagRows] = await conn.execute('SELECT image_data AS data FROM generation_images WHERE generation_id=? AND LENGTH(image_data)<512 UNION ALL SELECT image_data FROM generation_image_outputs WHERE generation_id=? AND LENGTH(image_data)<512 UNION ALL SELECT media_data FROM generation_media WHERE generation_id=? AND LENGTH(media_data)<512', [generationId, generationId, generationId]);
     offloadedTags = tagRows.map(r => r.data);
     await conn.execute('DELETE FROM generation_images WHERE generation_id=?', [generationId]);
