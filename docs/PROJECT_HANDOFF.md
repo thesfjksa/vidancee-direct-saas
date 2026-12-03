@@ -498,3 +498,5 @@ All customer-credit examples in this handoff describe the reviewed application s
 
 ### Video model favorites (2026-12-03)
 - Video model picker has separate accessible star controls and All models / Favorites filtering (including Latest Models), with search and performance ordering preserved. Favorites persist on the signed-in account by stable public model ID using authenticated GET/PUT /api/video-model-favorites; writes serialize under a user row lock. Only available catalog options are displayed; removed models are not exposed. Startup adds nullable users.video_model_favorites once (ALTER permission required). No billing or generation changes.
+
+- Favorites UI refinement: model selection and star are independent controls inside one shared model card border. Selected/hover styling applies to the shared card; star is borderless with gold active fill. Browser regression verifies shared bounds on desktop/mobile. CSS cache version bumped to cmm-23.

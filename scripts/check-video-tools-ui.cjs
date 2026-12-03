@@ -121,6 +121,15 @@ const modelFixtures=[
     }
     await search.fill('');
     const star=picker.locator('.video-model-favorite[data-model-id="minimax_h3"]');
+    const assertIntegratedStar=async()=>{
+      assert(await star.evaluate(button=>{
+        const row=button.closest('.video-model-row'),option=row.querySelector('.custom-select-option');
+        const bounds=row.getBoundingClientRect(),s=button.getBoundingClientRect(),o=option.getBoundingClientRect();
+        return getComputedStyle(row).borderTopWidth==='1px'&&getComputedStyle(option).borderTopWidth==='0px'&&
+          getComputedStyle(button).borderTopWidth==='0px'&&s.left>=o.right-1&&s.right<bounds.right&&s.top>=bounds.top&&s.bottom<=bounds.bottom;
+      }),'Star and model selector share a single enclosing card border');
+    };
+    await assertIntegratedStar();
     const selectedBefore=await page.locator('#model').inputValue();
     await star.click();
     await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
@@ -145,6 +154,7 @@ const modelFixtures=[
     await page.setViewportSize({width:390,height:844});
     assert.equal(await picker.locator('.model-picker-new-group').count(),0);
     assert(await page.evaluate(()=>document.querySelector('#modelPicker .model-picker-options').scrollWidth<=document.querySelector('#modelPicker .model-picker-options').clientWidth),'Flat model list fits on mobile');
+    await assertIntegratedStar();
     await picker.screenshot({path:join(artifacts,'flat-model-menu-mobile.png')});
 
     assert.deepEqual(errors, []);
