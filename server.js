@@ -573,10 +573,21 @@ async function recommendedVideoIds(){
 }
 async function adminRecommendationCatalog(){
   const catalog=await customerMediaCatalog(defaultCustomerProviderAccess());
-  return scalePrices(catalog.video,priceRate(null)).filter(m=>!/^(new|huiqu)_/.test(m.id)).map(m=>({
+  const models=scalePrices(catalog.video,priceRate(null)).filter(m=>!/^(new|huiqu)_/.test(m.id));
+  const sources=[
+    ['dope_',()=>getDopePerformance()],
+    ['api888_',async()=>getApi888Performance((await getProviderSettings()).api888ApiKey)],
+    ['latest_',()=>require('./src/openpix_performance').openPixPerformance()]
+  ];
+  const snapshots=await Promise.all(sources.map(async ([prefix,load])=>{
+    if(!models.some(m=>m.id.startsWith(prefix)))return {};
+    try{const data=await load();return Object.fromEntries(Object.entries(data.models||{}).map(([id,row])=>[id,{successRate:row.successRate,averageLatencyMs:row.averageLatencyMs,p95LatencyMs:row.p95LatencyMs,stale:Boolean(data.stale)}]));}catch{return {};}
+  }));
+  const metrics=Object.assign({},...snapshots);
+  return models.map(m=>({
     id:m.id,label:m.label,vendor:isOpenPixModel(m.id)?'OpenPix':modelVendor(m.id),
     billingMode:m.billingMode,billingRateCredits:m.billingRateCredits,dynamicCost:m.dynamicCost,
-    defaultResolution:m.defaultResolution,resolutions:m.resolutions,durations:m.durations
+    defaultResolution:m.defaultResolution,resolutions:m.resolutions,durations:m.durations,performance:metrics[m.id]||null
   }));
 }
 const MODEL_NAME_STUDIOS=['video','image','cartoon'];

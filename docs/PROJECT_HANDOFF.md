@@ -503,3 +503,5 @@ All customer-credit examples in this handoff describe the reviewed application s
 
 ### Admin-curated video model recommendations (2026-12-03)
 - Admin > Recommended Models uses customer catalog labels and model cards, searchable with Latest Models heading, provider names, indicative standard pricing where available, and explicit save. Stores stable public IDs in existing app_settings; no schema migration. Admin-only GET/POST /admin/model-recommendations validates choices against current catalog or previous saved IDs. Customer /api/config returns only recommended IDs visible to that account, and picker adds a Recommended filter beside Favorites. Personal favorites unchanged; recommendations appear after page refresh. No provider access bypass or billing change. Dynamic models without published rate are labeled live quote required in admin.
+
+- Recommendation admin cards also display the existing provider-reported 24h success and latency snapshots where supported (OpenPix P95 distinguished from average); other models explicitly show performance not reported.

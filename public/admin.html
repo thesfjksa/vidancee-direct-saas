@@ -1822,8 +1822,12 @@ function renderRecommendations(){
   const list=[...recommendModels,...[...recommendIds].filter(id=>!known.has(id)).map(id=>({id,label:id,unavailable:true}))];
   const visible=list.filter(m=>(!recommendOnly||recommendIds.has(m.id))&&(!q||(m.label+' '+m.id+' '+(m.vendor||'')).toLowerCase().includes(q)));
   const markup=m=>{
-    const on=recommendIds.has(m.id),info=recommendPrice(m);
-    return '<div class="admin-recommend-row'+(on?' is-recommended':'')+'"><span class="admin-recommend-icon" aria-hidden="true">▣</span><div class="admin-recommend-copy"><strong>'+esc(m.label)+'</strong><div class="admin-recommend-price">'+esc(m.unavailable?'Currently unavailable':info.price)+'</div><div class="muted">'+esc([info.details,m.vendor].filter(Boolean).join(' · '))+'</div></div><button type="button" data-recommend-id="'+esc(m.id)+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Remove recommendation: ':'Recommend: ')+m.label)+'" '+(recommendBusy?'disabled':'')+' onclick="toggleRecommendation(this)">'+(on?'✓ Recommended':'+ Recommend')+'</button></div>';
+    const on=recommendIds.has(m.id),info=recommendPrice(m),p=m.performance;
+    const latency=p?.p95LatencyMs??p?.averageLatencyMs;
+    const seconds=latency==null?null:Math.round(latency/1000);
+    const duration=seconds==null?'—':seconds<60?seconds+'s':Math.floor(seconds/60)+'m '+seconds%60+'s';
+    const stats=p?'<div class="admin-recommend-performance"><span>24h performance'+(p.stale?' · Last known':'')+'</span><div>Success <strong>'+esc(p.successRate==null?'—':Number(p.successRate).toFixed(2)+'%')+'</strong></div><div>'+ (p.p95LatencyMs!=null?'P95 latency':'Avg latency')+' <strong>'+esc(duration)+'</strong></div></div>':'<div class="admin-recommend-performance muted">Performance not reported</div>';
+    return '<div class="admin-recommend-row'+(on?' is-recommended':'')+'"><span class="admin-recommend-icon" aria-hidden="true">▣</span><div class="admin-recommend-copy"><strong>'+esc(m.label)+'</strong><div class="admin-recommend-price">'+esc(m.unavailable?'Currently unavailable':info.price)+'</div><div class="muted">'+esc([info.details,m.vendor].filter(Boolean).join(' · '))+'</div></div>'+stats+'<button type="button" data-recommend-id="'+esc(m.id)+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Remove recommendation: ':'Recommend: ')+m.label)+'" '+(recommendBusy?'disabled':'')+' onclick="toggleRecommendation(this)">'+(on?'✓ Recommended':'+ Recommend')+'</button></div>';
   };
   const latest=visible.filter(m=>m.id.startsWith('latest_')&&!m.unavailable),other=visible.filter(m=>!latest.includes(m));
   $('recommendRows').innerHTML=(latest.length?'<h3 class="admin-recommend-heading">Latest Models · '+latest.length+'</h3>'+latest.map(markup).join(''):'')+other.map(markup).join('')||'<p class="muted">No models match.</p>';
