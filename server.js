@@ -2560,15 +2560,9 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         const body=await readJson(req);
         if(typeof body.enabled!=='boolean')throw httpError(400,'Select enable or disable.');
-        if(!body.enabled){await setSettingValue('omnibiu_enabled','false');return sendJson(res,200,{ok:true,enabled:false});}
-        const key=await getSettingValue('omnibiu_api_key','');
-        if(!key)throw httpError(400,'Save an API key first.');
-        const rows=await omniLiveModels(new (require('./src/provider/omnibiu').OmniBiuClient)({apiKey:key}));
-        if(key!==await getSettingValue('omnibiu_api_key',''))throw httpError(409,'Credential changed. Try again.');
-        const stored=await syncProviderModels('omnibiu',rows);
-        const ready=stored.filter(m=>omniFresh(m,key)&&m.enabled&&m.available);
-        await setSettingValue('omnibiu_enabled',ready.length?'true':'false');
-        return sendJson(res,200,{ok:true,enabled:ready.length>0,models:stored.map(m=>({label:m.label,ready:ready.includes(m),rates:m.omnibiu?.rates||{},unit:m.omnibiu?.unit,reason:m.setupReason||null}))});
+        const result=await require('./src/omnibiu_activation').activateOmniBiu(body.enabled);
+        priceExamplesCache=null;priceComparisonCache=null;
+        return sendJson(res,200,{ok:true,...result});
       }
       if(req.method==='GET'&&routePath==='/admin/omnibiu/performance'){
         requireDatabase();

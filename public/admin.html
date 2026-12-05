@@ -364,7 +364,7 @@
 <div class="card provider-source-card" data-provider-source="omnibiu" hidden>
  <div class="provider-model-visibility"><label><input id="modelsVisible-omnibiu" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-omnibiu').disabled=false"> Show models to customers</label><button id="saveModelsVisible-omnibiu" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('omnibiu')">Save visibility</button><span id="modelsVisibleMsg-omnibiu" role="status"></span></div>
  <div class="source-head"><h3>Video Studio · OmniBiu</h3></div>
- <p class="muted">Save the credential, check live capabilities and activate verified models. Unavailable or unverified prices stay disabled.</p>
+ <p class="muted">Save the API key, then click Sync and enable verified models. Ready models appear in Video Studio → New Models. No paid testing required.</p>
  <div class="field"><label for="omnibiuApiKey">API key</label><input id="omnibiuApiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></div>
  <label><input id="clearOmniBiuKey" type="checkbox"> Clear saved credential</label>
  <div id="omnibiuSecretStatus" class="muted"></div>
@@ -373,10 +373,10 @@
  <button class="secondary" type="button" onclick="activateOmniBiu(this,true)">Sync and enable verified models</button>
  <button class="secondary" type="button" onclick="activateOmniBiu(this,false)">Disable customer models</button>
  <p id="omnibiuEnabledState" class="muted"></p>
- <h4>Paid provider smoke tests</h4><p class="muted">Run once per model using the saved key. Tests validate the original returned MP4; they do not debit customer credits or affect customer metrics.</p>
+ <details><summary>Optional diagnostic tests</summary><h4>Paid provider smoke tests</h4><p class="muted">Run once per model using the saved key. Tests validate the original returned MP4; they do not debit customer credits or affect customer metrics.</p>
  <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd20-fast-900','1.47')">Test Fast 900 · up to ¥1.47</button>
  <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd25-n','1.05')">Test Official Relay · up to ¥1.05</button>
- <button class="secondary" type="button" onclick="loadOmniSmoke(true)">Check original test results</button><pre id="omnibiuSmokeSummary" role="status" style="white-space:pre-wrap">No test started.</pre>
+ <button class="secondary" type="button" onclick="loadOmniSmoke(true)">Check original test results</button><pre id="omnibiuSmokeSummary" role="status" style="white-space:pre-wrap">No test started.</pre></details>
  <div id="omnibiuActionMsg" role="status"></div><pre id="omnibiuModelSummary" style="white-space:pre-wrap"></pre>
  <h4>24-hour CMMTools generation performance</h4><p class="muted">Accepted, resolved jobs only; latency measured from submission to successful delivery. Refreshes every 10 minutes.</p><pre id="omnibiuPerformanceSummary" style="white-space:pre-wrap" role="status">No data</pre>
 </div>
@@ -1669,7 +1669,9 @@ async function activateOmniBiu(button,enabled){
   try{
     const d=await api('/admin/omnibiu/activate',{method:'POST',body:JSON.stringify({enabled})});
     $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
-    $('omnibiuActionMsg').textContent=d.enabled?'Verified models synced.':enabled?'No verified models enabled.':'Customer models disabled.';
+    const published=d.customerModels||[];
+    $('omnibiuActionMsg').textContent=d.enabled?(published.length?published.length+' models published to Video Studio → New Models: '+published.map(m=>m.label).join(', ')+'. No further action needed.':'Provider enabled. No verified models currently available; automatic sync will check again.'):'Customer models disabled.';
+    if(d.enabled){$('modelsVisible-omnibiu').checked=true;$('saveModelsVisible-omnibiu').disabled=true;$('modelsVisibleMsg-omnibiu').textContent='Models visible to customers.';}
     window.refreshProviderDirectory?.();
     if(d.models)$('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.ready?'Ready':'Unavailable')+' · '+JSON.stringify(m.rates)+' '+(m.unit||'')+(m.reason?' · '+m.reason:'')).join('\n');
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
