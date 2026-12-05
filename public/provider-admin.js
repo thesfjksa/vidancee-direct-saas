@@ -68,6 +68,7 @@
         status.textContent = directoryState === 'failed' ? 'Settings unavailable' : 'Checking…';
         status.classList.remove('is-on');
       } else {
+        if(key==='omnibiu'){status.textContent=el('omnibiuSecretStatus')?.textContent==='Saved key: configured'?'Configured · setup':'Needs setup';status.classList.remove('is-on');return;}
         const enabled = el(prefix + 'Enabled')?.checked;
         const secret = el(prefix + 'SecretStatus')?.textContent || '';
         const configured = secret.includes('configured') && !secret.includes('not configured');
@@ -86,6 +87,7 @@
     if (key === 'longai') loadLongAiPrices();
     if (key === 'puream') loadPureamModels();
     if (key === 'openpix') loadOpenPixModels();
+    if (key === 'omnibiu') loadOmniBiuSetup();
     if (key === 'huiqu') loadHuiquModels();
   };
   setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); } }, 10*60*1000);

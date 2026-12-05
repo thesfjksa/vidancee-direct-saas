@@ -2499,6 +2499,29 @@ const server=http.createServer(async (req,res)=>{
             providerMessage:error.providerMessage||null});
         }
       }
+      // Read-only setup lane: no paid request or customer model activation.
+      if(routePath==='/admin/omnibiu/setup'&&['GET','POST'].includes(req.method)){
+        requireDatabase();
+        if(req.method==='POST'){
+          const body=await readJson(req);
+          if(body.clearKey===true)await require('./src/settings').deleteSettingValue('omnibiu_api_key');
+          else if(body.apiKey!=null&&body.apiKey!==''){
+            if(typeof body.apiKey!=='string'||body.apiKey.trim().length>512||/\s/.test(body.apiKey.trim()))throw httpError(400,'Invalid API key.');
+            await setSettingValue('omnibiu_api_key',body.apiKey.trim(),{secret:true});
+          }
+        }
+        const key=await getSettingValue('omnibiu_api_key','');
+        return sendJson(res,200,{ok:true,configured:!!key,models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
+      }
+      if(req.method==='POST'&&routePath==='/admin/omnibiu/check'){
+        requireDatabase();
+        const key=await getSettingValue('omnibiu_api_key','');
+        if(!key)return sendJson(res,400,{ok:false,error:'Save an OmniBiu API key first.'});
+        try{
+          const models=await new (require('./src/provider/omnibiu').OmniBiuClient)({apiKey:key}).inspect();
+          return sendJson(res,200,{ok:true,models});
+        }catch(error){return sendJson(res,502,{ok:false,error:'OmniBiu connection check failed.',httpStatus:error.providerStatus||null});}
+      }
       if(req.method==='POST'&&['/admin/openpix/check','/admin/openpix/sync'].includes(routePath)){
         requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models();
         const stored=await syncProviderModels('openpix',models);

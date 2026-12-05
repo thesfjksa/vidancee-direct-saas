@@ -1,3 +1,9 @@
+## 5 December 2026 — OmniBiu integration foundation (not enabled)
+
+- Owner supplied public API export and sd25-n-specific document. Allowlist exactly sd20-fast-900, sd25-stable, sd25-n and magi2. Prices are documented points (100 points = 1 CNY); MAGI-2 is temporarily closed to new tasks, requires image/video. Catalog and client validate known contracts and cap each paid request with max_points. No automatic paid replay, no secret in client-facing responses.
+- Admin-only setup uses existing encrypted app_settings, separate save/clear and read-only models/capabilities check. Capability examples do not define the live pricing/availability response schema; verify with owner-configured account before enabling. No customer catalog, quote or worker dispatch wiring in this foundation; no paid generation, no deployment.
+- Next: verify actual capabilities response, implement durable original request/body/key/material persistence, ambiguity reconciliation and status polling/download, CMM credit pricing, New Models picker and vendor masking, tests, CI and production deployment. This is a draft, not a completed integration.
+
 ## 2 December 2026 — Daily credit usage in admin Overview
 
 - Add read-only authenticated /admin/credit-usage and Overview controls for Today, Last 7 days, This month (month to date), and a selected historical date. Include all generation debit/refund ledger entries across video, image, and voice; exclude balance adjustments and plan top-ups. Show daily and range net, gross deductions, and refunds with four-decimal precision and zero-activity dates. Net is cash-flow style: refunds are attributed to their transaction date, pending reservations count until refunded. Pakistan calendar dates use the existing application UTC timestamp convention; production DB timezone and historical data retention require live verification.
