@@ -54,7 +54,7 @@ class OmniBiuQueue extends VercelQueue{
   for(let i=0;i<refs.length;i++)materials.push(await this.material(client,spec.id,refs[i],'cmm-'+job.id+'-ref-'+i));
   const payload=buildPayload(spec.id,{...options,...quote},materials);
   payload.max_points=points(live,quote);
-  if(!live.supportedOperations.includes(payload.mode==='text_to_video'?'text-to-video':'reference-to-video'))throw Error('Unsupported generation mode.');
+  if(!live.omnibiu.modes.includes(payload.mode))throw Error('Unsupported generation mode.');
   const op={model:spec.id,key:'cmm-'+job.id,credential:keyFingerprint(client.apiKey),payload};
   const [write]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
   if(!write.affectedRows)return;

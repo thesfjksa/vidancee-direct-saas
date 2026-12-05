@@ -613,7 +613,7 @@ async function customerMediaCatalog(access,adminSettings=null,{names=null}={}){
   const catalog=await sourceMediaCatalog(visibleProviderAccess(access,settings.providerModelVisibility),settings);
   const custom=names||await modelDisplayNames().catch(()=>({}));
   return {...catalog,
-    video:applyModelNames('video',catalog.video,custom).filter(model=>!isRetiredModel(model)),
+    video:applyModelNames('video',catalog.video,custom).filter(model=>!isRetiredModel(model)).map(model=>isOmniBiuModel(model.id)?{...model,label:model.label.replace(/omnibiu(?:\.com)?/gi,'').trim()||require('./src/omnibiu_catalog').modelFor(model.id).label}:model),
     image:applyModelNames('image',catalog.image,custom).filter(model=>!isRetiredModel(model)),
   };
 }

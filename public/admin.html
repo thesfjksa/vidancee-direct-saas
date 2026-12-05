@@ -362,6 +362,7 @@
   <div class="muted" id="huiquModelSummary">No inventory loaded.</div>
 </div>
 <div class="card provider-source-card" data-provider-source="omnibiu" hidden>
+ <div class="provider-model-visibility"><label><input id="modelsVisible-omnibiu" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-omnibiu').disabled=false"> Show models to customers</label><button id="saveModelsVisible-omnibiu" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('omnibiu')">Save visibility</button><span id="modelsVisibleMsg-omnibiu" role="status"></span></div>
  <div class="source-head"><h3>Video Studio · OmniBiu</h3></div>
  <p class="muted">Save the credential, check live capabilities and activate verified models. Unavailable or unverified prices stay disabled.</p>
  <div class="field"><label for="omnibiuApiKey">API key</label><input id="omnibiuApiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></div>
@@ -621,7 +622,7 @@
       <label class="provider-access-item"><div><strong>ArgoLink</strong><span class="muted">Video Studio, and Image Studio when Vercel or SmartAIPI run out of credits</span></div><span class="source-switch"><input id="accessArgolink" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Sluice</strong><span class="muted">Video Studio · Seedance Lite</span></div><span class="source-switch"><input id="accessSluice" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Vidancee</strong><span class="muted">Video Studio · Omni Flash</span></div><span class="source-switch"><input id="accessVidancee" type="checkbox"><span class="source-switch-track"></span></span></label>
-      <label class="provider-access-item"><div><strong>Dope</strong><span class="muted">Video Studio · Seedance 2.5</span></div><span class="source-switch"><input id="accessWxksai" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Puream</strong><span class="muted">Video Studio · Seedance &amp; Wan</span></div><span class="source-switch"><input id="accessPuream" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OpenPix</strong><span class="muted">Video Studio · Latest Models</span></div><span class="source-switch"><input id="accessOpenpix" type="checkbox" aria-label="OpenPix access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Huiqu</strong></div><span class="source-switch"><input id="accessHuiqu" type="checkbox"><span class="source-switch-track"></span></span></label>
+      <label class="provider-access-item"><div><strong>Dope</strong><span class="muted">Video Studio · Seedance 2.5</span></div><span class="source-switch"><input id="accessWxksai" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Puream</strong><span class="muted">Video Studio · Seedance &amp; Wan</span></div><span class="source-switch"><input id="accessPuream" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OmniBiu</strong><span class="muted">Video Studio · New Models</span></div><span class="source-switch"><input id="accessOmnibiu" type="checkbox" aria-label="OmniBiu access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OpenPix</strong><span class="muted">Video Studio · Latest Models</span></div><span class="source-switch"><input id="accessOpenpix" type="checkbox" aria-label="OpenPix access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Huiqu</strong></div><span class="source-switch"><input id="accessHuiqu" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>LONG AI</strong><span class="muted">Video Studio · Seedance 2.0 Mini</span></div><span class="source-switch"><input id="accessLongAi" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Higgsfield</strong><span class="muted">Video Studio · Wan 3.0</span></div><span class="source-switch"><input id="accessHiggsfield" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Vercel AI Gateway</strong><span class="muted">Image Studio</span></div><span class="source-switch"><input id="accessVercel" type="checkbox"><span class="source-switch-track"></span></span></label>
@@ -1143,6 +1144,7 @@ function openProviderAccess(id){
   $('accessLongAi').checked=a.longai!==false;
   $('accessWxksai').checked=a.wxksai===true;
   $('accessPuream').checked=a.puream===true;
+  $('accessOmnibiu').checked=a.omnibiu!==false;
   $('accessOpenpix').checked=a.openpix!==false;
   $('accessHuiqu').checked=a.huiqu===true;
   $('accessSluice').checked=a.sluice!==false;
@@ -1168,6 +1170,7 @@ async function saveProviderAccess(){
     wxksai:$('accessWxksai').checked,
     puream:$('accessPuream').checked,
     huiqu:$('accessHuiqu').checked,
+    omnibiu:$('accessOmnibiu').checked,
     openpix:$('accessOpenpix').checked,
     sluice:$('accessSluice').checked,
     vidancee:$('accessVidancee').checked,
@@ -1642,7 +1645,8 @@ async function activateOmniBiu(button,enabled){
   try{
     const d=await api('/admin/omnibiu/activate',{method:'POST',body:JSON.stringify({enabled})});
     $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
-    $('omnibiuActionMsg').textContent=d.enabled?'Verified models synced.':'No verified models enabled.';
+    $('omnibiuActionMsg').textContent=d.enabled?'Verified models synced.':enabled?'No verified models enabled.':'Customer models disabled.';
+    window.refreshProviderDirectory?.();
     if(d.models)$('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.ready?'Ready':'Unavailable')+' · '+JSON.stringify(m.rates)+' '+(m.unit||'')+(m.reason?' · '+m.reason:'')).join('\n');
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
 }
@@ -1651,7 +1655,7 @@ async function checkOmniBiuSetup(button){
   try{
     const d=await api('/admin/omnibiu/check',{method:'POST',body:'{}'});
     $('omnibiuActionMsg').textContent='Read-only capability checks complete. No generation submitted.';
-    $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.reachable?'Endpoint reachable':'Unavailable (HTTP '+(m.httpStatus||'unknown')+')')+' · Fields: '+(m.responseFields||[]).join(', ')).join('\n');
+    $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.reachable?'Endpoint reachable':'Unavailable (HTTP '+(m.httpStatus||'unknown')+')')+' · '+(m.ready?'Verified live prices: '+JSON.stringify(m.rates):m.reason||'Not verified')+' · '+(m.billingUnit||'')+' · '+(m.resolutions||[]).join(', ')).join('\n');
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
 }
 async function loadOpenPixModels(){

@@ -31,3 +31,7 @@ test('original successful task downloads and completes; failed task refunds',asy
  await q.pollJob({},client,j);assert.equal(completed,1);assert.equal(cleaned,1);
  await q.pollJob({}, {...client,task:async()=>({id:'remote1',status:'failed'})},j);assert.equal(refunded,1);
 });
+
+test('live capability report exposes availability and rates, not credential or raw response',async()=>{
+ const {OmniBiuClient}=require('../src/provider/omnibiu');const c=new OmniBiuClient({apiKey:key,fetchImpl:async()=>new Response('{}')});c.models=async()=>[];c.capabilities=async id=>id===spec.id?cap:{model:id,available:false};const rows=await c.inspect();assert.equal(rows[0].ready,true);assert.deepEqual(rows[0].rates,{'720p':147});assert.equal(rows[1].ready,false);assert.ok(!JSON.stringify(rows).includes(key));
+});

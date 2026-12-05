@@ -6,7 +6,7 @@ const isOmniBiuModel=id=>MODELS.some(m=>m.publicId===id);
 function unitOf(s){
  const u=String(s||'').toLowerCase();
  if(['second','seconds','per_second','sec','秒'].includes(u))return 'second';
- if(['request','per_request','video','per_video','clip','per_clip','generation','条','次'].includes(u))return 'request';
+ if(['request','per_request','video','per_video','clip','per_clip','generation','per_generation','task','per_task','job','per_job','item','per_item','条','次'].includes(u))return 'request';
  return null;
 }
 function int(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>0?v:null;}
@@ -51,7 +51,7 @@ function mediaModel(m,cap,key){
   durations,resolutions,aspectRatios,defaultDuration:durations[0],defaultResolution:resolutions.includes('720p')?'720p':resolutions[0],defaultAspectRatio:aspectRatios.includes('16:9')?'16:9':aspectRatios[0],
   supportsAudio:true,inputLimits:{text:{max_chars:Math.min(m.promptMax,Number(cap?.max_prompt_chars)||m.promptMax)}},referenceCapabilities:caps,
   supportedOperations:[...(text?['text-to-video']:[]),...(caps.image.supported||caps.video.supported?['reference-to-video']:[])],
-  omnibiu:{rates,unit:m.unit,credential:keyFingerprint(key),referenceVideoPriceVerified:videoPriceVerified,verifiedAt:Date.now()}
+  omnibiu:{rates,unit:m.unit,modes,credential:keyFingerprint(key),referenceVideoPriceVerified:videoPriceVerified,verifiedAt:Date.now()}
  }};
 }
 async function liveModels(client){

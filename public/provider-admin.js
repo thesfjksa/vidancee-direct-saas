@@ -68,7 +68,7 @@
         status.textContent = directoryState === 'failed' ? 'Settings unavailable' : 'Checking…';
         status.classList.remove('is-on');
       } else {
-        if(key==='omnibiu'){status.textContent=el('omnibiuSecretStatus')?.textContent==='Saved key: configured'?'Configured · setup':'Needs setup';status.classList.remove('is-on');return;}
+        if(key==='omnibiu'){const configured=el('omnibiuSecretStatus')?.textContent==='Saved key: configured',enabled=el('omnibiuEnabledState')?.textContent==='Customer models enabled';status.textContent=!configured?'Needs setup':enabled?'On':'Off';status.classList.toggle('is-on',configured&&enabled);return;}
         const enabled = el(prefix + 'Enabled')?.checked;
         const secret = el(prefix + 'SecretStatus')?.textContent || '';
         const configured = secret.includes('configured') && !secret.includes('not configured');

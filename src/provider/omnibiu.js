@@ -27,17 +27,15 @@ class OmniBiuClient{
  models(){return this.json('/models');}
  capabilities(model){return this.json('/'+modelFor(model).id+'/capabilities');}
  async inspect(){
-  // Capability response examples do not define availability/price schema.
-  // Do not infer readiness from HTTP 200 or publish raw provider payloads.
   await this.models();
-  const out=[];
-  for(const m of MODELS){
+  const {mediaModel}=require('../omnibiu_live');
+  return Promise.all(MODELS.map(async m=>{
    try{
     const cap=await this.capabilities(m.id);
-    out.push({id:m.id,label:m.label,reachable:true,documentedAvailable:m.documentedAvailable,responseFields:cap&&typeof cap==='object'?Object.keys(cap).slice(0,50):[]});
-   }catch(e){out.push({id:m.id,label:m.label,reachable:false,httpStatus:e.providerStatus||null,documentedAvailable:m.documentedAvailable});}
-  }
-  return out;
+    const row=mediaModel(m,cap,this.apiKey).options;
+    return {id:m.id,label:m.label,reachable:true,available:cap?.available===true,ready:row.adapterSupported,rates:row.omnibiu.rates,resolutions:row.resolutions,billingUnit:String(cap?.billing_unit||'').slice(0,60),reason:row.setupReason};
+   }catch(e){return {id:m.id,label:m.label,reachable:false,httpStatus:e.providerStatus||null,ready:false,reason:'Capability request failed'};}
+  }));
  }
  importReference(model,ref,idempotencyKey){
   const url=new URL(ref.url);
