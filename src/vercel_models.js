@@ -367,7 +367,10 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
     if ([...images,...videos,...audios].reduce((sum,file)=>sum+(file?.data?.length||0),0)>maxTotal)
       fail('WXKSAI BD2 reference uploads exceed the conservative 30 MB total limit.');
   }
-  if (model.provider==='api888') require('./api888_mini_wool').validateMiniWoolReferences(model,input,{forQuote});
+  if (model.provider==='api888') {
+    require('./api888_mini_wool').validateMiniWoolReferences(model,input,{forQuote});
+    require('./api888_reviewed_references').validateReviewedReferences(model,input,{forQuote});
+  }
   if (model.provider==='puream') require('./puream_models.js').validatePureamReferences(model,input,{forQuote});
   if (model.provider==='huiqu') require('./huiqu_models.js').validateHuiquReferences(model,input,{forQuote});
   const roles=list(input.referenceOrder).map(r=>r.role);

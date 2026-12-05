@@ -1,3 +1,7 @@
+## 5 December 2026 — 888API reviewed multimedia expansion
+
+- Added exact documented reference mappings and pre-charge validation for 19 existing model contracts, retaining the legacy gate for unreviewed SKUs and all access/health controls. Wan price must be synced before multimedia references appear. No paid forwarding test or production verification.
+
 ## 5 December 2026 — 888API Mini Wool references
 
 - Added the two newly documented Mini Wool variants with native image/video/audio references, fixed pricing, account-scoped import, clip validation and provider-neutral labels. Other historical models retain prior A/V gate because earlier paid probes showed dropped references. No live paid test or production verification; existing saved key can sync via Admin. See docs/API888.md.

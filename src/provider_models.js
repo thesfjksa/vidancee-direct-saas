@@ -306,7 +306,12 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
           videoField:latestOptions.api888.videoField,
           audioField:latestOptions.api888.audioField,
           ...(require('./api888_mini_wool').isMiniWool(row.provider_model_id)?{secondsField:latestOptions.api888.secondsField}:{})};
-        if(require('./api888_mini_wool').isMiniWool(row.provider_model_id))base.inputLimits=latestOptions.inputLimits;
+        if(require('./api888_mini_wool').isMiniWool(row.provider_model_id)||require('./api888_reviewed_references').spec(row.provider_model_id))base.inputLimits=latestOptions.inputLimits;
+        if(require('./api888_reviewed_references').spec(row.provider_model_id)?.needsLivePrice&&base.api888.priceSource!=='888api-public-default'){
+          for(const kind of ['video','audio'])base.referenceCapabilities[kind]={supported:false,max:0,min:0,roles:[]};
+          base.referenceCapabilities.totalMax=base.referenceCapabilities.image.max;
+          base.mediaRoles=base.referenceCapabilities.image.roles;
+        }
       }
     }
     base.ready=Boolean(base.adapterSupported&&base.api888.sourceCny>0);

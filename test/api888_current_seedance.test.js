@@ -25,11 +25,11 @@ test('new account-visible Seedance IDs have distinct supported contracts and cur
   assert.equal(quoteApi888(m,{duration:min}).sourceCny,rate);
   assert.equal(quoteApi888(m,{duration:30}).sourceCny,rate);
   assert.equal(m.referenceCapabilities.image.max,30);
-  assert.equal(m.referenceCapabilities.video.max,0);assert.equal(m.referenceCapabilities.audio.max,0);
+  assert.equal(m.referenceCapabilities.video.max,id==='sd2.5-720p-full'?3:0);assert.equal(m.referenceCapabilities.audio.max,id==='sd2.5-720p-full'?5:0);
   const c=new Api888Client();
   const body=c.videoBody(m,{prompt:'A river',duration:30,aspectRatio:'16:9'},[{mimeType:'image/png',url:'https://media.example.test/ref.png'}]);
   assert.deepEqual(body,{model:id,prompt:'A river',duration:30,resolution:'720p',ratio:'16:9',images:['https://media.example.test/ref.png']});
-  assert.throws(()=>c.videoBody(m,{prompt:'A river',duration:30},[{mimeType:'video/mp4',url:'https://media.example.test/ref.mp4'}]),/at most 0/);
+  if(id!=='sd2.5-720p-full')assert.throws(()=>c.videoBody(m,{prompt:'A river',duration:30},[{mimeType:'video/mp4',url:'https://media.example.test/ref.mp4'}]),/at most 0/);
  }
 });
 
