@@ -26,8 +26,8 @@ const {renderAdminPage}=require('../src/page_assets');
     pricing: { video_duration_pricing: [{ resolution: '720p', cost_per_second: 0.02 }] } }));
   const vercel = catalog('Vercel'), argo = catalog('Argo');
   const api888=[
-    {...argo[0],providerModelId:'seedance2.5-480p-plus',upstreamAvailable:false,upstreamStatus:'no_recent_success',api888:{billing:'second',sourceCny:0.5}},
-    {...argo[1],providerModelId:'seedance2.5-301010-face',upstreamAvailable:true,upstreamStatus:'available',api888:{billing:'job',sourceCny:7.5}}
+    {...argo[0],providerModelId:'w3-c1',upstreamAvailable:false,upstreamStatus:'no_recent_success',api888:{billing:'job',sourceCny:4}},
+    {...argo[1],providerModelId:'sd2.5-720p-full',upstreamAvailable:true,upstreamStatus:'available',api888:{billing:'job',sourceCny:6.3}}
   ];
   await page.route('http://cmmtools.test/**', async route => {
     const request = route.request(), url = new URL(request.url()), pathname = url.pathname;
@@ -88,7 +88,7 @@ const {renderAdminPage}=require('../src/page_assets');
       }
       return json({models:names});
     }
-    if (pathname === '/admin/api888/sync') { api888Imports++; assert.equal(request.method(),'POST'); return json({total:50,adapterSupported:14,dynamicSeedanceModels:5}); }
+    if (pathname === '/admin/api888/sync') { api888Imports++; assert.equal(request.method(),'POST'); return json({total:2,ready:2}); }
     if (pathname === '/admin/provider-models') return json({ models: url.searchParams.get('provider') === 'vercel' ? vercel : url.searchParams.get('provider') === 'api888' ? api888 : argo });
     if (pathname === '/admin/vercel/models/0/price') {
       const body = request.postDataJSON(); writes.push(body); vercel[0].priceOverride = body.price; return json({});
@@ -163,7 +163,7 @@ const {renderAdminPage}=require('../src/page_assets');
 
   await page.getByRole('button', { name: /^888API Video/ }).click();
   await page.getByRole('button',{name:'Import models & prices',exact:true}).click();
-  await page.locator('#api888ActionMsg').filter({hasText:'5 Seedance 2.5 models with live per-second pricing'}).waitFor();
+  await page.locator('#api888ActionMsg').filter({hasText:'2 selected models imported · 2 priced and enabled.'}).waitFor();
   assert.equal(api888Imports,1);
   await page.getByText('Inspect all imported 888API models',{exact:true}).click();
   await page.locator('#api888ModelAudit').getByText(/Imported · Hidden in Studio \(888API: no recent success\)/).waitFor();

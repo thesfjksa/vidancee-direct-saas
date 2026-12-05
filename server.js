@@ -2658,9 +2658,8 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();const s=await getProviderSettings();
         const catalog=await new Api888Client({apiKey:s.api888ApiKey}).catalog();
         const models=await syncProviderModels('api888',api888MediaModels(catalog));
-        return sendJson(res,200,{ok:true,total:models.length,adapterSupported:models.filter(m=>m.adapterSupported).length,
-          dynamicSeedanceModels:models.filter(m=>m.available&&m.ready&&require('./src/api888_models.js').SEEDANCE25_DYNAMIC_IDS.includes(m.providerModelId)).length,
-          note:'Account-visible models and live Seedance 2.5 per-second prices imported. Existing credit conversion, model switches and customer access still apply.'});
+        return sendJson(res,200,{ok:true,total:models.filter(m=>m.available).length,
+          ready:models.filter(m=>m.available&&m.enabled&&m.ready).length});
       }
       if(req.method==='POST'&&routePath==='/admin/argolink/check'){
         requireDatabase();const s=await getProviderSettings();

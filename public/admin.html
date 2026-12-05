@@ -1608,7 +1608,7 @@ async function checkApi888(){
 }
 async function syncApi888Models(){
   const m=$('api888ActionMsg');m.textContent='Importing models and live prices...';
-  try{const d=await api('/admin/api888/sync',{method:'POST'});m.className='ok';m.textContent=d.total+' models imported ('+d.adapterSupported+' supported adapters; '+(d.dynamicSeedanceModels||0)+' Seedance 2.5 models with live per-second pricing).';await loadApi888ModelSummary();}
+  try{const d=await api('/admin/api888/sync',{method:'POST'});m.className='ok';m.textContent=d.total+' selected models imported · '+d.ready+' priced and enabled.';await loadApi888ModelSummary();}
   catch(e){m.className='err';m.textContent=e.message;}
 }
 async function loadOmniBiuSetup(){
