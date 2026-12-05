@@ -62,7 +62,7 @@ test('customer catalog removes every hidden provider while preserving the Admin 
   const start = source.indexOf('async function customerMediaCatalog(');
   const end = source.indexOf('async function api888StudioCatalog(', start);
   let seen;
-  const context = { visibleProviderAccess, isRetiredModel: () => false,
+  const context = { visibleProviderAccess, isRetiredModel: () => false, isOmniBiuModel: require('../src/omnibiu_live').isOmniBiuModel,
     applyModelNames: (studio, models) => models,
     sourceMediaCatalog: async access => { seen = access; return { video: PROVIDERS.filter(key => access[key]).map(id => ({ id })), image: [] }; } };
   vm.createContext(context); vm.runInContext(source.slice(start, end), context);
@@ -95,6 +95,7 @@ test('public config hides cartoon, voice and upscaler controls when their provid
     sluiceCartoonPricing: async () => [{ id: 'sluice' }],
     customerMediaCatalog: async effective => ({ video: [], image: [], upscaler: { enabled: effective.fal } }),
     userPriceRate: async () => 1, scalePrices: value => value,
+    recommendedVideoIds:async()=>[],recommendations:{visibleRecommendations:(ids,models)=>ids.filter(id=>models.some(m=>m.id===id))},
     publicUpscalerConfig: enabled => ({ enabled }), publicCartoonConfig: (enabled, pricing) => ({ enabled, pricing }),
     publicDopeAccess: value => value, publicPlans: () => [],
     allowSignups: true, ASPECT_RATIOS: [], IMAGE_ASPECT_RATIOS: [], SUPPORT_WHATSAPP: '', whatsappUrl: () => '',

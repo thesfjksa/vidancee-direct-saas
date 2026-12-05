@@ -1,3 +1,11 @@
+## 5 December 2026 — OmniBiu paid smoke tests
+
+- Admin-only, explicit-confirmation one-shot smoke tests for Fast 900 (4s 720p, maximum 147 points) and Official Relay (5s 480p, maximum 105 points). Uses saved account key, global charge switch, live capability/price gate, durable original key/body, no paid replay; check original task and validate staged MP4. No customer credits or model performance samples affected. Total maximum 252 points/¥2.52. No test actually submitted by GitHub tooling; authorized admin must run after web deployment and separately test the customer/worker path.
+
+## 5 December 2026 — OmniBiu backend and activation
+
+- Add worker lane, live allowlisted capability/price sync, encrypted admin credential reuse, explicit enable/disable, neutral New Models picker and credit quotes. Fail closed for unavailable or unrecognized live pricing, rates above documented snapshot, or stale/key-mismatched catalog. Relay reference-video pricing scope is not documented; video references remain gated unless output-only pricing is explicit. Other supported references are validated and imported by signed link before paid submission. Preserve original paid payload and idempotency key, never auto-replay ambiguous submission; original task polling, staged MP4 delivery, confirmed failed-task refund. Unconfirmed requests require manual provider reconciliation. No paid test executed; production worker deployment and live response schema/availability verification required.
+
 ## 5 December 2026 — OmniBiu model performance (draft)
 
 - Owner requested success rate and average latency on new models, like existing model cards. No upstream performance feed is confirmed. Use accepted, terminal CMMTools video jobs submitted in the past 24 hours; success = completed/terminal, average latency = successful submission-to-delivery milliseconds, include sample count. Pending/ambiguous and pre-acceptance failures are excluded, no history shows No data. Admin and authenticated customer endpoints expose aggregate statistics only, customer view filtered to current catalog. Neutral newmodel_ IDs, shared picker renderer and within-section sorting, refresh every 10 minutes. No additional paid requests.

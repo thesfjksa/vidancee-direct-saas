@@ -362,13 +362,21 @@
   <div class="muted" id="huiquModelSummary">No inventory loaded.</div>
 </div>
 <div class="card provider-source-card" data-provider-source="omnibiu" hidden>
+ <div class="provider-model-visibility"><label><input id="modelsVisible-omnibiu" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-omnibiu').disabled=false"> Show models to customers</label><button id="saveModelsVisible-omnibiu" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('omnibiu')">Save visibility</button><span id="modelsVisibleMsg-omnibiu" role="status"></span></div>
  <div class="source-head"><h3>Video Studio · OmniBiu</h3></div>
- <p class="muted">Setup and read-only API verification. Customer generation remains disabled until capability, pricing and recovery wiring is verified.</p>
+ <p class="muted">Save the credential, check live capabilities and activate verified models. Unavailable or unverified prices stay disabled.</p>
  <div class="field"><label for="omnibiuApiKey">API key</label><input id="omnibiuApiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></div>
  <label><input id="clearOmniBiuKey" type="checkbox"> Clear saved credential</label>
  <div id="omnibiuSecretStatus" class="muted"></div>
  <button class="secondary" type="button" onclick="saveOmniBiuSetup(this)">Save API key</button>
  <button class="secondary" type="button" onclick="checkOmniBiuSetup(this)">Test connection</button>
+ <button class="secondary" type="button" onclick="activateOmniBiu(this,true)">Sync and enable verified models</button>
+ <button class="secondary" type="button" onclick="activateOmniBiu(this,false)">Disable customer models</button>
+ <p id="omnibiuEnabledState" class="muted"></p>
+ <h4>Paid provider smoke tests</h4><p class="muted">Run once per model using the saved key. Tests validate the original returned MP4; they do not debit customer credits or affect customer metrics.</p>
+ <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd20-fast-900','1.47')">Test Fast 900 · up to ¥1.47</button>
+ <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd25-n','1.05')">Test Official Relay · up to ¥1.05</button>
+ <button class="secondary" type="button" onclick="loadOmniSmoke(true)">Check original test results</button><pre id="omnibiuSmokeSummary" role="status" style="white-space:pre-wrap">No test started.</pre>
  <div id="omnibiuActionMsg" role="status"></div><pre id="omnibiuModelSummary" style="white-space:pre-wrap"></pre>
  <h4>24-hour CMMTools generation performance</h4><p class="muted">Accepted, resolved jobs only; latency measured from submission to successful delivery. Refreshes every 10 minutes.</p><pre id="omnibiuPerformanceSummary" style="white-space:pre-wrap" role="status">No data</pre>
 </div>
@@ -618,7 +626,7 @@
       <label class="provider-access-item"><div><strong>ArgoLink</strong><span class="muted">Video Studio, and Image Studio when Vercel or SmartAIPI run out of credits</span></div><span class="source-switch"><input id="accessArgolink" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Sluice</strong><span class="muted">Video Studio · Seedance Lite</span></div><span class="source-switch"><input id="accessSluice" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Vidancee</strong><span class="muted">Video Studio · Omni Flash</span></div><span class="source-switch"><input id="accessVidancee" type="checkbox"><span class="source-switch-track"></span></span></label>
-      <label class="provider-access-item"><div><strong>Dope</strong><span class="muted">Video Studio · Seedance 2.5</span></div><span class="source-switch"><input id="accessWxksai" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Puream</strong><span class="muted">Video Studio · Seedance &amp; Wan</span></div><span class="source-switch"><input id="accessPuream" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OpenPix</strong><span class="muted">Video Studio · Latest Models</span></div><span class="source-switch"><input id="accessOpenpix" type="checkbox" aria-label="OpenPix access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Huiqu</strong></div><span class="source-switch"><input id="accessHuiqu" type="checkbox"><span class="source-switch-track"></span></span></label>
+      <label class="provider-access-item"><div><strong>Dope</strong><span class="muted">Video Studio · Seedance 2.5</span></div><span class="source-switch"><input id="accessWxksai" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Puream</strong><span class="muted">Video Studio · Seedance &amp; Wan</span></div><span class="source-switch"><input id="accessPuream" type="checkbox"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OmniBiu</strong><span class="muted">Video Studio · New Models</span></div><span class="source-switch"><input id="accessOmnibiu" type="checkbox" aria-label="OmniBiu access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>OpenPix</strong><span class="muted">Video Studio · Latest Models</span></div><span class="source-switch"><input id="accessOpenpix" type="checkbox" aria-label="OpenPix access"><span class="source-switch-track"></span></span></label><label class="provider-access-item"><div><strong>Huiqu</strong></div><span class="source-switch"><input id="accessHuiqu" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>LONG AI</strong><span class="muted">Video Studio · Seedance 2.0 Mini</span></div><span class="source-switch"><input id="accessLongAi" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Higgsfield</strong><span class="muted">Video Studio · Wan 3.0</span></div><span class="source-switch"><input id="accessHiggsfield" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Vercel AI Gateway</strong><span class="muted">Image Studio</span></div><span class="source-switch"><input id="accessVercel" type="checkbox"><span class="source-switch-track"></span></span></label>
@@ -1140,6 +1148,7 @@ function openProviderAccess(id){
   $('accessLongAi').checked=a.longai!==false;
   $('accessWxksai').checked=a.wxksai===true;
   $('accessPuream').checked=a.puream===true;
+  $('accessOmnibiu').checked=a.omnibiu!==false;
   $('accessOpenpix').checked=a.openpix!==false;
   $('accessHuiqu').checked=a.huiqu===true;
   $('accessSluice').checked=a.sluice!==false;
@@ -1165,6 +1174,7 @@ async function saveProviderAccess(){
     wxksai:$('accessWxksai').checked,
     puream:$('accessPuream').checked,
     huiqu:$('accessHuiqu').checked,
+    omnibiu:$('accessOmnibiu').checked,
     openpix:$('accessOpenpix').checked,
     sluice:$('accessSluice').checked,
     vidancee:$('accessVidancee').checked,
@@ -1604,10 +1614,31 @@ async function loadOmniBiuSetup(){
   try{
     const d=await api('/admin/omnibiu/setup');
     $('omnibiuSecretStatus').textContent=d.configured?'Saved key: configured':'Saved key: not configured';
+    $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
     $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+m.min+'–'+m.max+'s · '+Object.keys(m.points).join(', ')+' · '+(m.documentedAvailable?'Documented available':'Unavailable in documentation')).join('\n');
     window.refreshProviderDirectory?.();
     await loadOmniBiuPerformance();
+    await loadOmniSmoke(false);
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}
+}
+async function loadOmniSmoke(check=false){
+  const ids=['sd20-fast-900','sd25-n'],labels=['Fast 900','Official Relay'];
+  const rows=await Promise.all(ids.map(async(id,i)=>{
+    try{
+      const base='/admin/omnibiu/smoke/'+id+'/';
+      let d=await api(base+'status');
+      if(check&&d.test&&['submitting','accepted'].includes(d.test.status))d=await api(base+'check',{method:'POST',body:'{}'});
+      const t=d.test;
+      return labels[i]+' · '+(!t?'Not tested':t.status+(t.taskId?' · task '+t.taskId:'')+(t.latencyMs!=null?' · '+Math.round(t.latencyMs/1000)+'s':'')+(t.bytes?' · validated MP4 '+Math.round(t.bytes/1024)+' KiB':'')+(t.status==='submission_unknown'?' · reconcile original request with provider; no new paid test allowed':''));
+    }catch(e){return labels[i]+' · '+e.message;}
+  }));
+  $('omnibiuSmokeSummary').textContent=rows.join('\n');
+}
+async function runOmniSmoke(button,id,maxCny){
+  if(!confirm('Submit one paid provider smoke test, maximum ¥'+maxCny+'? No customer credits will be charged.'))return;
+  button.disabled=true;
+  try{await api('/admin/omnibiu/smoke/'+id+'/start',{method:'POST',body:JSON.stringify({confirmPaid:true})});await loadOmniSmoke(false);}
+  catch(e){$('omnibiuSmokeSummary').textContent=e.message;}finally{button.disabled=false;}
 }
 async function loadOmniBiuPerformance(){
   const labels={'newmodel_sd20_fast900':'Seedance 2.0 Fast 900','newmodel_sd25_stable':'Seedance 2.5 Full Power Stable','newmodel_sd25_relay':'Seedance 2.5 Official Relay','newmodel_magi2':'MAGI-2'};
@@ -1633,12 +1664,22 @@ async function saveOmniBiuSetup(button){
     await loadOmniBiuSetup();
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
 }
+async function activateOmniBiu(button,enabled){
+  button.disabled=true;
+  try{
+    const d=await api('/admin/omnibiu/activate',{method:'POST',body:JSON.stringify({enabled})});
+    $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
+    $('omnibiuActionMsg').textContent=d.enabled?'Verified models synced.':enabled?'No verified models enabled.':'Customer models disabled.';
+    window.refreshProviderDirectory?.();
+    if(d.models)$('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.ready?'Ready':'Unavailable')+' · '+JSON.stringify(m.rates)+' '+(m.unit||'')+(m.reason?' · '+m.reason:'')).join('\n');
+  }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
+}
 async function checkOmniBiuSetup(button){
   button.disabled=true;
   try{
     const d=await api('/admin/omnibiu/check',{method:'POST',body:'{}'});
     $('omnibiuActionMsg').textContent='Read-only capability checks complete. No generation submitted.';
-    $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.reachable?'Endpoint reachable':'Unavailable (HTTP '+(m.httpStatus||'unknown')+')')+' · Fields: '+(m.responseFields||[]).join(', ')).join('\n');
+    $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.reachable?'Endpoint reachable':'Unavailable (HTTP '+(m.httpStatus||'unknown')+')')+' · '+(m.ready?'Verified live prices: '+JSON.stringify(m.rates):m.reason||'Not verified')+' · '+(m.billingUnit||'')+' · '+(m.resolutions||[]).join(', ')).join('\n');
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
 }
 async function loadOpenPixModels(){

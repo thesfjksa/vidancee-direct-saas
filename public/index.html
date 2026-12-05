@@ -1528,7 +1528,7 @@ function rebuildCustomSelect(id){
   previousGroups.forEach(group=>group.remove());
   optionsRoot.querySelectorAll('.video-model-row').forEach(node=>node.remove());
   optionsRoot.querySelectorAll('.custom-select-option').forEach(node=>node.remove());
-  const mainOptions=[],latestOptions=[];
+  const mainOptions=[],latestOptions=[],newModelOptions=[];
   [...select.options].forEach((o,i)=>{
     if(id==='model'&&/^(new|huiqu)_/.test(o.value))return;
     const selected=i===select.selectedIndex;
@@ -1536,9 +1536,10 @@ function rebuildCustomSelect(id){
       ?modelPickerOptionHtml(id,o,i,selected)
       :customSelectRatioPicker(id)?ratioPickerOptionHtml(o,i,selected)
       :'<button type="button" class="custom-select-option'+(selected?' selected':'')+'" data-index="'+i+'" role="option" aria-selected="'+(selected?'true':'false')+'">'+escapeHtml(o.textContent)+'</button>';
-    (id==='model'&&o.value.startsWith('latest_')?latestOptions:mainOptions).push(html);
+    (id==='model'&&o.value.startsWith('newmodel_')?newModelOptions:id==='model'&&o.value.startsWith('latest_')?latestOptions:mainOptions).push(html);
   });
-  const optionsHtml=(latestOptions.length?'<details class="model-picker-new-group" data-group-label="Latest Models"><summary class="model-picker-group-header"><span class="model-picker-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3z"/></svg></span><span class="model-picker-group-copy"><span class="model-picker-group-name">Latest Models</span><span class="model-picker-group-description">Explore recently added video models</span></span><span class="model-picker-group-count">'+latestOptions.length+' models</span><svg class="model-picker-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><div class="model-picker-group-options">'+latestOptions.join('')+'</div></details>':'')+mainOptions.join('');
+  const newGroup=newModelOptions.length?'<details class="model-picker-new-group" data-group-label="New Models"><summary class="model-picker-group-header"><span class="model-picker-group-copy"><span class="model-picker-group-name">New Models</span><span class="model-picker-group-description">Explore newly added video models</span></span><span class="model-picker-group-count">'+newModelOptions.length+' models</span></summary><div class="model-picker-group-options">'+newModelOptions.join('')+'</div></details>':'';
+  const optionsHtml=newGroup+(latestOptions.length?'<details class="model-picker-new-group" data-group-label="Latest Models"><summary class="model-picker-group-header"><span class="model-picker-group-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3z"/></svg></span><span class="model-picker-group-copy"><span class="model-picker-group-name">Latest Models</span><span class="model-picker-group-description">Explore recently added video models</span></span><span class="model-picker-group-count">'+latestOptions.length+' models</span><svg class="model-picker-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><div class="model-picker-group-options">'+latestOptions.join('')+'</div></details>':'')+mainOptions.join('');
   if(empty)empty.insertAdjacentHTML('beforebegin',optionsHtml);
   else optionsRoot.insertAdjacentHTML('beforeend',optionsHtml);
   if(id==='model'||id==='imageModel')globalThis.sortDopePerformanceOptions?.(optionsRoot);
