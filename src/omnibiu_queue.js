@@ -74,21 +74,54 @@ class OmniBiuQueue extends VercelQueue{
    await db.execute("UPDATE generations SET status='submitted',provider_job_id=?,started_at=COALESCE(started_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status='submitting' AND refunded_at IS NULL",[remote,remote?null:'Waiting for confirmation of the original video submission.',job.id]);
   }catch(e){this.log(job,'submission.receipt_save_failed','Original receipt could not be saved.',{taskId:remote},'error');}
  }
- async pollJob(db,client,job){
-  const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
-  if(!op||op.credential!==keyFingerprint(client.apiKey)||op.model!==modelFor(job.model).id)throw Error('Original video credential or operation unavailable.');
-  const id=taskId(job.provider_job_id);
-  if(!id)throw Error('Original submission requires manual reconciliation. No additional request sent.');
-  const result=await client.task(op.model,id);
-  if(result?.id!==id)throw Error('Unexpected task response.');
-  if(result.status==='failed')return this.refund(job.id,'failed','Video generation failed. Credits were refunded.',0);
-  if(result.status==='succeeded'){
-   const response=await client.result(op.model,id);
-   const output=await this.stage(response.body,{contentLength:response.headers.get('content-length'),maxBytes:256*1024*1024});
-   try{return await this.complete(db,job,output);}finally{await output.cleanup();}
-  }
-  if(['queued','processing','running','pending'].includes(result.status))return this.markProcessing(db,job);
-  throw Error('Video status temporarily unavailable.');
+ // A successful status read must remove an earlier transient poll warning.
+ async markProcessing(db,job){
+  await db.execute("UPDATE generations SET status='processing',updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[job.id]);
  }
+ async pollJob(db,client,job){
+  let stage='original_operation';
+  try{
+   const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
+   if(!op||op.credential!==keyFingerprint(client.apiKey)||op.model!==modelFor(job.model).id)throw Error('Original video credential or operation unavailable.');
+   const id=taskId(job.provider_job_id);
+   if(!id)throw Error('Original submission requires manual reconciliation. No additional request sent.');
+   stage='task_status';
+   const result=await client.task(op.model,id);
+   if(result?.id!==id)throw Error('Unexpected task response: missing or mismatched original ID.');
+   const status=typeof result.status==='string'&&/^[a-zA-Z0-9_-]{1,50}$/.test(result.status)?result.status:'unknown';
+   if(!this.lastTaskStates)this.lastTaskStates=new Map();
+   if(this.lastTaskStates.get(job.id)!==status){
+    if(this.lastTaskStates.size>=500)this.lastTaskStates.clear();
+    this.lastTaskStates.set(job.id,status);
+    this.log(job,'job.provider_state','Original video task status: '+status,{taskId:id,status});
+   }
+   if(status==='failed'){
+    stage='confirmed_failure_refund';
+    const code=typeof result.error_code==='string'&&/^[a-zA-Z0-9_.-]{1,100}$/.test(result.error_code)?result.error_code:null;
+    this.log(job,'job.provider_failed','Provider confirmed generation failure.',{taskId:id,errorCode:code},'warn');
+    const refunded=await this.refund(job.id,'failed','Video generation failed. Credits were refunded.',0);
+    this.lastTaskStates.delete(job.id);return refunded;
+   }
+   if(status==='succeeded'){
+    stage='result_download';
+    const response=await client.result(op.model,id);
+    stage='result_validation';
+    const output=await this.stage(response.body,{contentLength:response.headers.get('content-length'),maxBytes:256*1024*1024});
+    try{
+     stage='result_storage';
+     const completed=await this.complete(db,job,output);
+     this.lastTaskStates.delete(job.id);return completed;
+    }finally{await output.cleanup();}
+   }
+   if(['queued','processing','running','pending'].includes(status)){stage='local_status_update';return await this.markProcessing(db,job);}
+   throw Object.assign(Error('Unrecognized original video task status: '+status),{detail:status});
+  }catch(error){
+   // Parent queue retries reads, not paid submissions. Include the precise
+   // failed stage and HTTP/network code in Admin Activity.
+   error.recoveryStage=stage;
+   throw error;
+  }
+ }
+
 }
 module.exports={OmniBiuQueue};
