@@ -577,7 +577,8 @@ async function adminRecommendationCatalog(){
   const sources=[
     ['dope_',()=>getDopePerformance()],
     ['api888_',async()=>getApi888Performance((await getProviderSettings()).api888ApiKey)],
-    ['latest_',()=>require('./src/openpix_performance').openPixPerformance()]
+    ['latest_',()=>require('./src/openpix_performance').openPixPerformance()],
+    ['newmodel_',()=>require('./src/omnibiu_performance').omniBiuPerformance(getPool())]
   ];
   const snapshots=await Promise.all(sources.map(async ([prefix,load])=>{
     if(!models.some(m=>m.id.startsWith(prefix)))return {};
@@ -714,6 +715,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
+  if(require('./src/omnibiu_catalog').MODELS.some(m=>m.publicId===id))return 'OmniBiu';
   if(isPureamModel(id))return 'Puream';
   if(isHuiquModel(id))return 'Huiqu';
   if(isWxksaiModel(id))return 'Dope';
@@ -1650,6 +1652,17 @@ const server=http.createServer(async (req,res)=>{
       return sendJson(res,200,{...performance,models:Object.fromEntries(Object.entries(performance.models).map(([id,stats])=>[customerNewModelId(id),stats]).filter(([id])=>visible.has(id)))});
     }
 
+    if(req.method==='GET'&&routePath==='/api/newmodel-performance'){
+      requireDatabase();
+      const user=await requireUser(req);
+      const access=await getVisibleUserProviderAccess(user.id);
+      // Only return performance for the exact models currently visible to
+      // this user. The integration is not customer-enabled in this draft.
+      const catalog=await customerMediaCatalog(access);
+      const ids=catalog.video.map(m=>m.id).filter(id=>id.startsWith('newmodel_'));
+      const snapshot=await require('./src/omnibiu_performance').omniBiuPerformance(getPool(),{visibleIds:ids});
+      return sendJson(res,200,snapshot);
+    }
     if(req.method==='GET'&&routePath==='/api/latest-performance'){
       requireDatabase();const user=await requireUser(req),access=await getVisibleUserProviderAccess(user.id);
       if(!access.openpix)throw httpError(403,'Performance is unavailable.');
@@ -2498,6 +2511,33 @@ const server=http.createServer(async (req,res)=>{
             networkCode:error.networkCode||null,providerStatus:error.providerStatus||null,
             providerMessage:error.providerMessage||null});
         }
+      }
+      // Read-only setup lane: no paid request or customer model activation.
+      if(routePath==='/admin/omnibiu/setup'&&['GET','POST'].includes(req.method)){
+        requireDatabase();
+        if(req.method==='POST'){
+          const body=await readJson(req);
+          if(body.clearKey===true)await require('./src/settings').deleteSettingValue('omnibiu_api_key');
+          else if(body.apiKey!=null&&body.apiKey!==''){
+            if(typeof body.apiKey!=='string'||body.apiKey.trim().length>512||/\s/.test(body.apiKey.trim()))throw httpError(400,'Invalid API key.');
+            await setSettingValue('omnibiu_api_key',body.apiKey.trim(),{secret:true});
+          }
+        }
+        const key=await getSettingValue('omnibiu_api_key','');
+        return sendJson(res,200,{ok:true,configured:!!key,models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
+      }
+      if(req.method==='GET'&&routePath==='/admin/omnibiu/performance'){
+        requireDatabase();
+        return sendJson(res,200,await require('./src/omnibiu_performance').omniBiuPerformance(getPool()));
+      }
+      if(req.method==='POST'&&routePath==='/admin/omnibiu/check'){
+        requireDatabase();
+        const key=await getSettingValue('omnibiu_api_key','');
+        if(!key)return sendJson(res,400,{ok:false,error:'Save an OmniBiu API key first.'});
+        try{
+          const models=await new (require('./src/provider/omnibiu').OmniBiuClient)({apiKey:key}).inspect();
+          return sendJson(res,200,{ok:true,models});
+        }catch(error){return sendJson(res,502,{ok:false,error:'OmniBiu connection check failed.',httpStatus:error.providerStatus||null});}
       }
       if(req.method==='POST'&&['/admin/openpix/check','/admin/openpix/sync'].includes(routePath)){
         requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models();
