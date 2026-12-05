@@ -12,3 +12,11 @@ test('no ready models still keeps refresh enabled, explicit disable turns source
  const writes=[],deps={read:async()=> 'key',write:async(...v)=>writes.push(v),discover:async()=>[],sync:async()=>[],catalog:async()=>({video:[]})};
  assert.equal((await activateOmniBiu(true,deps)).enabled,true);assert.deepEqual((await activateOmniBiu(false,deps)).customerModels,[]);assert.deepEqual(writes.at(-1),['omnibiu_enabled','false']);
 });
+
+test('customer refresh replaces only published models and preserves other model objects',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8'),start=html.indexOf('function publishedVideoModels('),end=html.indexOf('\nlet newModelsRead=',start),context={};
+ vm.createContext(context);vm.runInContext(html.slice(start,end),context);
+ const old=[{id:'other',label:'Other'}],next=[{id:'newmodel_sd25_relay',label:'Relay'}],updated=context.publishedVideoModels(old,next);
+ assert.equal(updated.length,2);assert.equal(updated[1],old[0]);assert.equal(context.publishedVideoModels(updated,next),updated);assert.equal(context.publishedVideoModels(updated,[])[0],old[0]);
+});
