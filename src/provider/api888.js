@@ -28,6 +28,28 @@ function freshReadResponse(url,{headers,signal}){
 
 class Api888Client {
   constructor({apiKey='',fetchImpl=fetch}={}){this.apiKey=String(apiKey||'').trim();this.fetch=fetchImpl;this.readFallback=fetchImpl===fetch?freshReadResponse:null;}
+  async uploadReferenceMedia(data,mimeType){
+    const contentType=REFERENCE_UPLOAD_TYPES.get(mimeType);
+    if(!contentType||!Buffer.isBuffer(data)||!data.length||data.length>30*1024*1024)
+      throw new Error('Invalid 888API reference media type or size.');
+    const response=await this.fetch(ORIGIN+'/creative/api/reference-media',{
+      method:'POST',headers:{accept:'application/json',authorization:'Bearer '+this.apiKey,'content-type':contentType},
+      body:data,redirect:'error',signal:AbortSignal.timeout(60000),
+    });
+    if(!response.ok){
+      await response.body?.cancel().catch(()=>{});
+      throw Object.assign(new Error('888API reference upload failed (HTTP '+response.status+').'),{providerStatus:response.status});
+    }
+    let payload,url;
+    try{
+      payload=JSON.parse((await readBounded(response,65536)).toString('utf8'));
+      if(typeof payload?.url!=='string')throw new Error('Missing upload URL.');
+      url=new URL(payload.url);
+    }catch{throw new Error('888API returned an invalid reference upload response.');}
+    if(payload.success===false||url.protocol!=='https:'||url.username||url.password||url.hash)
+      throw new Error('888API returned an invalid reference upload URL.');
+    return payload.url;
+  }
   async readResponse(path,{authenticated=false,timeoutMs=25000}={}){
     const headers={accept:'application/json'};
     if(authenticated)headers.authorization='Bearer '+this.apiKey;
@@ -107,6 +129,10 @@ class Api888Client {
 }
 
 const {readBounded,checkOutputUrl,imageMime,IMAGE_LIMIT,VIDEO_LIMIT}=require('./vercel.js');
+const REFERENCE_UPLOAD_TYPES=new Map([
+  ['video/mp4','video/mp4'],['audio/mpeg','audio/mpeg'],['audio/mp3','audio/mpeg'],
+  ['audio/wav','audio/wav'],['audio/wave','audio/wav'],['audio/x-wav','audio/wav'],['audio/vnd.wave','audio/wav'],
+]);
 // Large 4K images are often returned inline as base64 JSON. The default 4 MiB
 // bound is for small status/metadata responses, not image payloads.
 const API888_JSON_LIMIT=4*1024*1024;
