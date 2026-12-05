@@ -2549,6 +2549,13 @@ const server=http.createServer(async (req,res)=>{
         const key=await getSettingValue('omnibiu_api_key','');
         return sendJson(res,200,{ok:true,configured:!!key,enabled:(await getSettingValue('omnibiu_enabled','false'))==='true',models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
       }
+      const omniSmokeMatch=routePath.match(/^\/admin\/omnibiu\/smoke\/(sd20-fast-900|sd25-n)\/(status|start|check)$/);
+      if(omniSmokeMatch&&((req.method==='GET'&&omniSmokeMatch[2]==='status')||(req.method==='POST'&&omniSmokeMatch[2]!=='status'))){
+        requireDatabase();
+        const body=req.method==='POST'?await readJson(req):{};
+        const result=await require('./src/omnibiu_smoke').smoke(getPool(),omniSmokeMatch[2],omniSmokeMatch[1],body);
+        return sendJson(res,200,{ok:true,test:result});
+      }
       if(req.method==='POST'&&routePath==='/admin/omnibiu/activate'){
         requireDatabase();
         const body=await readJson(req);

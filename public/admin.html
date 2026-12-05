@@ -373,6 +373,10 @@
  <button class="secondary" type="button" onclick="activateOmniBiu(this,true)">Sync and enable verified models</button>
  <button class="secondary" type="button" onclick="activateOmniBiu(this,false)">Disable customer models</button>
  <p id="omnibiuEnabledState" class="muted"></p>
+ <h4>Paid provider smoke tests</h4><p class="muted">Run once per model using the saved key. Tests validate the original returned MP4; they do not debit customer credits or affect customer metrics.</p>
+ <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd20-fast-900','1.47')">Test Fast 900 · up to ¥1.47</button>
+ <button class="secondary" type="button" onclick="runOmniSmoke(this,'sd25-n','1.05')">Test Official Relay · up to ¥1.05</button>
+ <button class="secondary" type="button" onclick="loadOmniSmoke(true)">Check original test results</button><pre id="omnibiuSmokeSummary" role="status" style="white-space:pre-wrap">No test started.</pre>
  <div id="omnibiuActionMsg" role="status"></div><pre id="omnibiuModelSummary" style="white-space:pre-wrap"></pre>
  <h4>24-hour CMMTools generation performance</h4><p class="muted">Accepted, resolved jobs only; latency measured from submission to successful delivery. Refreshes every 10 minutes.</p><pre id="omnibiuPerformanceSummary" style="white-space:pre-wrap" role="status">No data</pre>
 </div>
@@ -1614,7 +1618,27 @@ async function loadOmniBiuSetup(){
     $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+m.min+'–'+m.max+'s · '+Object.keys(m.points).join(', ')+' · '+(m.documentedAvailable?'Documented available':'Unavailable in documentation')).join('\n');
     window.refreshProviderDirectory?.();
     await loadOmniBiuPerformance();
+    await loadOmniSmoke(false);
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}
+}
+async function loadOmniSmoke(check=false){
+  const ids=['sd20-fast-900','sd25-n'],labels=['Fast 900','Official Relay'];
+  const rows=await Promise.all(ids.map(async(id,i)=>{
+    try{
+      const base='/admin/omnibiu/smoke/'+id+'/';
+      let d=await api(base+'status');
+      if(check&&d.test&&['submitting','accepted'].includes(d.test.status))d=await api(base+'check',{method:'POST',body:'{}'});
+      const t=d.test;
+      return labels[i]+' · '+(!t?'Not tested':t.status+(t.taskId?' · task '+t.taskId:'')+(t.latencyMs!=null?' · '+Math.round(t.latencyMs/1000)+'s':'')+(t.bytes?' · validated MP4 '+Math.round(t.bytes/1024)+' KiB':'')+(t.status==='submission_unknown'?' · reconcile original request with provider; no new paid test allowed':''));
+    }catch(e){return labels[i]+' · '+e.message;}
+  }));
+  $('omnibiuSmokeSummary').textContent=rows.join('\n');
+}
+async function runOmniSmoke(button,id,maxCny){
+  if(!confirm('Submit one paid provider smoke test, maximum ¥'+maxCny+'? No customer credits will be charged.'))return;
+  button.disabled=true;
+  try{await api('/admin/omnibiu/smoke/'+id+'/start',{method:'POST',body:JSON.stringify({confirmPaid:true})});await loadOmniSmoke(false);}
+  catch(e){$('omnibiuSmokeSummary').textContent=e.message;}finally{button.disabled=false;}
 }
 async function loadOmniBiuPerformance(){
   const labels={'newmodel_sd20_fast900':'Seedance 2.0 Fast 900','newmodel_sd25_stable':'Seedance 2.5 Full Power Stable','newmodel_sd25_relay':'Seedance 2.5 Official Relay','newmodel_magi2':'MAGI-2'};
