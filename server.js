@@ -426,7 +426,8 @@ function adminAuthorized(req) {
   if (!supplied || !adminToken || supplied.length !== adminToken.length) return false;
   return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminToken));
 }
-const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
+const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
+const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
 const { visibleProviderAccess } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -678,6 +679,11 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('sluice',()=>publicProviderCatalog('sluice',{creditsPerUsd:providerSettings.sluice.customerCreditsPerUsd}));
     video=[...video,...catalog.video];
   }
+  if(access.omnibiu && providerSettings.omnibiu?.active){
+    const settings=await getProviderSettings();
+    const catalog=await safeCatalog('omnibiu',()=>publicProviderCatalog('omnibiu',{transform:m=>omniFresh(m,settings.omnibiuApiKey)?m:{...m,resolutions:[]}}));
+    video.push(...catalog.video.filter(m=>isOmniBiuModel(m.id)));
+  }
   if(access.openpix && providerSettings.openpix?.active){
     const settings=await getProviderSettings(),client=new OpenPixClient(settings);
     const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[]}}));
@@ -820,6 +826,13 @@ async function quoteModelForUser(userId,body){
       return {cost,isEstimate};
     }
     return {cost:getCost(String(body.model),Number(body.duration),body.resolution||null),isEstimate:false};
+  }
+  if(isOmniBiuModel(body.model)&&mediaType==='video'){
+    if(!access.omnibiu||!providerSettings.omnibiu?.active)throw httpError(403,'This model is unavailable.');
+    const settings=await getProviderSettings(),model=await getProviderModelByPublicId('omnibiu',body.model,'video');
+    if(!omniFresh(model,settings.omnibiuApiKey))throw httpError(404,'This model is unavailable.');
+    validateReferences(model,body,{forQuote:true});
+    return {cost:quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD).cost,isEstimate:false};
   }
   if(isOpenPixModel(body.model)&&mediaType==='video'){
     if(!access.openpix||!providerSettings.openpix?.active)throw httpError(403,'This model source is unavailable.');
@@ -974,7 +987,7 @@ async function enableBrowserUploads(){
 // The longest reference video (total, or per clip) a video model accepts.
 async function referenceVideoLimit(id){
   if(isH3Model(id))return {clipSeconds:H3_REFS.maxSeconds};
-  const provider=isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
+  const provider=isOmniBiuModel(id)?'omnibiu':isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
   if(!provider)return {};
   const model=await getProviderModelByPublicId(provider,id,'video').catch(()=>null);
   const caps=model?.referenceCapabilities||{};
@@ -1040,6 +1053,15 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     });
   }
 
+  if(!cartoonOptions&&isOmniBiuModel(requestedModel)){
+    if(!customerAccess.omnibiu||!providerSettings.omnibiuEnabled)throw httpError(503,'This model is unavailable.');
+    const model=await getProviderModelByPublicId('omnibiu',requestedModel,'video');
+    if(!omniFresh(model,providerSettings.omnibiuApiKey))throw httpError(404,'This model is unavailable.');
+    validateReferences(model,body);
+    const quote=quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD);
+    const refs=prepared=>{const list=['image','video','audio'].flatMap(k=>(prepared[k+'s']||[]).map(f=>({kind:k,mimeType:f.mimeType,sizeBytes:f.data?.length})));try{require('./src/omnibiu_live').checkRefs(model,list);require('./src/omnibiu_catalog').validateReferences(model.providerModelId,list);}catch(e){throw httpError(400,e.message);}};
+    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'omnibiu',dynamicModel:true,defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,providerCost:quote.sourceUsd*require('./src/billing').CNY_PER_USD,providerCostUnit:'cny',maxCustomerCredits:body.maxCustomerCredits,generationOptions:{...quote,model},validatePreparedReferences:refs});
+  }
   if(!cartoonOptions&&isOpenPixModel(requestedModel)){
     if(!customerAccess.openpix||!providerSettings.openpixEnabled)throw httpError(503,'This model is unavailable.');
     const model=await getProviderModelByPublicId('openpix',requestedModel,'video');
@@ -2517,14 +2539,29 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         if(req.method==='POST'){
           const body=await readJson(req);
-          if(body.clearKey===true)await require('./src/settings').deleteSettingValue('omnibiu_api_key');
+          if(body.clearKey===true){await setSettingValue('omnibiu_enabled','false');await require('./src/settings').deleteSettingValue('omnibiu_api_key');}
           else if(body.apiKey!=null&&body.apiKey!==''){
             if(typeof body.apiKey!=='string'||body.apiKey.trim().length>512||/\s/.test(body.apiKey.trim()))throw httpError(400,'Invalid API key.');
+            await setSettingValue('omnibiu_enabled','false');
             await setSettingValue('omnibiu_api_key',body.apiKey.trim(),{secret:true});
           }
         }
         const key=await getSettingValue('omnibiu_api_key','');
-        return sendJson(res,200,{ok:true,configured:!!key,models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
+        return sendJson(res,200,{ok:true,configured:!!key,enabled:(await getSettingValue('omnibiu_enabled','false'))==='true',models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
+      }
+      if(req.method==='POST'&&routePath==='/admin/omnibiu/activate'){
+        requireDatabase();
+        const body=await readJson(req);
+        if(typeof body.enabled!=='boolean')throw httpError(400,'Select enable or disable.');
+        if(!body.enabled){await setSettingValue('omnibiu_enabled','false');return sendJson(res,200,{ok:true,enabled:false});}
+        const key=await getSettingValue('omnibiu_api_key','');
+        if(!key)throw httpError(400,'Save an API key first.');
+        const rows=await omniLiveModels(new (require('./src/provider/omnibiu').OmniBiuClient)({apiKey:key}));
+        if(key!==await getSettingValue('omnibiu_api_key',''))throw httpError(409,'Credential changed. Try again.');
+        const stored=await syncProviderModels('omnibiu',rows);
+        const ready=stored.filter(m=>omniFresh(m,key)&&m.enabled&&m.available);
+        await setSettingValue('omnibiu_enabled',ready.length?'true':'false');
+        return sendJson(res,200,{ok:true,enabled:ready.length>0,models:stored.map(m=>({label:m.label,ready:ready.includes(m),rates:m.omnibiu?.rates||{},unit:m.omnibiu?.unit,reason:m.setupReason||null}))});
       }
       if(req.method==='GET'&&routePath==='/admin/omnibiu/performance'){
         requireDatabase();
@@ -3035,7 +3072,7 @@ const server=http.createServer(async (req,res)=>{
       if (req.method==='GET' && routePath==='/admin/provider-models') {
         requireDatabase();
         const provider=String(url.searchParams.get('provider')||'vercel');
-        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix','omnibiu'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         let models=await listProviderModels(provider);
         if(provider==='api888'){
           const health=await loadApi888Health().catch(()=>null);
@@ -3070,7 +3107,7 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         const body=await readJson(req);
         const provider=String(body.provider||'vercel');
-        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix','omnibiu'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         const model=await setProviderModelEnabled(provider,Number(providerModelMatch[1]),body.enabled===true);
         return sendJson(res,200,{ok:true,model});
       }

@@ -363,12 +363,15 @@
 </div>
 <div class="card provider-source-card" data-provider-source="omnibiu" hidden>
  <div class="source-head"><h3>Video Studio · OmniBiu</h3></div>
- <p class="muted">Setup and read-only API verification. Customer generation remains disabled until capability, pricing and recovery wiring is verified.</p>
+ <p class="muted">Save the credential, check live capabilities and activate verified models. Unavailable or unverified prices stay disabled.</p>
  <div class="field"><label for="omnibiuApiKey">API key</label><input id="omnibiuApiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></div>
  <label><input id="clearOmniBiuKey" type="checkbox"> Clear saved credential</label>
  <div id="omnibiuSecretStatus" class="muted"></div>
  <button class="secondary" type="button" onclick="saveOmniBiuSetup(this)">Save API key</button>
  <button class="secondary" type="button" onclick="checkOmniBiuSetup(this)">Test connection</button>
+ <button class="secondary" type="button" onclick="activateOmniBiu(this,true)">Sync and enable verified models</button>
+ <button class="secondary" type="button" onclick="activateOmniBiu(this,false)">Disable customer models</button>
+ <p id="omnibiuEnabledState" class="muted"></p>
  <div id="omnibiuActionMsg" role="status"></div><pre id="omnibiuModelSummary" style="white-space:pre-wrap"></pre>
  <h4>24-hour CMMTools generation performance</h4><p class="muted">Accepted, resolved jobs only; latency measured from submission to successful delivery. Refreshes every 10 minutes.</p><pre id="omnibiuPerformanceSummary" style="white-space:pre-wrap" role="status">No data</pre>
 </div>
@@ -1604,6 +1607,7 @@ async function loadOmniBiuSetup(){
   try{
     const d=await api('/admin/omnibiu/setup');
     $('omnibiuSecretStatus').textContent=d.configured?'Saved key: configured':'Saved key: not configured';
+    $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
     $('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+m.min+'–'+m.max+'s · '+Object.keys(m.points).join(', ')+' · '+(m.documentedAvailable?'Documented available':'Unavailable in documentation')).join('\n');
     window.refreshProviderDirectory?.();
     await loadOmniBiuPerformance();
@@ -1631,6 +1635,15 @@ async function saveOmniBiuSetup(button){
     $('omnibiuApiKey').value='';$('clearOmniBiuKey').checked=false;
     $('omnibiuActionMsg').textContent='Credential saved securely.';
     await loadOmniBiuSetup();
+  }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
+}
+async function activateOmniBiu(button,enabled){
+  button.disabled=true;
+  try{
+    const d=await api('/admin/omnibiu/activate',{method:'POST',body:JSON.stringify({enabled})});
+    $('omnibiuEnabledState').textContent=d.enabled?'Customer models enabled':'Customer models disabled';
+    $('omnibiuActionMsg').textContent=d.enabled?'Verified models synced.':'No verified models enabled.';
+    if(d.models)$('omnibiuModelSummary').textContent=d.models.map(m=>m.label+' · '+(m.ready?'Ready':'Unavailable')+' · '+JSON.stringify(m.rates)+' '+(m.unit||'')+(m.reason?' · '+m.reason:'')).join('\n');
   }catch(e){$('omnibiuActionMsg').textContent=e.message;}finally{button.disabled=false;}
 }
 async function checkOmniBiuSetup(button){

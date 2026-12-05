@@ -6,7 +6,7 @@ const { hideNewSourceInMessage, customerNewLabel, customerNewModelId } = require
 // Customers never see which companies run CMM Tools' models. Provider error
 // messages are passed through this before they reach a customer or Claude;
 // the activity log and Admin keep the real names.
-const VENDORS = /\b(?:888[\s-]*API(?:\.xin)?|API[\s-]*888|Vercel\s+AI\s+Gateway|AI\s+Gateway|Vercel|ArgoLink|Argo\s*Link|Vidancee|CreatePulse|Create\s*Pulse|vgenv|SmartAIPI|Smart\s*AIPI|fal\.ai|fal|Vibi|Gemini|ByteDance|Alibaba\s+Cloud|aliyuncs?|Yotta\s*Labs|Yotta|Higgsfield|Sluice|getsluice(?:\.com)?)\b/gi;
+const VENDORS = /\b(?:888[\s-]*API(?:\.xin)?|API[\s-]*888|Vercel\s+AI\s+Gateway|AI\s+Gateway|Vercel|ArgoLink|Argo\s*Link|Vidancee|CreatePulse|Create\s*Pulse|vgenv|SmartAIPI|Smart\s*AIPI|fal\.ai|fal|Vibi|Gemini|ByteDance|Alibaba\s+Cloud|aliyuncs?|Yotta\s*Labs|Yotta|Higgsfield|OmniBiu(?:\.com)?|Sluice|getsluice(?:\.com)?)\b/gi;
 
 // Raw source errors (Chinese text, "Request failed (HTTP 400)") are replaced
 // with the maintenance notice first (provider_errors.js customerError).
@@ -48,6 +48,7 @@ function hideVendorsInBody(body, depth = 0) {
       if (MESSAGE_KEYS.has(key)) body[key] = hideVendors(value);
       else if (['id','model','model_id','modelId','publicModelId'].includes(key)) body[key] = customerNewModelId(value);
       else if (key==='label') body[key] = customerNewLabel(value);
+      else if (['provider','provider_name','source','generation_provider'].includes(key)&&/^omnibiu$/i.test(value)) body[key]='newmodel';
       else if (['provider','provider_name','source'].includes(key)&&/^(?:puream|pure\s*ream|纯梦)$/i.test(value)) body[key]='new';
       else if (['code','error_code','errorCode'].includes(key)&&/(?:puream|pure\s*ream|纯梦)/i.test(value)) body[key]='SERVICE_ERROR';
     }
