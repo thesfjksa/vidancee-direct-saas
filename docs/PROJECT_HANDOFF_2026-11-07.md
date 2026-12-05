@@ -1,3 +1,7 @@
+## 5 December 2026 — one-click OmniBiu publication
+
+- Owner requested Sync and enable verified models as the only required action. Paid tests are optional diagnostics. Activation enables verified allowlisted rows, sets global customer visibility, returns actual public catalog entries, clears cached price examples, and leaves the worker enabled to recover if none currently ready. Individual account restrictions remain intact. Open customer sessions refresh New Models on picker open and every 30 seconds while visible, preserving other models and selected settings where possible. No paid generation initiated.
+
 ## 5 December 2026 — OmniBiu paid smoke tests
 
 - Admin-only, explicit-confirmation one-shot smoke tests for Fast 900 (4s 720p, maximum 147 points) and Official Relay (5s 480p, maximum 105 points). Uses saved account key, global charge switch, live capability/price gate, durable original key/body, no paid replay; check original task and validate staged MP4. No customer credits or model performance samples affected. Total maximum 252 points/¥2.52. No test actually submitted by GitHub tooling; authorized admin must run after web deployment and separately test the customer/worker path.

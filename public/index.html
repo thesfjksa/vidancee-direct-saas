@@ -936,6 +936,7 @@ function enterApp(){
     // Poll quickly only while something is generating; idle tabs refresh every 30s.
     const due=hasActiveWork()?ACTIVE_POLL_MS:IDLE_POLL_MS;
     if(Date.now()-lastStatusRefresh>=due)refreshStatus();
+    void refreshPublishedVideoModels();
   },ACTIVE_POLL_MS);
 }
 
@@ -1432,6 +1433,7 @@ function ensureCustomSelect(id){
 
     trigger.addEventListener('click',e=>{
       e.stopPropagation();
+      if(id==='model')void refreshPublishedVideoModels(true);
       if(select.options.length<=1&&!(id==='model'&&select.options.length===1)){
         closeCustomSelects();
         return;
@@ -1898,6 +1900,47 @@ function renderImageReferenceControls(modelChanged=false){
   }
 }
 
+// Refresh the newly published subset without resetting the other studios.
+function publishedVideoModels(current,incoming){
+ const isNew=m=>typeof m?.id==='string'&&m.id.startsWith('newmodel_');
+ const old=current.filter(isNew),next=incoming.filter(isNew);
+ if(JSON.stringify(old)===JSON.stringify(next))return current;
+ return [...next,...current.filter(m=>!isNew(m))];
+}
+let newModelsRead=null,lastNewModelsRead=0;
+async function refreshPublishedVideoModels(force=false){
+ if(!me||!config||newModelsRead||Date.now()-lastNewModelsRead<(force?5000:30000))return;
+ lastNewModelsRead=Date.now();
+ newModelsRead=(async()=>{
+  try{
+   const latest=await api('/api/config');
+   if(latest.catalogError||!Array.isArray(latest.pricing))return;
+   const before=config.pricing||[],after=publishedVideoModels(before,latest.pricing);
+   if(before===after)return;
+   const select=$('model'),selected=select.value,oldModel=before.find(m=>m.id===selected);
+   const wrap=select.closest('.custom-select'),isOpen=wrap?.classList.contains('open');
+   const search=wrap?.querySelector('.custom-select-search input')?.value||'';
+   const opened=Array.from(wrap?.querySelectorAll('.model-picker-new-group[open]')||[]).map(g=>g.dataset.groupLabel);
+   config={...config,pricing:after,recommendedModels:latest.recommendedModels||config.recommendedModels};
+   pickerQuoteEpoch++;pickerCreditCache.clear();pickerQuoteQueue.length=0;
+   select.innerHTML=after.map(m=>'<option value="'+escapeHtml(m.id)+'">'+escapeHtml(m.label)+'</option>').join('');
+   if(after.some(m=>m.id===selected))select.value=selected;
+   const missing=!after.length;$('videoCatalogEmpty').classList.toggle('hide',!missing);
+   $('videoCatalogEmpty').textContent=missing?'No video models are currently available for your account. Please contact support.':'';
+   ensureCustomSelect('model');
+   if(select.value!==selected||JSON.stringify(oldModel)!==JSON.stringify(after.find(m=>m.id===selected))){
+    renderDurations(false);renderVideoReferenceControls(false);refreshModelCapabilitySummaries();
+   }
+   if(isOpen&&after.length&&wrap){
+    for(const g of wrap.querySelectorAll('.model-picker-new-group'))if(opened.includes(g.dataset.groupLabel))g.open=true;
+    const input=wrap.querySelector('.custom-select-search input');if(input){input.value=search;filterCustomSelectOptions(wrap,search);}
+    wrap.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded','true');
+    watchPickerQuotes();
+   }
+  }catch{} // Keep last known catalog on a transient network failure.
+ })();
+ try{await newModelsRead;}finally{newModelsRead=null;}
+}
 function renderConfig(){
   if(!config)return;
   pickerQuoteEpoch++;
