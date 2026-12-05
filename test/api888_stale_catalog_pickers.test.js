@@ -17,7 +17,7 @@ const imageOnlyLegacyCaps={
   video:{supported:false,max:0,min:0,roles:[]},
   audio:{supported:false,max:0,min:0,roles:[]},
 };
-const oldRow=(id='ss-2.5-720p-v1',opts={})=>({
+const oldRow=(id='sd2.5-720p-full',opts={})=>({
   id:1,provider:'api888',provider_model_id:id,
   public_model_id:'api888_'+id.replace(/[^a-zA-Z0-9]/g,'_'),
   label:id,media_type:'video',enabled:opts.enabled??1,available:opts.available??1,
@@ -43,7 +43,7 @@ function loadWithDb(fake){
   };
 }
 
-test('A previously synced Seedance 2.5 V1 row exposes video/audio inputs without database writes or reimport',async()=>{
+test('A previously synced Seedance 2.5 Full row exposes video/audio inputs without database writes or reimport',async()=>{
   const row=oldRow();
   const calls=[];
   const fake={query:async(sql,args)=>{
@@ -57,8 +57,8 @@ test('A previously synced Seedance 2.5 V1 row exposes video/audio inputs without
     assert.equal(c.video.length,1);
     const model=c.video[0];
     assert.equal(model.capabilities.image.max,30);
-    assert.equal(model.capabilities.video.max,10);
-    assert.equal(model.capabilities.audio.max,10);
+    assert.equal(model.capabilities.video.max,3);
+    assert.equal(model.capabilities.audio.max,5);
     assert.equal(model.capabilities.video.supported,true);
     assert.equal(model.capabilities.audio.supported,true);
     assert.equal(model.defaultAspectRatio,'16:9');
@@ -75,7 +75,7 @@ test('The same stale model uses updated validated transport fields in worker, no
   }};
   const {mod,restore}=loadWithDb(fake);
   try{
-    const m=await mod.getProviderModelByPublicId('api888','api888_ss_2_5_720p_v1','video');
+    const m=await mod.getProviderModelByPublicId('api888','api888_sd2_5_720p_full','video');
     assert.equal(m.api888.videoField,'videos');
     assert.equal(m.api888.audioField,'audios');
     const c=new Api888Client({apiKey:'fake-do-not-call'});
@@ -91,7 +91,7 @@ test('The same stale model uses updated validated transport fields in worker, no
 
 test('Static metadata overlay never activates an unavailable or disabled model',async()=>{
   for(const field of ['enabled','available']){
-    const row=oldRow('ss-2.5-720p-v1',{[field]:0});
+    const row=oldRow(undefined,{[field]:0});
     const fake={query:async(sql)=>{
       assert.match(sql,/enabled=1 AND available=1/);
       // MySQL denies listing the row when either switch is off.
@@ -106,7 +106,7 @@ test('Static metadata overlay never activates an unavailable or disabled model',
 });
 
 test('Unreviewed or adapter-unsupported rows are not made billable by a code-side override',async()=>{
- const row=oldRow('ss-2.5-720p-v1',{supported:false});
+ const row=oldRow(undefined,{supported:false});
  const {mod,restore}=loadWithDb({query:async()=>[[row]]});
  try{
    const c=await mod.publicProviderCatalog('api888',{});

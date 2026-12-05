@@ -3,22 +3,7 @@
 // Pure, read-only comparison of an account-scoped upstream GET /v1/models
 // response to the imported rows. Never reveals the provider API key, never
 // guesses price/transport for unknown models and never modifies MySQL.
-const {api888MediaModels}=require('./api888_models.js');
-const {MINI_WOOL}=require('./api888_mini_wool.js');
-
-// Exact model IDs, not fuzzy “Seedance” matches: the 888API account-scoped
-// /v1/models response decides which are currently available to this key.
-// Do not manufacture access by enabling IDs absent from that response.
-const MULTIMODAL_SEEDANCE_IDS=[
-  'ss-2.5-720p-v1',
-  's2-2.5-720p-v3',
-  's2-2.5-720p-v4',
-  'dola-seedance-2.5-301010',
-  'seedance2.5-vip-30-10-10',
-  'seedance-2.5-G2-V',
-  'seedance-2.5-g5-v2',
-  ...Object.keys(MINI_WOOL),
-];
+const {api888MediaModels,isListedApi888Model,LISTED_API888_MODELS}=require('./api888_models.js');
 
 
 function auditApi888Import(live,stored=[]){
@@ -26,9 +11,9 @@ function auditApi888Import(live,stored=[]){
   const upstream=new Map();
   for(const entry of entries){
     const id=entry.providerModelId;
-    if(!upstream.has(id))upstream.set(id,entry);
+    if(isListedApi888Model(id)&&!upstream.has(id))upstream.set(id,entry);
   }
-  const dbRows=Array.isArray(stored)?stored:[];
+  const dbRows=Array.isArray(stored)?stored.filter(row=>isListedApi888Model(row.providerModelId)):[];
   const byId=new Map(dbRows.map(row=>[String(row.providerModelId||''),row]));
   const missing=[],stale=[],misclassified=[],notMarkedAvailable=[],details=[];
   let liveAdapterSupported=0,livePriced=0,liveReady=0,liveVisible=0,videoReady=0,imageReady=0;
@@ -60,7 +45,7 @@ function auditApi888Import(live,stored=[]){
     const id=String(row.providerModelId||'');
     if(!upstream.has(id))stale.push(id);
   }
-  const multimodalSeedance=MULTIMODAL_SEEDANCE_IDS.map(id=>{
+  const selectedModels=LISTED_API888_MODELS.map(id=>{
     const entry=upstream.get(id)||null;
     const row=byId.get(id)||null;
     const state=!entry?'not_returned_by_888api':
@@ -90,6 +75,7 @@ function auditApi888Import(live,stored=[]){
   });
   const summary={
     upstreamReturned:upstream.size,
+    upstreamExcluded:new Set(entries.map(entry=>entry.providerModelId)).size-upstream.size,
     storedTotal:dbRows.length,
     storedMarkedAvailable:dbRows.filter(r=>r.available===true).length,
     previouslyImportedNotInLive:stale.length,
@@ -105,6 +91,6 @@ function auditApi888Import(live,stored=[]){
     adapterSupportedIncludingHistorical:dbRows.filter(r=>r.adapterSupported).length,
   };
   return {ok:missing.length===0&&notMarkedAvailable.length===0&&misclassified.length===0,
-    summary,missing,notMarkedAvailable,mediaTypeMismatches:misclassified,stale,details,multimodalSeedance};
+    summary,missing,notMarkedAvailable,mediaTypeMismatches:misclassified,stale,details,selectedModels};
 }
-module.exports={auditApi888Import,MULTIMODAL_SEEDANCE_IDS};
+module.exports={auditApi888Import};

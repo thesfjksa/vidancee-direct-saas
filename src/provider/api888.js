@@ -86,9 +86,9 @@ class Api888Client {
   // table. A failed price fetch aborts the import, preserving saved models.
   async catalog(){
     const catalog=await this.models();
-    const {CURRENT_SEEDANCE_IDS,SEEDANCE25_DYNAMIC_IDS,RECENT_SEEDANCE25_IDS}=require('../api888_models.js');
+    const {CURRENT_SEEDANCE_IDS,SEEDANCE25_DYNAMIC_IDS,RECENT_SEEDANCE25_IDS,isListedApi888Model}=require('../api888_models.js');
     const {isMiniWool}=require('../api888_mini_wool.js');
-    if(!catalog.data.some(({id})=>CURRENT_SEEDANCE_IDS.includes(id)||SEEDANCE25_DYNAMIC_IDS.includes(id)||RECENT_SEEDANCE25_IDS.includes(id)||isMiniWool(id)))return catalog;
+    if(!catalog.data.some(({id})=>isListedApi888Model(id)||CURRENT_SEEDANCE_IDS.includes(id)||SEEDANCE25_DYNAMIC_IDS.includes(id)||RECENT_SEEDANCE25_IDS.includes(id)||isMiniWool(id)))return catalog;
     return {...catalog,pricing:await this.pricing(),pricingCheckedAt:new Date().toISOString()};
   }
   async pricing(){
@@ -309,6 +309,7 @@ Api888Client.prototype.videoBody=function(model,params,references=[]){
     const {videoDimensions}=require('../vercel_models');
     body.size=videoDimensions(expected,ratio);
   }
+  if(id==='w3-c1')body.size='1920x1080';
   // Jimeng fast-VIP requires functionMode, and the documented first/last
   // frame mode accepts at most two image URLs. No multipart A/V claims here.
   if(id==='jimeng-video-seedance-2.0-fast-vip')body.functionMode='first_last_frames';

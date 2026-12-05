@@ -1,13 +1,13 @@
 const { getPool } = require('./db.js');
 const { argoMediaModels } = require('./argolink_models.js');
-const { api888MediaModels } = require('./api888_models.js');
-const { DEFAULT_ON_MODELS } = require('./api888_access.js');
+const { api888MediaModels, isListedApi888Model, LISTED_API888_MODELS } = require('./api888_models.js');
 const { hideApi888Name } = require('./vendor_names.js');
 const { higgsfieldMediaModels, higgsfieldReferenceCapabilities } = require('./higgsfield_models.js');
 const { sluiceMediaModels } = require('./sluice_models.js');
 const { vidanceeMediaModels, vidanceeReferenceCapabilities } = require('./vidancee_models.js');
 const { modelFamily } = require('./model_families.js');
 const { modelReady, normalizePriceOverride, mediaModels, quoteGateway, publishedImageTiers, applyModelFixups, promptLimit } = require('./vercel_models.js');
+const LISTED_API888_VIDEO_SQL = " AND media_type='video' AND CAST(provider_model_id AS BINARY) IN ("+LISTED_API888_MODELS.map(()=>'?').join(',')+")";
 
 function safeJson(value, fallback = {}) {
   if (!value) return fallback;
@@ -95,23 +95,12 @@ function normalizeDiscoveredModel(model) {
 }
 
 async function syncProviderModels(provider, discoveredModels, connection = null, { preserveExisting = false } = {}) {
-  const normalized = (Array.isArray(discoveredModels) ? discoveredModels : []).map(normalizeDiscoveredModel);
+  const models = Array.isArray(discoveredModels) ? discoveredModels : [];
+  const normalized = models.filter(model=>provider!=='api888'||(model.mediaType==='video'&&isListedApi888Model(model.providerModelId)))
+    .map(normalizeDiscoveredModel);
   const conn = connection || await getPool().getConnection();
   try {
     if (!connection) await conn.beginTransaction();
-    // Previously unsupported 888API models are not silently activated for
-    // paying users when a new code deployment adds their request adapters.
-    // Keep existing runnable models' explicit Admin enable state untouched.
-    const previousApi888 = new Map();
-    if(provider==='api888'){
-      const [rows]=await conn.execute(
-        'SELECT provider_model_id, options_json FROM provider_models WHERE provider=? FOR UPDATE',[provider]);
-      for(const row of rows){
-        let wasSupported=false;
-        try{const opts=typeof row.options_json==='string'?JSON.parse(row.options_json||'{}'):(row.options_json||{});wasSupported=opts.adapterSupported===true;}catch{}
-        previousApi888.set(row.provider_model_id,wasSupported);
-      }
-    }
     if (!preserveExisting) await conn.execute('UPDATE provider_models SET available=0 WHERE provider=?', [provider]);
 
     for (const model of normalized) {
@@ -145,17 +134,6 @@ async function syncProviderModels(provider, discoveredModels, connection = null,
           provider==='wxksai'?0:1,
         ],
       );
-      if(provider==='api888'){
-        let isSupported=false;
-        try{isSupported=JSON.parse(model.optionsJson).adapterSupported===true;}catch{}
-        // Owner-approved default-on models skip the Admin opt-in gate.
-        if(isSupported&&previousApi888.get(model.providerModelId)!==true&&!DEFAULT_ON_MODELS.includes(model.providerModelId)){
-          // The new or newly supported SKU needs explicit model-level Admin opt-in.
-          await conn.execute(
-            'UPDATE provider_models SET enabled=0 WHERE provider=? AND provider_model_id=?',
-            [provider,model.providerModelId]);
-        }
-      }
     }
 
     if (!connection) await conn.commit();
@@ -337,18 +315,22 @@ async function listProviderModels(provider, { mediaType = '', enabledOnly = fals
     `SELECT * FROM provider_models WHERE ${clauses.join(' AND ')} ORDER BY media_type, label, id`,
     params,
   );
-  return rows.map(row => serializeProviderModel(row));
+  return rows.filter(row=>provider!=='api888'||isListedApi888Model(row.provider_model_id))
+    .map(row => serializeProviderModel(row));
 }
 
 async function getProviderModelByPublicId(provider, publicModelId, mediaType) {
   const db = getPool();
+  const api888=provider==='api888';
   const [rows] = await db.execute(
     `SELECT * FROM provider_models
-     WHERE provider=? AND public_model_id=? AND media_type=? AND enabled=1 AND available=1
+     WHERE provider=? AND public_model_id=? AND media_type=? AND enabled=1 AND available=1${api888?LISTED_API888_VIDEO_SQL:''}
      ORDER BY updated_at DESC LIMIT 1`,
-    [String(provider), provider === 'wxksai' ? storedModelId(publicModelId) : provider==='puream' ? storedNewModelId(String(publicModelId)) : String(publicModelId), String(mediaType)],
+    [String(provider), provider === 'wxksai' ? storedModelId(publicModelId) : provider==='puream' ? storedNewModelId(String(publicModelId)) : String(publicModelId), String(mediaType), ...(api888?LISTED_API888_MODELS:[])],
   );
-  const found=rows[0] ? serializeProviderModel(rows[0]) : null;
+  const row=rows[0];
+  if(api888&&(!row||row.media_type!=='video'||!isListedApi888Model(row.provider_model_id)))return null;
+  const found=row ? serializeProviderModel(row) : null;
   return found && !isRetiredModel(found) ? found : null;
 }
 
@@ -377,9 +359,10 @@ async function quarantineProviderUtilityModels(provider) {
 
 async function setProviderModelEnabled(provider, id, enabled) {
   const db = getPool();
+  const api888=provider==='api888';
   const [result] = await db.execute(
-    'UPDATE provider_models SET enabled=?, updated_at=UTC_TIMESTAMP() WHERE id=? AND provider=?',
-    [enabled ? 1 : 0, Number(id), String(provider)],
+    'UPDATE provider_models SET enabled=?, updated_at=UTC_TIMESTAMP() WHERE id=? AND provider=?'+(api888?LISTED_API888_VIDEO_SQL:''),
+    [enabled ? 1 : 0, Number(id), String(provider), ...(api888?LISTED_API888_MODELS:[])],
   );
   if (!result.affectedRows) {
     const error = new Error('Provider model not found.');
@@ -572,6 +555,7 @@ function addMissingImageModels(list, extra) {
 // 720p/1080p view of ArgoLink video models.
 async function publicProviderCatalog(provider, { creditsPerUsd, transform } = {}) {
   const models = (await listProviderModels(provider, { enabledOnly: true, availableOnly: true }))
+    .filter(model=>provider!=='api888'||model.mediaType==='video')
     .filter(isPlausibleCustomerModel).filter(model=>!isRetiredModel(model))
     .filter(model=>!isPricedSource(provider)||model.ready)
     .map(model => transform ? transform(model) : model).filter(model => model.mediaType !== 'video' || model.resolutions.length);

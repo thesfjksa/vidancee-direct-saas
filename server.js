@@ -2651,8 +2651,8 @@ const server=http.createServer(async (req,res)=>{
         const audit=auditApi888Import(live,stored);
         return sendJson(res,200,{...audit,providerEnabled:s.api888Enabled===true,
           checkedAt:new Date().toISOString(),
-          message:audit.ok?'All models in the current upstream response are present with matching types and availability flags. Generation readiness is checked separately.':
-            'Some live 888API model IDs are missing, stale-marked or misclassified in MySQL. Review the differences before syncing.'});
+          message:audit.ok?'The selected 888API models returned by this key match the saved inventory.':
+            'Some selected 888API models are missing, stale-marked or misclassified in MySQL.'});
       }
       if(req.method==='POST'&&routePath==='/admin/api888/sync'){
         requireDatabase();const s=await getProviderSettings();

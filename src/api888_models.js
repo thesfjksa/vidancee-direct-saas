@@ -5,10 +5,12 @@ const CURRENT_SEEDANCE = require('./api888_seedance_catalog.json').models;
 const CURRENT_SEEDANCE_IDS = Object.keys(CURRENT_SEEDANCE);
 const {MINI_WOOL,isMiniWool}=require('./api888_mini_wool');
 const reviewedRefs=require('./api888_reviewed_references');
+const LISTED_API888_MODELS=Object.freeze(['w3-c1','seedance2.0mini-480p-wool','sd2.5-720p-full']);
+const isListedApi888Model=id=>LISTED_API888_MODELS.includes(id);
 
 // 888API's account-scoped GET /v1/models is the source of truth for availability.
-// This snapshot contains documented media IDs, including unpriced models which
-// stay visible to Admin but are NEVER offered for paid generation.
+// Keep the documented model contracts for diagnostics and existing records.
+// The CMMTools catalog only imports and exposes LISTED_API888_MODELS.
 const VIDEO_IDS = String.raw`
 jimeng-video-seedance-2.0-fast jimeng-video-seedance-2.0-vip jimeng-video-seedance-2.0-mini jimeng-video-seedance-2.0-fast-vip
 seedance2.0-ycy-5s seedance2.0-ycy-10s seedance2.0-ycy-15s doubao-seedance-2-0-fast doubao-seedance-2-0
@@ -24,7 +26,7 @@ seedance2.5-301010-face seedance2.5-fullparam-limited sd2.5-720p-full tt-sd2.5-7
 seedance2.5-900-wool seedance2.5-101010-wool seedance2.5-301010-max seedance2.5-301010-wool dola-seedance-2.5-900 dola-seedance-2.5-301010
 seedance-2.5-G2-V seedance-2.5-g5-v2 seedance2.5-900 seedance2.5-301010 seedance2.5-301010-av seedance2.5-930-1080p
 ss-2.5-720p-v1 ss-2.5-720p-v3 sd2.5-G3-特惠-1 MC-WAN3-Prime-1080P-30S ss-2.0-933-720p s2-2.5-480p-v2 s2-2.5-720p-v3 s2-2.5-720p-v4 doubao-seedance-2.5
-wan30-720p wan30-1080p-fast wan3.0-video wan3.0-video-prime wan3.0-image wan3.0-image-prime
+wan30-720p wan30-1080p-fast wan3.0-video wan3.0-video-prime wan3.0-image wan3.0-image-prime w3-c1
 sora2-480p minimax-h3 minimax-h3-c4 pidoi-h3video-2k minimax-h3-480p-t minimax-h3-768p-t
 pidoi-omni-flash-720p pidoi-veo31-fast grok-imagine-video-1.5-preview
 `.trim().split(/\s+/);
@@ -47,6 +49,7 @@ gemini-3-pro-image-preview gemini-3-pro-image-preview-c gemini-3.1-flash-image-p
 // mean zero. Do not enable unknown pricing or silently substitute another SKU.
 // [CNY, billing type, min seconds, max seconds, resolution, image refs, video refs, audio refs]
 const SPECS = {
+  'w3-c1':[4,'job',5,30,'1080p',10,3,3],
   'seedance2.0-933-economy':[5,'job',15,15,'720p',9,3,3],
   'pidoi-h3video-2k':[2,'job',15,15,'2k',9,3,3],
   'minimax-h3-480p-t':[0.065,'second',5,15,'480p',9,0,0],
@@ -236,6 +239,7 @@ const VIDEO_INPUTS={
 };
 for(const id of Object.keys(MINI_WOOL))VIDEO_INPUTS[id]={videos:3,audios:3};
 const modelVideoRatios=id=>{
+ if(id==='w3-c1')return ['16:9'];
  if(isMiniWool(id))return RATS_WIDE;
  if(CURRENT_SEEDANCE[id])return CURRENT_SEEDANCE[id].aspectRatios;
  if(SORA_VARIANTS.includes(id))return [id.endsWith('16x9')?'16:9':'9:16'];
@@ -262,9 +266,8 @@ const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 let GATEWAY_FORWARDS_MEDIA_REFS=process.env.API888_MEDIA_REFS==='on';
 const setApi888MediaRefs=on=>{GATEWAY_FORWARDS_MEDIA_REFS=Boolean(on);};
 
-// Owner's choice (25 Oct 2026): only these 888API models are offered, under
-// these names (Wan 3.0 720p added the same day). Tests of the wider catalog turn the rest on with
-// setApi888OfferAll(true).
+// Previously reviewed model names and adapter eligibility. New catalog
+// imports and selections also require the current exact-ID list above.
 // 28 Oct 2026: Seedance 2.5 Full Spec (ss-2.5-720p-v3) and Full HD
 // (seedance2.5-930-1080p) are off again at
 // the owner's request: its jobs were not finishing at 888API.
@@ -275,6 +278,7 @@ const setApi888MediaRefs=on=>{GATEWAY_FORWARDS_MEDIA_REFS=Boolean(on);};
 // The 17 Nov complete Seedance offer below restores the distinct 888API SKU;
 // its exact provider/public IDs remain separate from the vgenv alias.
 const OFFERED={
+ 'w3-c1':'Wan 3.0 C1',
  'seedance2.5-301010-face':'Seedance 2.5 Face',
  'seedance2.5-fullparam-limited':'Seedance 2.5 Limited',
  'sd2.5-720p-full':'Seedance 2.5 Full',
@@ -443,7 +447,7 @@ function describedModel(id,type) {
       // "seconds" and optional public-URL images (except text-only Seedance).
       'seedance2.0-480p','seedance2.0-720p',
       'seedance2.0-stable-480p','seedance2.0-stable-720p',
-      'wan30-720p','wan30-1080p-fast',
+      'wan30-720p','wan30-1080p-fast','w3-c1',
       'wan3.0-video','wan3.0-video-prime',
       'wan3.0-image','wan3.0-image-prime',
       'minimax-h3-480p-t','minimax-h3-768p-t',
@@ -480,7 +484,7 @@ function describedModel(id,type) {
       catalogVerified:true,adapterSupported:implemented,
       setupReason:implemented?'':vgenvMinimax?'MiniMax H3 is offered from vgenv instead.':!offered?'Not offered on CMM Tools.':known?'This 888API model needs verified request mapping.':'No verified 888API price/contract for this model; keep disabled.',
       gatewayType:type,pricing,api888:{unit:'CNY',billing:isImage?'image':spec?.[1],sourceCny:isImage?cny:spec?.[0],
-        secondsField:CURRENT_SEEDANCE[id]?.secondsField||(spec?.[1]==='second'&&!['doubao-seedance-2-0-fast','jimeng-video-seedance-2.0-fast-vip','sd_2.0_mini_special'].includes(id)?'seconds':'duration'),
+        secondsField:CURRENT_SEEDANCE[id]?.secondsField||(id==='w3-c1'||(spec?.[1]==='second'&&!['doubao-seedance-2-0-fast','jimeng-video-seedance-2.0-fast-vip','sd_2.0_mini_special'].includes(id))?'seconds':'duration'),
         imageField:reviewed?.imageField||(['seedance-2.5-c1','doubao-seedance-2-0-fast','sd_2.0_mini_special'].includes(id)?'image_urls':
           (id==='jimeng-video-seedance-2.0-fast-vip'||/^seedance2\.0-(ss|full-4img|fast-4img)/.test(id)?'referenceImages':'images')),
         videoField:inputs.videos?(inputs.videoField||'videos'):null,
@@ -520,17 +524,17 @@ function seedance25LiveRate(pricing,id){
   const rate=Number(match?.[1]);
   return Number.isFinite(rate)&&rate>0&&rate<=10000&&typeof row.model_price==='number'&&Math.abs(rate-row.model_price)<1e-9?rate:null;
 }
-function matchesFixedSeedanceBilling(row,modelId){
+function matchesFixedBilling(row,modelId){
   if(!row.billing_mode&&!row.billing_expr)return true;
-  if(!isMiniWool(modelId)||row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string')return false;
+  if((!isMiniWool(modelId)&&!isListedApi888Model(modelId))||row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string')return false;
   // These exact SKUs publish a constant tier. Parse only a single literal
   // amount and require it to match the independently published model price.
-  const match=row.billing_expr.match(/^\s*tier\(\s*"base"\s*,\s*(\d+(?:\.\d+)?)\s*\)\s*$/);
-  return Boolean(match)&&Number(match[1])===row.model_price;
+  const match=row.billing_expr.match(/^\s*tier\(\s*"base"\s*,\s*(?:\(\s*(\d+(?:\.\d+)?)\s*\)|(\d+(?:\.\d+)?))\s*\)\s*$/);
+  return Boolean(match)&&Number(match[1]??match[2])===row.model_price;
 }
-function applySeedanceLivePrice(model,live){
+function applyLiveVideoPrice(model,live){
   const current=CURRENT_SEEDANCE[model.providerModelId];
-  const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId)||isMiniWool(model.providerModelId);
+  const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId)||isMiniWool(model.providerModelId)||isListedApi888Model(model.providerModelId);
   if((!current&&!fixed&&!SEEDANCE25_DYNAMIC_IDS.includes(model.providerModelId)&&model.providerModelId!=='wan30-720p')||!Object.hasOwn(live||{},'pricing'))return model;
   let rate=null;
   if(fixed){
@@ -538,7 +542,7 @@ function applySeedanceLivePrice(model,live){
     const rows=Array.isArray(pricing?.data)?pricing.data.filter(row=>row?.model_name===model.providerModelId):[];
     const row=rows[0];
     if(pricing?.success===true&&pricing.group_ratio?.default===1&&rows.length===1&&row.quota_type===1&&
-      matchesFixedSeedanceBilling(row,model.providerModelId)&&Array.isArray(row.enable_groups)&&row.enable_groups.includes('default')&&
+      matchesFixedBilling(row,model.providerModelId)&&Array.isArray(row.enable_groups)&&row.enable_groups.includes('default')&&
       typeof row.model_price==='number'&&Number.isFinite(row.model_price)&&row.model_price>0&&row.model_price<=10000)rate=row.model_price;
   }else if(model.providerModelId==='mm-sd2.5-720p-v1'){
     // This reviewed legacy SKU publishes per-second billing in its description,
@@ -556,7 +560,7 @@ function applySeedanceLivePrice(model,live){
   model.options.pricing.video_duration_pricing=rate===null?[]:[{resolution:model.options.defaultResolution,cost_per_second:fixed?rate/model.options.defaultDuration:rate}];
   if(rate===null){
     model.options.adapterSupported=false;
-    model.options.setupReason='A verified live Seedance price is unavailable. Import models and prices again.';
+    model.options.setupReason='A verified live 888API price is unavailable. Import models and prices again.';
   }
   return model;
 }
@@ -575,7 +579,7 @@ function api888MediaModels(live=null) {
         return {id,type};
       });
   if(!entries.length)throw new Error('888API returned no recognized media models; existing catalog retained.');
-  return entries.map(v=>applySeedanceLivePrice(describedModel(v.id,v.type),live));
+  return entries.map(v=>applyLiveVideoPrice(describedModel(v.id,v.type),live));
 }
 // 888API-only policy: 1 CNY of provider cost == 1 CMM customer credit.
 // Fixed-price SKUs are charged once per job; per-second SKUs scale with the
@@ -603,6 +607,6 @@ function quoteApi888(model,input={}) {
     pricingMode:billing==='second'?'per_second':'per_request'};
 }
 
-module.exports={CURRENT_SEEDANCE_IDS,RECENT_SEEDANCE25_IDS,SEEDANCE25_DYNAMIC_IDS,seedance25LiveRate,VIDEO_IDS,IMAGE_IDS,ALL_IDS,SPECS,IMAGE_CNY,SORA_VARIANTS,GROK_VARIANTS,isApi888Model,api888MediaModels,quoteApi888,api888ImageSize,api888Label,setApi888MediaRefs,setApi888OfferAll,OFFERED_API888_MODELS:Object.keys(OFFERED)};
+module.exports={CURRENT_SEEDANCE_IDS,RECENT_SEEDANCE25_IDS,SEEDANCE25_DYNAMIC_IDS,seedance25LiveRate,VIDEO_IDS,IMAGE_IDS,ALL_IDS,SPECS,IMAGE_CNY,SORA_VARIANTS,GROK_VARIANTS,isApi888Model,isListedApi888Model,LISTED_API888_MODELS,api888MediaModels,quoteApi888,api888ImageSize,api888Label,setApi888MediaRefs,setApi888OfferAll,OFFERED_API888_MODELS:Object.keys(OFFERED)};
 
 

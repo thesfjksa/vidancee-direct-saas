@@ -52,9 +52,10 @@ test('worker submits 888API jobs unless the customer\'s 888API access is switche
  const {VercelQueue}=require('../src/vercel_queue.js');
  assert.match(new Api888Queue().queuedSql(),/COALESCE\(a.enabled,1\)=1/);
 });
-test('the offered 888API models are switched on once, and a later Admin switch-off survives restarts',async()=>{
+test('only selected 888API models default on, and previously recorded Admin switch-offs survive restarts',async()=>{
  const {enableDefaultApi888ModelsOnce}=require('../src/api888_access.js');
- const state={marker:null,rows:{'seedance-2.5-g5-v2':0,'seedance2.0-933':0,'seedance2.5-301010-wool':0,'wan3.0-video-prime':0,'wan30-720p':0,'wan3.0-video':0}};
+ const state={marker:JSON.stringify(['seedance2.0mini-480p-wool','sd2.5-720p-full','wan30-720p']),
+  rows:{'w3-c1':0,'seedance2.0mini-480p-wool':0,'sd2.5-720p-full':1,'wan30-720p':0}};
  const conn={beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release:()=>{},
   execute:async(sql,args)=>{
    if(sql.startsWith('INSERT IGNORE')){state.marker??='pending';return [{}];}
@@ -65,14 +66,13 @@ test('the offered 888API models are switched on once, and a later Admin switch-o
   }};
  const db={getConnection:async()=>conn};
  assert.equal(await enableDefaultApi888ModelsOnce(db),true);
- assert.deepEqual(state.rows,{'seedance-2.5-g5-v2':1,'seedance2.0-933':1,'seedance2.5-301010-wool':1,'wan3.0-video-prime':1,'wan30-720p':1,'wan3.0-video':0});
- state.rows['seedance2.0-933']=0;
+ assert.deepEqual(state.rows,{'w3-c1':1,'seedance2.0mini-480p-wool':0,'sd2.5-720p-full':1,'wan30-720p':0});
+ state.rows['w3-c1']=0;
  assert.equal(await enableDefaultApi888ModelsOnce(db),false);
- assert.equal(state.rows['seedance2.0-933'],0);
- // Sites that already ran the first four-model step get only the model added since.
- state.marker='done';state.rows={'seedance2.0-933':0,'wan30-720p':0};
+ assert.equal(state.rows['w3-c1'],0);
+ state.marker='done';
  assert.equal(await enableDefaultApi888ModelsOnce(db),true);
- assert.deepEqual(state.rows,{'seedance2.0-933':0,'wan30-720p':1});
+ assert.deepEqual(state.rows,{'w3-c1':1,'seedance2.0mini-480p-wool':1,'sd2.5-720p-full':1,'wan30-720p':0});
  assert.equal(await enableDefaultApi888ModelsOnce(db),false);
 });
 
