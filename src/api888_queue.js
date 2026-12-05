@@ -4,6 +4,8 @@ const {Api888Client}=require('./provider/api888.js');
 const {errorDetails}=require('./activity_log.js');
 const {failureMessage,modelUnavailable}=require('./provider_errors.js');
 const {markApi888ModelDown}=require('./api888_health.js');
+const {isMiniWool}=require('./api888_mini_wool.js');
+const referencePosition=ref=>Number(ref.url.match(/\/provider-media\/[0-9a-f-]{36}\/(\d+)/i)?.[1]);
 class Api888Queue extends VercelQueue{
   constructor(options={}){super({...options,provider:'api888',clientFactory:options.clientFactory||((o)=>new Api888Client(o))});this.videoTimeoutMs=3*60*60*1000;this.readyTimeoutMs=24*60*60*1000;}
   // 888API charges for a video once it is finished. When only our download of
@@ -19,24 +21,47 @@ class Api888Queue extends VercelQueue{
   // Reference files kept in cloud storage are handed to 888API as 24-hour
   // presigned links: downloading large videos through the web host was too
   // slow, and 888API then rendered without the reference.
-  async references(db,job){
+  async references(db,job,{client,model}={}){
     const refs=await super.references(db,job);
     if(job.media_type==='image'||!refs.length)return refs;
-    const {blobRefKey,configuredStorage}=require('./object_storage.js');
+    const {blobRefKey,configuredStorage,hydrateBlobs}=require('./object_storage.js');
+    const uploaded=new Set();
+    if(isMiniWool(model?.providerModelId)){
+      const counts={videoReferenceCount:0,audioReferenceCount:0};
+      for(const ref of refs){
+        const kind=ref.mimeType?.split('/')[0];
+        if(kind!=='audio'&&kind!=='video')continue;
+        try{
+          const [[row]]=await db.execute('SELECT media_data FROM generation_media WHERE generation_id=? AND position_index=? LIMIT 1',[job.id,referencePosition(ref)]);
+          if(!row)throw new Error('Saved reference media is missing.');
+          await hydrateBlobs(row,'media_data');
+          ref.url=await client.uploadReferenceMedia(row.media_data,ref.mimeType);
+          uploaded.add(ref);
+          counts[kind+'ReferenceCount']++;
+        }catch(error){
+          throw Object.assign(new Error('Could not stage the '+kind+' reference at 888API.'),{
+            recoveryStage:'video.reference_upload',providerStatus:error.providerStatus,
+          });
+        }
+      }
+      if(uploaded.size)this.log(job,'api888.reference_uploaded','888API accepted the reference uploads',counts);
+    }
+    if(uploaded.size===refs.length)return refs;
     const [rows]=await db.execute('SELECT position_index,media_data FROM generation_media WHERE generation_id=? AND LENGTH(media_data)<512 ORDER BY position_index',[job.id]);
     const keys=new Map(rows.map(r=>[Number(r.position_index),blobRefKey(r.media_data)]).filter(([,k])=>k));
     if(!keys.size)return refs;
     const store=await configuredStorage({requireEnabled:false});
     if(!store)return refs;
     return refs.map(ref=>{
-      const position=Number(String(ref.url).match(/\/provider-media\/[0-9a-f-]{36}\/(\d+)/i)?.[1]);
-      const key=keys.get(position);
+      if(uploaded.has(ref))return ref;
+      const key=keys.get(referencePosition(ref));
       return key?{...ref,url:store.presign(key,{expires:86400,contentType:ref.mimeType})}:ref;
     });
   }
   // Customers never read 888API's own wording (e.g. "Request failed (HTTP
   // 400) 请改用其他模型"); Activity keeps it (job.submit_failed).
   submitFailureMessage(error,job){
+    if(error.recoveryStage==='video.reference_upload')return 'A video or audio reference could not be uploaded. Credits were refunded.';
     return failureMessage(job.media_type==='image'?'image':'video',error.providerMessage||error.message);
   }
   // "Please use another model" and similar answers hide the model from
@@ -54,7 +79,7 @@ class Api888Queue extends VercelQueue{
     catch(error){await this.noteModelDown(job,model.providerModelId,error.providerMessage||error.message);throw error;}
   }
   async send(db,job,client,model,options){
-    const refs=await this.references(db,job);
+    const refs=await this.references(db,job,{client,model});
     if(job.media_type==='image'){
       const result=await client.generateImage(model,options,refs);
       return this.complete(db,job,result);

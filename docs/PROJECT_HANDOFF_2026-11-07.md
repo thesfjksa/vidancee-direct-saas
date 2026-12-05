@@ -1038,3 +1038,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 - The production audit returned the exact 480p Mini Wool SKU but its saved record remained unsupported. Confirmed the public default-group row uses a constant `tier("base",0.40)` billing expression which the flat-price importer previously rejected.
 - Accept the matching numeric constant tier for the existing Mini Wool SKUs only. Fetch live pricing for accounts that list only those SKUs, and show both in the exact-model audit with the saved setup reason.
 - Regression coverage verifies fixed price and native video/audio capabilities, rejects mismatched and variable expressions, and retains the default-group check. A successful deployment and authenticated catalog import are needed to verify customer visibility. No paid generation or live catalog mutation was performed during implementation.
+
+## 6 December 2026 — 888API Mini Wool reference delivery
+
+- The owner reported that a completed 480p video appeared to ignore its reference. The adapter already sent the documented `videos` and `audios` fields, but had no confirmation that 888API retrieved the external files for that job.
+- Both Mini Wool SKUs now upload saved video and audio bytes through 888API's reference-media endpoint before generation. They pass the returned temporary URLs in the original reference order. Upload errors stop the submission and use the existing credit refund flow. Activity records accepted upload counts separately from task acceptance.
+- Mocked provider tests cover uploaded bytes, media type, reference ordering, and an upload failure before the paid API call. Worker deployment and a live render with a known reference are still needed to verify output behavior. No paid generation was made during implementation.
