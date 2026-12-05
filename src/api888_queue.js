@@ -110,8 +110,17 @@ class Api888Queue extends VercelQueue{
   async pollJob(db,client,job){
     let op={};
     try{op=JSON.parse(job.provider_operation||'{}');}catch{}
-    if(!op.requestId)throw new Error('888API operation ID missing.');
-    const result=await client.videoStatus(op.requestId);
+    if(!op||typeof op!=='object'||Array.isArray(op))op={};
+    if(!op.requestId&&/^[A-Za-z0-9_-]{5,191}$/.test(String(job.provider_job_id||''))){
+      // Older/interrupted rows can retain the original task ID without the
+      // operation JSON. Reconstruct it from this job only; never submit again.
+      op.requestId=String(job.provider_job_id);
+      await db.execute("UPDATE generations SET provider_operation=? WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
+    }
+    if(!op.requestId)throw Object.assign(new Error('888API operation ID missing.'),{recoveryStage:'video.receipt'});
+    let result;
+    try{result=await client.videoStatus(op.requestId);}
+    catch(error){error.recoveryStage=error.recoveryStage||'video.status';throw error;}
     if(result.status==='pending')return this.markProcessing(db,job);
     if(result.status==='failed'){
       // 888API's own reason goes to Activity; the customer gets it in plain
@@ -139,9 +148,10 @@ class Api888Queue extends VercelQueue{
         op.outputReadyAt=new Date().toISOString();
         try{await db.execute("UPDATE generations SET provider_operation=? WHERE id=? AND refunded_at IS NULL",[JSON.stringify(op),job.id]);}catch{}
       }
-      throw error;
+      error.recoveryStage=error.recoveryStage||'video.download';throw error;
     }
-    return this.complete(db,job,video);
+    try{return await this.complete(db,job,video);}
+    catch(error){error.recoveryStage=error.recoveryStage||'video.storage';throw error;}
   }
 }
 module.exports={Api888Queue};

@@ -1,3 +1,7 @@
+## 5 December 2026 — shared video polling and recovery incident
+
+- Owner reports waiting/resume warnings across OpenPix and 888API, with some provider-side videos completing. Source confirms independent provider pollers share a default 10-connection MySQL pool; polls retain an advisory-lock connection and may request a write and settings connection. Added per-pool FIFO polling budget (two concurrent polls at default pool size), bounded queued polls, fresh-row timeout checks and warning writes inside the job lock. Submission concurrency and credit rules unchanged. Clear obsolete warnings on successful pending status; reconstruct a missing 888API operation only from the same saved valid task ID. Stage-specific status/download/storage diagnostics for both adapters. No new paid requests or blind replay; unknown OpenPix receipts still require authoritative settlement. Mock tests added; production cause, deployment and existing job recovery remain unverified pending live worker logs/health.
+
 ## 5 December 2026 — 888API reviewed multimedia expansion
 
 - Added exact documented reference mappings and pre-charge validation for 19 existing model contracts, retaining the legacy gate for unreviewed SKUs and all access/health controls. Wan price must be synced before multimedia references appear. No paid forwarding test or production verification.

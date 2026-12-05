@@ -105,11 +105,12 @@ class OpenPixQueue extends VercelQueue{
       this.accepted();
       await db.execute("UPDATE generations SET provider_job_id=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[String(id).slice(0,191),job.id]);
     }
-    const task=await client.status(id,key),status=task.status||task.data?.status;
+    let task;try{task=await client.status(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.status';throw error;}
+    const status=task.status||task.data?.status;
     if(status==='failed')return this.refund(job.id,'failed',promptLengthError(task)?PROMPT_LENGTH_MESSAGE:'Video generation failed. Credits were refunded.',null);
     if(status==='completed'){
-      const video=await client.download(id,key);
-      try{return await this.complete(db,job,video);}finally{await video.cleanup();}
+      let video;try{video=await client.download(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.download';throw error;}
+      try{return await this.complete(db,job,video);}catch(error){error.recoveryStage=error.recoveryStage||'video.storage';throw error;}finally{await video.cleanup();}
     }
     return this.markProcessing(db,job);
   }
