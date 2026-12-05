@@ -2651,16 +2651,15 @@ const server=http.createServer(async (req,res)=>{
         const audit=auditApi888Import(live,stored);
         return sendJson(res,200,{...audit,providerEnabled:s.api888Enabled===true,
           checkedAt:new Date().toISOString(),
-          message:audit.ok?'All models in the current upstream response are present with matching types and availability flags. Generation readiness is checked separately.':
-            'Some live 888API model IDs are missing, stale-marked or misclassified in MySQL. Review the differences before syncing.'});
+          message:audit.ok?'The selected 888API models returned by this key match the saved inventory.':
+            'Some selected 888API models are missing, stale-marked or misclassified in MySQL.'});
       }
       if(req.method==='POST'&&routePath==='/admin/api888/sync'){
         requireDatabase();const s=await getProviderSettings();
         const catalog=await new Api888Client({apiKey:s.api888ApiKey}).catalog();
         const models=await syncProviderModels('api888',api888MediaModels(catalog));
-        return sendJson(res,200,{ok:true,total:models.length,adapterSupported:models.filter(m=>m.adapterSupported).length,
-          dynamicSeedanceModels:models.filter(m=>m.available&&m.ready&&require('./src/api888_models.js').SEEDANCE25_DYNAMIC_IDS.includes(m.providerModelId)).length,
-          note:'Account-visible models and live Seedance 2.5 per-second prices imported. Existing credit conversion, model switches and customer access still apply.'});
+        return sendJson(res,200,{ok:true,total:models.filter(m=>m.available).length,
+          ready:models.filter(m=>m.available&&m.enabled&&m.ready).length});
       }
       if(req.method==='POST'&&routePath==='/admin/argolink/check'){
         requireDatabase();const s=await getProviderSettings();

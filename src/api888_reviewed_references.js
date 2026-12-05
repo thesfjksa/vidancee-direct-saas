@@ -5,6 +5,7 @@
 const common933={images:9,videos:3,audios:3,combinedSeconds:15};
 const audio903={images:9,videos:0,audios:3,audioSeconds:15,visual:'image'};
 const REF=Object.freeze({
+ 'w3-c1':{images:10,videos:3,audios:3},
  'seedance2.0-933':{...common933,total:12},
  'seedance2.0-933-economy':{...common933,total:12},
  'seedance2.0-933-c4-mini':{...common933,total:15},

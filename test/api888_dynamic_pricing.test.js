@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Api888Client}=require('../src/provider/api888.js');
 const {api888MediaModels,quoteApi888,seedance25LiveRate}=require('../src/api888_models.js');
-const {serializeProviderModel}=require('../src/provider_models.js');
+const {serializeProviderModel,publicVideoModel}=require('../src/provider_models.js');
 const {cnyToCredits}=require('../src/billing.js');
 const id='seedance2.5-480p-plus';
 const checked='2026-11-06T10:00:00.000Z';
@@ -15,15 +15,7 @@ function savedRow(record){return {id:1,provider:'api888',provider_model_id:recor
   public_model_id:record.publicModelId,label:record.label,media_type:record.mediaType,enabled:1,available:1,
   options_json:JSON.stringify(record.options)};}
 function stored(record){return serializeProviderModel(savedRow(record),{includeInternal:true});}
-async function studioView(record){
-  const db=require('../src/db.js'),original=db.getPool;
-  db.getPool=()=>({query:async()=>[[savedRow(record)]]});
-  delete require.cache[require.resolve('../src/provider_models.js')];
-  try{return (await require('../src/provider_models.js').publicProviderCatalog('api888')).video[0];}
-  finally{db.getPool=original;delete require.cache[require.resolve('../src/provider_models.js')];}
-}
-
-test('live rate drives saved quotes, Studio rate labels and string-seconds request bodies',async()=>{
+test('live rate drives saved quotes, rate formatting and string-seconds request bodies',()=>{
   for(const [name,rate,resolution] of [[id,0.5,'480p'],['seedance2.5-720p-plus',0.75,'720p'],
     ['seedance2.5-1080p-plus',0.9,'1080p'],['seedance2.5-480p-pro',0.5,'480p'],['seedance2.5-720p-pro',0.75,'720p']]){
     const record=discover(prices([row(name,rate)]),[name])[0],m=stored(record);
@@ -37,7 +29,7 @@ test('live rate drives saved quotes, Studio rate labels and string-seconds reque
       assert.equal(body.seconds,String(duration));assert.equal(body.model,name);
       assert.equal(body.duration,undefined);
     }
-    const view=await studioView(record);
+    const view=publicVideoModel(m);
     assert.equal(view.billingMode,'per_second');assert.equal(view.billingRateCredits,cnyToCredits(rate));
     assert.equal(view.dynamicCost,true);
   }
@@ -64,7 +56,7 @@ test('missing, duplicated, mismatched and unsupported live expressions cannot fa
     assert.equal(seedance25LiveRate(pricing,id),null);
     const m=stored(discover(pricing)[0]);
     assert.equal(m.api888.sourceCny,null);assert.equal(m.ready,false);assert.equal(m.adapterSupported,false);
-    assert.throws(()=>quoteApi888(m,{duration:10}),/verified live Seedance/);
+    assert.throws(()=>quoteApi888(m,{duration:10}),/verified live 888API/);
   }
 });
 

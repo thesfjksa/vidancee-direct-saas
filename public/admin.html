@@ -1562,7 +1562,8 @@ async function auditApi888Models(){
     const d=await api('/admin/api888/audit',{method:'POST',body:'{}'});
     const x=d.summary||{};
     const lines=[
-      'Live upstream models: '+x.upstreamReturned+
+      'Selected models returned by 888API: '+x.upstreamReturned+
+        ' · Other upstream models excluded: '+x.upstreamExcluded+
         ' · Saved inventory: '+x.storedTotal+
         ' · Historical/stale saved IDs: '+x.previouslyImportedNotInLive,
       'Missing from MySQL import: '+x.missingFromImport+
@@ -1574,7 +1575,7 @@ async function auditApi888Models(){
         ' ('+x.enabledReadyVideo+' video / '+x.enabledReadyImage+' image)',
       d.providerEnabled?'888API source globally enabled. Customer source assignment is checked separately.':
         '888API is globally OFF: ready models will remain hidden for customers.',
-      d.ok?'Import matches upstream IDs. Fewer visible models reflect unsupported adapters/pricing, model switches or customer access.':
+      d.ok?'Import matches the selected IDs returned by the saved key.':
         'Import mismatch found. Review the saved inventory and re-sync if the database is writable.'
     ];
     if(d.missing?.length)lines.push('Missing from import: '+d.missing.join(', '));
@@ -1582,13 +1583,13 @@ async function auditApi888Models(){
     if(d.mediaTypeMismatches?.length)lines.push('Type mismatches: '+
       d.mediaTypeMismatches.map(x=>x.id+' ('+x.storedAs+' → '+x.upstreamClassifiedAs+')').join(', '));
     if(d.stale?.length)lines.push('Historical, not returned by 888API today: '+d.stale.join(', '));
-    if(Array.isArray(d.multimodalSeedance)){
-      lines.push('');lines.push('SEEDANCE IMAGE + VIDEO + AUDIO — EXACT MODEL CHECK:');
-      for(const item of d.multimodalSeedance){
+    if(Array.isArray(d.selectedModels)){
+      lines.push('');lines.push('SELECTED MODEL ACCESS');
+      for(const item of d.selectedModels){
         const name=item.id+' — '+item.state.replaceAll('_',' ');
         lines.push(name+'\n  '+item.nextAction);
       }
-      lines.push('This check uses the saved 888login email. Provider-wide and per-customer switches still control what customers see.');
+      lines.push('This check uses the saved 888API key. Provider-wide and per-customer switches still control what customers see.');
     }
     const unsupported=(d.details||[]).filter(x=>!x.adapterSupported);
     if(unsupported.length)lines.push('Not yet supported for paid generation ('+unsupported.length+'): '+
@@ -1607,7 +1608,7 @@ async function checkApi888(){
 }
 async function syncApi888Models(){
   const m=$('api888ActionMsg');m.textContent='Importing models and live prices...';
-  try{const d=await api('/admin/api888/sync',{method:'POST'});m.className='ok';m.textContent=d.total+' models imported ('+d.adapterSupported+' supported adapters; '+(d.dynamicSeedanceModels||0)+' Seedance 2.5 models with live per-second pricing).';await loadApi888ModelSummary();}
+  try{const d=await api('/admin/api888/sync',{method:'POST'});m.className='ok';m.textContent=d.total+' selected models imported · '+d.ready+' priced and enabled.';await loadApi888ModelSummary();}
   catch(e){m.className='err';m.textContent=e.message;}
 }
 async function loadOmniBiuSetup(){
