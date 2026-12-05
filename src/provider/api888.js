@@ -230,7 +230,7 @@ Api888Client.prototype.videoBody=function(model,params,references=[]){
   if(audios.length&&!['audios','audio_urls','metadata.audios','referenceAudios'].includes(model.api888?.audioField))
     throw new Error('888API audio reference transport is not configured for this model.');
   // sd_2.0_mini_special rejects audio unless an image or video accompanies it.
-  if(model.providerModelId==='sd_2.0_mini_special'&&audios.length&&!images.length&&!videos.length)
+  if((model.providerModelId==='sd_2.0_mini_special'||require('../api888_mini_wool').isMiniWool(model.providerModelId))&&audios.length&&!images.length&&!videos.length)
     throw new Error('This 888API model needs a reference image or video with reference audio.');
   if(references.some(r=>!/^https:\/\//i.test(String(r.url||''))))
     throw new Error('888API references need HTTPS direct media URLs.');
@@ -270,6 +270,14 @@ Api888Client.prototype.videoBody=function(model,params,references=[]){
     [timeField]:timeField==='seconds'?String(duration):duration,
     resolution:String(params.resolution||model.defaultResolution||'720p'),
     ratio};
+  if(require('../api888_mini_wool').isMiniWool(id)){
+    const expected=require('../api888_mini_wool').MINI_WOOL[id].resolution;
+    if(body.resolution!==expected||duration<4||duration>15||body.prompt.length>5000)throw Error('Invalid Mini Wool output settings.');
+    // Docs accept numeric duration as an alternative to seconds; older
+    // gateway parsers reject numeric seconds. Include the matching dimensions.
+    const {videoDimensions}=require('../vercel_models');
+    body.size=videoDimensions(expected,ratio);
+  }
   // Jimeng fast-VIP requires functionMode, and the documented first/last
   // frame mode accepts at most two image URLs. No multipart A/V claims here.
   if(id==='jimeng-video-seedance-2.0-fast-vip')body.functionMode='first_last_frames';

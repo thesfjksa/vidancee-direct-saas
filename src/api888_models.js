@@ -3,6 +3,7 @@
 const { api888PromptLimit } = require('./prompt_limits.js');
 const CURRENT_SEEDANCE = require('./api888_seedance_catalog.json').models;
 const CURRENT_SEEDANCE_IDS = Object.keys(CURRENT_SEEDANCE);
+const {MINI_WOOL,isMiniWool}=require('./api888_mini_wool');
 
 // 888API's account-scoped GET /v1/models is the source of truth for availability.
 // This snapshot contains documented media IDs, including unpriced models which
@@ -184,6 +185,9 @@ for(const [id,c] of Object.entries(CURRENT_SEEDANCE)){
   if(!VIDEO_IDS.includes(id))VIDEO_IDS.push(id);
   SPECS[id]=[c.sourceCny,c.billing,c.durations[0],c.durations.at(-1),c.resolutions[0],c.images,0,0];
 }
+for(const [id,m] of Object.entries(MINI_WOOL)){
+ VIDEO_IDS.push(id);SPECS[id]=[m.price,'job',4,15,m.resolution,9,3,3];
+}
 const PUBLIC_ID = id => 'api888_' + String(id).replace(/[^a-zA-Z0-9]/g, '_');
 const isApi888Model = id => /^api888_/.test(String(id || ''));
 const ALL_IDS = new Set([...VIDEO_IDS,...IMAGE_IDS]);
@@ -229,7 +233,9 @@ const VIDEO_INPUTS={
   'ss-2.0-933-720p':{videos:3,audios:3},
   'sd_2.0_mini_special':{videos:3,audios:3,videoField:'video_urls',audioField:'audio_urls'},
 };
+for(const id of Object.keys(MINI_WOOL))VIDEO_INPUTS[id]={videos:3,audios:3};
 const modelVideoRatios=id=>{
+ if(isMiniWool(id))return RATS_WIDE;
  if(CURRENT_SEEDANCE[id])return CURRENT_SEEDANCE[id].aspectRatios;
  if(SORA_VARIANTS.includes(id))return [id.endsWith('16x9')?'16:9':'9:16'];
  if(GROK_VARIANTS.includes(id))return ['16:9','9:16'];
@@ -334,6 +340,7 @@ Object.assign(OFFERED, {
  'seedance2.0-fast-4img':'Seedance 2.0 Four Image Fast',
 });
 for(const [id,c] of Object.entries(CURRENT_SEEDANCE))OFFERED[id]=c.label;
+for(const [id,m] of Object.entries(MINI_WOOL))OFFERED[id]=m.label;
 let OFFER_ALL=false;
 const setApi888OfferAll=on=>{OFFER_ALL=Boolean(on);};
 
@@ -409,7 +416,7 @@ function describedModel(id,type) {
       'gpt-image-2.5-flare','gpt-image-2.5-flare-4k','gpt-image-2-1k',
       'gpt-image-2','gpt-image-2pro','gemini-3-pro-image-preview','gemini-3-pro-image-preview-c',
       'gemini-3.1-flash-image-preview','gemini-3.1-flash-image-preview-c'].includes(id)) ||
-    (!isImage && (SORA_VARIANTS.includes(id)||GROK_VARIANTS.includes(id)||CURRENT_SEEDANCE_IDS.includes(id))) ||
+    (!isImage && (SORA_VARIANTS.includes(id)||GROK_VARIANTS.includes(id)||CURRENT_SEEDANCE_IDS.includes(id)||isMiniWool(id))) ||
     (/^seedance2\.[05]-.*wool$/.test(id)) ||
     [// Published, priced models using the existing generic /v1/videos contract.
       // Live account model discovery and Admin access gates still apply.
@@ -449,7 +456,8 @@ function describedModel(id,type) {
   // tests on 25 Oct 2026 showed reference videos and audio are never fetched
   // (docs/API888.md). Offer image references only until 888API changes that.
   const refs=isImage?makeCaps(0):makeCaps(spec?.[5]||0,
-    GATEWAY_FORWARDS_MEDIA_REFS?inputs.videos||0:0,GATEWAY_FORWARDS_MEDIA_REFS?inputs.audios||0:0,requiredImage);
+    (GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.videos||0:0,(GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.audios||0:0,requiredImage);
+  if(isMiniWool(id)){refs.video.minSeconds=2;refs.audio.minSeconds=2;refs.audio.maxTotalSeconds=15;refs.audio.needsImage=true;}
   if(id==='doubao-seedance-2-0-fast'&&GATEWAY_FORWARDS_MEDIA_REFS){refs.video.min=1;refs.textOnly=false;}
   // Total reference-video length: 15 s for Seedance 2.0 (888API docs), 30 s
   // for Seedance 2.5 and Wan (owner-confirmed). Longer uploads are trimmed.
@@ -511,7 +519,7 @@ function seedance25LiveRate(pricing,id){
 }
 function applySeedanceLivePrice(model,live){
   const current=CURRENT_SEEDANCE[model.providerModelId];
-  const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId);
+  const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId)||isMiniWool(model.providerModelId);
   if((!current&&!fixed&&!SEEDANCE25_DYNAMIC_IDS.includes(model.providerModelId))||!Object.hasOwn(live||{},'pricing'))return model;
   let rate=null;
   if(fixed){
