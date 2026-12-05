@@ -232,6 +232,10 @@ Api888Client.prototype.videoBody=function(model,params,references=[]){
   // sd_2.0_mini_special rejects audio unless an image or video accompanies it.
   if((model.providerModelId==='sd_2.0_mini_special'||require('../api888_mini_wool').isMiniWool(model.providerModelId))&&audios.length&&!images.length&&!videos.length)
     throw new Error('This 888API model needs a reference image or video with reference audio.');
+  const reviewed=require('../api888_reviewed_references');
+  const contract=reviewed.spec(model.providerModelId);
+  if(contract?.needsLivePrice&&(videos.length||audios.length)&&model.api888?.priceSource!=='888api-public-default')throw Error('Reference pricing requires a current model sync.');
+  reviewed.validateSelection(contract,{images:images.length,videos:videos.length,audios:audios.length},params);
   if(references.some(r=>!/^https:\/\//i.test(String(r.url||''))))
     throw new Error('888API references need HTTPS direct media URLs.');
   const timeField=model.api888?.secondsField==='seconds'?'seconds':'duration';

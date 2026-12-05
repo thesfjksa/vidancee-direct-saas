@@ -33,7 +33,8 @@ test('new models preserve exact IDs, correct fixed/second quotes, string seconds
    assert.equal(body.model,r.providerModelId);assert.equal(body.seconds,String(duration));
    assert.equal(body.duration,undefined);assert.deepEqual(body.images,[ref.url]);
    assert.throws(()=>client.videoBody(m,{duration},Array(m.referenceCapabilities.image.max+1).fill(ref)),/at most/);
-   assert.throws(()=>client.videoBody(m,{duration},[{mimeType:'video/mp4',url:'https://media.example.test/reference.mp4'}]),/at most 0/);
+   if(!m.referenceCapabilities.video.supported)assert.throws(()=>client.videoBody(m,{duration},[{mimeType:'video/mp4',url:'https://media.example.test/reference.mp4'}]),/at most 0/);
+   else assert.equal(client.videoBody(m,{duration},[{mimeType:'video/mp4',url:'https://media.example.test/reference.mp4'}]).videos.length,1);
   }
   assert.throws(()=>quoteApi888(m,{duration:31}));
   assert.throws(()=>quoteApi888(m,{duration:3}));

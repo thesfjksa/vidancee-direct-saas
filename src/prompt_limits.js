@@ -11,6 +11,8 @@ const API888_PROMPT_CHARS = 20000;
 const API888_SHORT_PROMPT = /^seedance2\.5-301010-wool(?:-1080p)?$/;
 function api888PromptLimit(id) {
   if(require('./api888_mini_wool').isMiniWool(id))return 5000;
+  const reviewed=require('./api888_reviewed_references').spec(id);
+  if(reviewed?.promptMax)return reviewed.promptMax;
   const current=require('./api888_seedance_catalog.json').models[String(id||'')];
   return current?.promptMaxChars || (API888_SHORT_PROMPT.test(String(id || '')) ? 8000 : API888_PROMPT_CHARS);
 }

@@ -4,6 +4,7 @@ const { api888PromptLimit } = require('./prompt_limits.js');
 const CURRENT_SEEDANCE = require('./api888_seedance_catalog.json').models;
 const CURRENT_SEEDANCE_IDS = Object.keys(CURRENT_SEEDANCE);
 const {MINI_WOOL,isMiniWool}=require('./api888_mini_wool');
+const reviewedRefs=require('./api888_reviewed_references');
 
 // 888API's account-scoped GET /v1/models is the source of truth for availability.
 // This snapshot contains documented media IDs, including unpriced models which
@@ -451,12 +452,13 @@ function describedModel(id,type) {
   );
   const min=spec?.[2]||5,max=spec?.[3]||15,res=spec?.[4]||'720p';
   const requiredImage=/^minimax-h3-(480p|768p)-t$/.test(id)||/^wan3\.0-image(?:-prime)?$/.test(id)||id==='grok-imagine-video-1.5-preview';
-  const inputs=VIDEO_INPUTS[id]||{};
+  const reviewed=reviewedRefs.spec(id);
+  const inputs=reviewed||VIDEO_INPUTS[id]||{};
   // 888API's gateway forwards only `images` on POST /v1/videos: tagged-link
   // tests on 25 Oct 2026 showed reference videos and audio are never fetched
   // (docs/API888.md). Offer image references only until 888API changes that.
-  const refs=isImage?makeCaps(0):makeCaps(spec?.[5]||0,
-    (GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.videos||0:0,(GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.audios||0:0,requiredImage);
+  const refs=isImage?makeCaps(0):makeCaps(reviewed?.images??spec?.[5]??0,
+    (reviewed||GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.videos||0:0,(reviewed||GATEWAY_FORWARDS_MEDIA_REFS||isMiniWool(id))?inputs.audios||0:0,requiredImage);
   if(isMiniWool(id)){refs.video.minSeconds=2;refs.audio.minSeconds=2;refs.audio.maxTotalSeconds=15;refs.audio.needsImage=true;}
   if(id==='doubao-seedance-2-0-fast'&&GATEWAY_FORWARDS_MEDIA_REFS){refs.video.min=1;refs.textOnly=false;}
   // Total reference-video length: 15 s for Seedance 2.0 (888API docs), 30 s
@@ -466,6 +468,7 @@ function describedModel(id,type) {
   // though their individual image/video/audio maxima sum to 15.
   if(['seedance2.0-933-economy','pidoi-h3video-2k','seedance2.0-933',
       'xin-seedance-2.0-933'].includes(id))refs.totalMax=12;
+  reviewedRefs.applyReferenceLimits(refs,reviewed);
   const videoFlat=spec?.[1]==='job';
   const pricing=isImage?{image:cny||0}:{video_duration_pricing:known?[{resolution:res,cost_per_second:videoFlat?spec[0]/min:spec[0]}]:[]};
   // Flag fixed-per-request billing separately; quoteApi888 applies the same
@@ -478,8 +481,8 @@ function describedModel(id,type) {
       setupReason:implemented?'':vgenvMinimax?'MiniMax H3 is offered from vgenv instead.':!offered?'Not offered on CMM Tools.':known?'This 888API model needs verified request mapping.':'No verified 888API price/contract for this model; keep disabled.',
       gatewayType:type,pricing,api888:{unit:'CNY',billing:isImage?'image':spec?.[1],sourceCny:isImage?cny:spec?.[0],
         secondsField:CURRENT_SEEDANCE[id]?.secondsField||(spec?.[1]==='second'&&!['doubao-seedance-2-0-fast','jimeng-video-seedance-2.0-fast-vip','sd_2.0_mini_special'].includes(id)?'seconds':'duration'),
-        imageField:['seedance-2.5-c1','doubao-seedance-2-0-fast','sd_2.0_mini_special'].includes(id)?'image_urls':
-          (id==='jimeng-video-seedance-2.0-fast-vip'||/^seedance2\.0-(ss|full-4img|fast-4img)/.test(id)?'referenceImages':'images'),
+        imageField:reviewed?.imageField||(['seedance-2.5-c1','doubao-seedance-2-0-fast','sd_2.0_mini_special'].includes(id)?'image_urls':
+          (id==='jimeng-video-seedance-2.0-fast-vip'||/^seedance2\.0-(ss|full-4img|fast-4img)/.test(id)?'referenceImages':'images')),
         videoField:inputs.videos?(inputs.videoField||'videos'):null,
         audioField:inputs.audios?(inputs.audioField||'audios'):null},
       durations:isImage?[]:CURRENT_SEEDANCE[id]?.durations|| (id==='seedance2.5-fullparam-limited'?[15,30]:SORA_VARIANTS.includes(id)?[min]:
@@ -498,7 +501,7 @@ function describedModel(id,type) {
       referenceCapabilities:refs,mediaRoles:[...refs.image.roles,...refs.video.roles,...refs.audio.roles],
             supportedOperations:isImage?['text-to-image']:[...(refs.textOnly?['text-to-video']:[]),
         ...((refs.image.supported||refs.video.supported||refs.audio.supported)?['reference-to-video']:[])],
-      imageSizes:[],qualities:[],supportsAudio:false,inputLimits:{text:{max_chars:api888PromptLimit(id)}},
+      imageSizes:[],qualities:[],supportsAudio:false,inputLimits:{text:{max_chars:reviewed?.promptMax||api888PromptLimit(id)}},
     },
   };
 }
@@ -520,7 +523,7 @@ function seedance25LiveRate(pricing,id){
 function applySeedanceLivePrice(model,live){
   const current=CURRENT_SEEDANCE[model.providerModelId];
   const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId)||isMiniWool(model.providerModelId);
-  if((!current&&!fixed&&!SEEDANCE25_DYNAMIC_IDS.includes(model.providerModelId))||!Object.hasOwn(live||{},'pricing'))return model;
+  if((!current&&!fixed&&!SEEDANCE25_DYNAMIC_IDS.includes(model.providerModelId)&&model.providerModelId!=='wan30-720p')||!Object.hasOwn(live||{},'pricing'))return model;
   let rate=null;
   if(fixed){
     const pricing=live.pricing;
