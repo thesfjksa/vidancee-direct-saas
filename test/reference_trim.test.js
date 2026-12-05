@@ -55,13 +55,16 @@ test('reference videos are trimmed to the model limit with a notice; short ones 
   assert.equal(trimReferenceVideos(perClip,{clipSeconds:15}).length,2);
 });
 
-test('888API reference-video limits: 15 s for Seedance 2.0, 30 s for Seedance 2.5 and Wan',()=>{
+test('888API reference-video limits follow the per-SKU contract',()=>{
   const limit=id=>api888MediaModels({data:[{id}]})[0].options.referenceCapabilities.video.maxTotalSeconds;
   assert.equal(limit('seedance2.0-933'),15);
   assert.equal(limit('sd_2.0_mini_special'),15);
   assert.equal(limit('seedance-2.5-g5-v2'),30);
   assert.equal(limit('seedance2.5-301010-wool'),30);
-  assert.equal(limit('wan30-720p'),30);
+  assert.equal(limit('wan30-720p'),15);
+  assert.equal(limit('sd2.5-720p-full'),15);
+  assert.equal(limit('seedance2.5-301010-full'),15);
+  assert.equal(limit('seedance2.5-480p-turbo'),30);
 });
 
 test('AIVID validates reference duration and dimensions and trims the verified total exactly',()=>{
