@@ -1,3 +1,7 @@
+## 5 December 2026 — OmniBiu accepted-job recovery diagnostics
+
+- Owner screenshot shows an Official Relay job with a provider receipt and generic waiting warning. No production status response or logs accessible through GitHub. Fixed confirmed stale warning bug: a successful pending status read clears the previous transient error. Track original task status transitions and label poll failures by operation/status/download/validation/storage stage in admin Activity; existing HTTP metadata retained. Explicit provider failures remain refundable; transient failures preserve original ID and never submit a new generation. Added mock regression coverage. Actual upstream state and production recovery still need verification.
+
 ## 5 December 2026 — one-click OmniBiu publication
 
 - Owner requested Sync and enable verified models as the only required action. Paid tests are optional diagnostics. Activation enables verified allowlisted rows, sets global customer visibility, returns actual public catalog entries, clears cached price examples, and leaves the worker enabled to recover if none currently ready. Individual account restrictions remain intact. Open customer sessions refresh New Models on picker open and every 30 seconds while visible, preserving other models and selected settings where possible. No paid generation initiated.

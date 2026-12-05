@@ -35,3 +35,23 @@ test('original successful task downloads and completes; failed task refunds',asy
 test('live capability report exposes availability and rates, not credential or raw response',async()=>{
  const {OmniBiuClient}=require('../src/provider/omnibiu');const c=new OmniBiuClient({apiKey:key,fetchImpl:async()=>new Response('{}')});c.models=async()=>[];c.capabilities=async id=>id===spec.id?cap:{model:id,available:false};const rows=await c.inspect();assert.equal(rows[0].ready,true);assert.deepEqual(rows[0].rates,{'720p':147});assert.equal(rows[1].ready,false);assert.ok(!JSON.stringify(rows).includes(key));
 });
+
+test('successful original-task poll clears stale warning without resubmitting or refunding',async()=>{
+ const q=new OmniBiuQueue({refund:async()=>assert.fail('not a terminal failure')});
+ q.log=()=>{};
+ const j={...job,provider_job_id:'remote1',provider_operation:JSON.stringify({model:spec.id,credential:keyFingerprint(key)})};
+ let writes=0;
+ const db={execute:async(sql,args)=>{writes++;assert.match(sql,/error_message=NULL/);assert.deepEqual(args,[j.id]);}};
+ const c={apiKey:key,task:async(model,remote)=>{assert.equal(remote,'remote1');return {id:remote,status:'processing'};},submit:async()=>assert.fail('no paid replay')};
+ await q.pollJob(db,c,j);assert.equal(writes,1);
+});
+test('poll distinguishes status, download, validation and storage failures without new charges',async()=>{
+ const j={...job,provider_job_id:'remote1',provider_operation:JSON.stringify({model:spec.id,credential:keyFingerprint(key)})};
+ const q=new OmniBiuQueue({refund:async()=>assert.fail('temporary error must not refund'),stage:async()=>{throw Error('invalid MP4');}});q.log=()=>{};
+ const c={apiKey:key,task:async()=>({id:'remote1',status:'succeeded'}),result:async()=>new Response('video'),submit:async()=>assert.fail('no paid replay')};
+ await assert.rejects(q.pollJob({}, {...c,task:async()=>{throw Object.assign(Error('HTTP 503'),{providerStatus:503});}},j),e=>e.recoveryStage==='task_status'&&e.providerStatus===503);
+ await assert.rejects(q.pollJob({}, {...c,result:async()=>{throw Object.assign(Error('HTTP 503'),{providerStatus:503});}},j),e=>e.recoveryStage==='result_download'&&e.providerStatus===503);
+ await assert.rejects(q.pollJob({},c,j),e=>e.recoveryStage==='result_validation');
+ q.stage=async()=>({cleanup:async()=>{}});q.complete=async()=>{throw Error('storage error');};
+ await assert.rejects(q.pollJob({},c,j),e=>e.recoveryStage==='result_storage');
+});
