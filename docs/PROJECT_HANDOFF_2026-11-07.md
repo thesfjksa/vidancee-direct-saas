@@ -1,3 +1,7 @@
+## 5 December 2026 — 888API Mini Wool references
+
+- Added the two newly documented Mini Wool variants with native image/video/audio references, fixed pricing, account-scoped import, clip validation and provider-neutral labels. Other historical models retain prior A/V gate because earlier paid probes showed dropped references. No live paid test or production verification; existing saved key can sync via Admin. See docs/API888.md.
+
 ## 5 December 2026 — OmniBiu accepted-job recovery diagnostics
 
 - Owner screenshot shows an Official Relay job with a provider receipt and generic waiting warning. No production status response or logs accessible through GitHub. Fixed confirmed stale warning bug: a successful pending status read clears the previous transient error. Track original task status transitions and label poll failures by operation/status/download/validation/storage stage in admin Activity; existing HTTP metadata retained. Explicit provider failures remain refundable; transient failures preserve original ID and never submit a new generation. Added mock regression coverage. Actual upstream state and production recovery still need verification.

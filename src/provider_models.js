@@ -304,7 +304,9 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
         base.api888={...base.api888,
           imageField:latestOptions.api888.imageField,
           videoField:latestOptions.api888.videoField,
-          audioField:latestOptions.api888.audioField};
+          audioField:latestOptions.api888.audioField,
+          ...(require('./api888_mini_wool').isMiniWool(row.provider_model_id)?{secondsField:latestOptions.api888.secondsField}:{})};
+        if(require('./api888_mini_wool').isMiniWool(row.provider_model_id))base.inputLimits=latestOptions.inputLimits;
       }
     }
     base.ready=Boolean(base.adapterSupported&&base.api888.sourceCny>0);
@@ -430,6 +432,8 @@ function normalizedReferenceCapabilities(model) {
       ...(source.maxBytes?{maxBytes:source.maxBytes}:{}),
       ...(source.formats?{formats:source.formats}:{}),
       ...(source.needsImage?{needsImage:true}:{}),
+      ...(source.minSeconds?{minSeconds:source.minSeconds}:{}),
+      ...(source.maxTotalSeconds?{maxTotalSeconds:source.maxTotalSeconds}:{}),
     };
   };
 
