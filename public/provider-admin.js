@@ -90,7 +90,7 @@
     if (key === 'omnibiu') loadOmniBiuSetup();
     if (key === 'huiqu') loadHuiquModels();
   };
-  setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); } }, 10*60*1000);
+  setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); if(el('providerSourceSelect')?.value==='omnibiu')loadOmniBiuPerformance(); } }, 10*60*1000);
   window.filterProviderSources = () => {
     const query = el('providerSourceSearch').value.trim().toLowerCase();
     let count = 0;

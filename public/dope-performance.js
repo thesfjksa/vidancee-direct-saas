@@ -6,9 +6,10 @@
     api888: { refreshMs: 10 * 60 * 1000 },
     new: { refreshMs: 10 * 60 * 1000 },
     latest: { refreshMs: 60 * 1000 },
+    newmodel: { refreshMs: 10 * 60 * 1000 },
     huiqu: { refreshMs: 10 * 60 * 1000 },
   };
-  const sourceName = id => id?.startsWith('latest_')?'latest':id?.startsWith('huiqu_')?'huiqu':id?.startsWith('new_')?'new':id?.startsWith('api888_')?'api888':'dope';
+  const sourceName = id => id?.startsWith('newmodel_')?'newmodel':id?.startsWith('latest_')?'latest':id?.startsWith('huiqu_')?'huiqu':id?.startsWith('new_')?'new':id?.startsWith('api888_')?'api888':'dope';
   const sourceFor = id => sources[sourceName(id)];
   const metricsFor = id => sourceFor(id).snapshot?.models[id];
 
@@ -16,7 +17,7 @@
     const { snapshot } = sourceFor(id);
     const metrics = metricsFor(id);
     const isLatest = sourceName(id)==='latest';
-    const heading = isLatest?'24h provider-reported performance':sourceName(id)==='huiqu'&&metrics?.source!=='local'?'24h provider-reported performance': ['new','huiqu'].includes(sourceName(id))?'24h CMMTools performance':'24h performance';
+    const heading = isLatest?'24h provider-reported performance':sourceName(id)==='huiqu'&&metrics?.source!=='local'?'24h provider-reported performance': ['new','huiqu','newmodel'].includes(sourceName(id))?'24h CMMTools performance':'24h performance';
     if (!metrics) {
       const status = !snapshot ? 'Loading…' : snapshot.stale ? 'Unavailable' : ['huiqu','latest'].includes(sourceName(id))?'Not reported':'No data';
       return card ? '<span class="model-picker-performance-heading">' + heading +
@@ -31,7 +32,8 @@
       return '<span class="model-picker-performance-heading">' + heading + '</span>' +
         '<span class="model-picker-metric">Success <strong>' + success + '</strong></span>' +
         '<span class="model-picker-metric">'+(isLatest?'P95 latency':'Avg latency')+' <strong>' + latency + '</strong></span>' +
-        (snapshot.stale && metrics.source!=='local' ? '<span class="model-picker-performance-stale">Last known</span>' : '') +
+        (snapshot.stale && (metrics.source!=='local'||sourceName(id)==='newmodel') ? '<span class="model-picker-performance-stale">Last known</span>' : '') +
+        (sourceName(id)==='newmodel' && Number.isInteger(metrics.samples) ? '<span class="model-picker-metric">'+metrics.samples+' jobs</span>' : '') +
         (metrics.local ? '<span class="model-picker-metric">CMMTools: '+metrics.local.successRate.toFixed(2)+'% · '+metrics.local.samples+' jobs</span>' : '');
     }
     return heading + ' · ' + success + ' success · ' + latency + (isLatest?' P95 latency':' avg latency') +
@@ -100,7 +102,7 @@
   window.sortDopePerformanceOptions = sortOptions;
   window.modelPerformanceMarkup = window.dopePerformanceMarkup = function (modelId, card = false) {
     const id = String(modelId || '').replace(/^wxksai_/, 'dope_');
-    if (!/^(dope|api888|new|huiqu|latest)_[a-zA-Z0-9_]+$/.test(id)) return '';
+    if (!/^(dope|api888|new|huiqu|latest|newmodel)_[a-zA-Z0-9_]+$/.test(id)) return '';
     void refresh(sourceName(id));
     if (card) return '<span class="model-picker-performance" data-dope-performance-card data-dope-performance="' +
       id + '">' + describe(id, true) + '</span>';

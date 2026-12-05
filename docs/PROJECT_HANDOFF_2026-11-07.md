@@ -1,3 +1,8 @@
+## 5 December 2026 — OmniBiu model performance (draft)
+
+- Owner requested success rate and average latency on new models, like existing model cards. No upstream performance feed is confirmed. Use accepted, terminal CMMTools video jobs submitted in the past 24 hours; success = completed/terminal, average latency = successful submission-to-delivery milliseconds, include sample count. Pending/ambiguous and pre-acceptance failures are excluded, no history shows No data. Admin and authenticated customer endpoints expose aggregate statistics only, customer view filtered to current catalog. Neutral newmodel_ IDs, shared picker renderer and within-section sorting, refresh every 10 minutes. No additional paid requests.
+- Add tests for sample math, empty data, failures, and visibility. Customer catalog, dispatch, picker submenu and deployment remain outstanding. CI and live verification required; no production changes.
+
 ## 5 December 2026 — OmniBiu integration foundation (not enabled)
 
 - Owner supplied public API export and sd25-n-specific document. Allowlist exactly sd20-fast-900, sd25-stable, sd25-n and magi2. Prices are documented points (100 points = 1 CNY); MAGI-2 is temporarily closed to new tasks, requires image/video. Catalog and client validate known contracts and cap each paid request with max_points. No automatic paid replay, no secret in client-facing responses.

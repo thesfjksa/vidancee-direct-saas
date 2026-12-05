@@ -577,7 +577,8 @@ async function adminRecommendationCatalog(){
   const sources=[
     ['dope_',()=>getDopePerformance()],
     ['api888_',async()=>getApi888Performance((await getProviderSettings()).api888ApiKey)],
-    ['latest_',()=>require('./src/openpix_performance').openPixPerformance()]
+    ['latest_',()=>require('./src/openpix_performance').openPixPerformance()],
+    ['newmodel_',()=>require('./src/omnibiu_performance').omniBiuPerformance(getPool())]
   ];
   const snapshots=await Promise.all(sources.map(async ([prefix,load])=>{
     if(!models.some(m=>m.id.startsWith(prefix)))return {};
@@ -714,6 +715,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
+  if(require('./src/omnibiu_catalog').MODELS.some(m=>m.publicId===id))return 'OmniBiu';
   if(isPureamModel(id))return 'Puream';
   if(isHuiquModel(id))return 'Huiqu';
   if(isWxksaiModel(id))return 'Dope';
@@ -1650,6 +1652,17 @@ const server=http.createServer(async (req,res)=>{
       return sendJson(res,200,{...performance,models:Object.fromEntries(Object.entries(performance.models).map(([id,stats])=>[customerNewModelId(id),stats]).filter(([id])=>visible.has(id)))});
     }
 
+    if(req.method==='GET'&&routePath==='/api/newmodel-performance'){
+      requireDatabase();
+      const user=await requireUser(req);
+      const access=await getVisibleUserProviderAccess(user.id);
+      // Only return performance for the exact models currently visible to
+      // this user. The integration is not customer-enabled in this draft.
+      const catalog=await customerMediaCatalog(access);
+      const ids=catalog.video.map(m=>m.id).filter(id=>id.startsWith('newmodel_'));
+      const snapshot=await require('./src/omnibiu_performance').omniBiuPerformance(getPool(),{visibleIds:ids});
+      return sendJson(res,200,snapshot);
+    }
     if(req.method==='GET'&&routePath==='/api/latest-performance'){
       requireDatabase();const user=await requireUser(req),access=await getVisibleUserProviderAccess(user.id);
       if(!access.openpix)throw httpError(403,'Performance is unavailable.');
@@ -2512,6 +2525,10 @@ const server=http.createServer(async (req,res)=>{
         }
         const key=await getSettingValue('omnibiu_api_key','');
         return sendJson(res,200,{ok:true,configured:!!key,models:require('./src/omnibiu_catalog').MODELS.map(m=>({id:m.id,label:m.label,documentedAvailable:m.documentedAvailable,points:m.points,unit:m.unit,min:m.min,max:m.max}))});
+      }
+      if(req.method==='GET'&&routePath==='/admin/omnibiu/performance'){
+        requireDatabase();
+        return sendJson(res,200,await require('./src/omnibiu_performance').omniBiuPerformance(getPool()));
       }
       if(req.method==='POST'&&routePath==='/admin/omnibiu/check'){
         requireDatabase();
