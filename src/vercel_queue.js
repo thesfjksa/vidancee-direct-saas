@@ -10,6 +10,7 @@ const {refundGeneration}=require('./generations.js');
 const {saveVideoOutput}=require('./video_outputs.js');
 const {looksOutOfCredits}=require('./cartoon.js');
 const {logActivity,errorDetails}=require('./activity_log.js');
+const {runVideoPoll}=require('./video_poll_budget.js');
 
 function savedOptions(job) {
   let options;
@@ -24,7 +25,7 @@ class VercelQueue {
     // failover: {isOut(source), markOut(source), move(db,job)} moves image jobs
     // to ArgoLink when this source has run out of credits.
     this.provider=provider;this.failover=failover;this.loggedPollErrors=new Set();this.videoTimeoutMs=45*60*1000;this.getSettings=getSettings;this.getModel=getModel;this.refund=refund;this.clientFactory=clientFactory;
-    this.stopped=true;this.running=false;this.tasks=new Set();this.client=null;this.fingerprint='';
+    this.stopped=true;this.running=false;this.tasks=new Set();this.pollTasks=new Set();this.client=null;this.fingerprint='';
     this.lastStartedAt=null;this.lastFinishedAt=null;this.lastSuccessfulAt=null;this.sourceReady=false;
   }
   start(){this.stopped=false;this.schedule(700);}
@@ -149,26 +150,34 @@ class VercelQueue {
   }
   pollBatchSize(){return 12;}
   async pollVideos(db,client) {
-    const limit=this.pollBatchSize();if(!limit)return;
+    const limit=Math.min(this.pollBatchSize(),Math.max(0,12-this.pollTasks.size));if(!limit)return;
     const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND media_type='video'
       AND status IN ('submitted','processing') AND refunded_at IS NULL ORDER BY updated_at ASC LIMIT ${limit}`);
     for(const job of jobs) {
       if(this.tasks.has(job.id))continue;
-      const stamp=job.submitted_at||job.created_at;
-      const age=Date.now()-(stamp instanceof Date?stamp.getTime():Date.parse(String(stamp).replace(' ','T')+'Z'));
-      if(age>this.timeoutFor(job)){await this.refund(job.id,'failed','Video generation timed out. Credits were refunded.',null);continue;}
-      this.tasks.add(job.id);
-      Promise.resolve().then(()=>this.exclusive(db,job,fresh=>this.pollJob(db,client,fresh))).catch(async error=>{
-        // Logged once per distinct message, not on every 5-second poll.
-        const key=job.id+':'+error.message;
-        if(!this.loggedPollErrors.has(key)){this.loggedPollErrors.add(key);if(this.loggedPollErrors.size>500)this.loggedPollErrors.clear();
-          this.log(job,'job.poll_failed',error.message,errorDetails(error),'warn');}
-        // Poll/download failures keep the saved operation for another read.
-        // No new generation is submitted while waiting for the original job.
-        await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",
-          ['Waiting for the video service. Your generation will resume automatically.',job.id]).catch(()=>{});
-      }).finally(()=>this.tasks.delete(job.id));
+      this.tasks.add(job.id);this.pollTasks.add(job.id);
+      // The budget is shared across all provider queues using this pool. Never
+      // acquire an advisory-lock connection while waiting for a polling slot.
+      runVideoPoll(db,()=>this.exclusive(db,job,async fresh=>{
+        const stamp=fresh.submitted_at||fresh.created_at;
+        const age=Date.now()-(stamp instanceof Date?stamp.getTime():Date.parse(String(stamp).replace(' ','T')+'Z'));
+        if(age>this.timeoutFor(fresh))return this.refund(fresh.id,'failed','Video generation timed out. Credits were refunded.',null);
+        try{await this.pollJob(db,client,fresh);}
+        catch(error){
+          this.recordPollError(fresh,error);
+          // Set the warning under the same per-job lock; a successful poll
+          // on another worker cannot race with an obsolete warning write.
+          await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",
+            ['Waiting for the video service. Your generation will resume automatically.',fresh.id]).catch(()=>{});
+        }
+      })).catch(error=>this.recordPollError(job,error))
+        .finally(()=>{this.tasks.delete(job.id);this.pollTasks.delete(job.id);});
     }
+  }
+  recordPollError(job,error){
+    const key=job.id+':'+error.message;
+    if(!this.loggedPollErrors.has(key)){this.loggedPollErrors.add(key);if(this.loggedPollErrors.size>500)this.loggedPollErrors.clear();
+      this.log(job,'job.poll_failed',error.message,errorDetails(error),'warn');}
   }
   // Hostinger can run more than one worker process. Polling, retries and the
   // HD-enhancement step must happen once per job, so each poll holds a
@@ -199,7 +208,7 @@ class VercelQueue {
     else throw Object.assign(new Error('The video status was temporarily unavailable.'),{retryable:true});
   }
   async markProcessing(db,job) {
-    await db.execute("UPDATE generations SET status='processing',updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[job.id]);
+    await db.execute("UPDATE generations SET status='processing',error_message=NULL,updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[job.id]);
   }
   async complete(db,job,output) {
     // Generated images go to cloud storage when enabled (the BLOB keeps a tag).
