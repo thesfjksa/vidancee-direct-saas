@@ -65,7 +65,8 @@ class Api888Client {
   async catalog(){
     const catalog=await this.models();
     const {CURRENT_SEEDANCE_IDS,SEEDANCE25_DYNAMIC_IDS,RECENT_SEEDANCE25_IDS}=require('../api888_models.js');
-    if(!catalog.data.some(model=>(CURRENT_SEEDANCE_IDS.includes(model.id)||SEEDANCE25_DYNAMIC_IDS.includes(model.id)||RECENT_SEEDANCE25_IDS.includes(model.id))))return catalog;
+    const {isMiniWool}=require('../api888_mini_wool.js');
+    if(!catalog.data.some(({id})=>CURRENT_SEEDANCE_IDS.includes(id)||SEEDANCE25_DYNAMIC_IDS.includes(id)||RECENT_SEEDANCE25_IDS.includes(id)||isMiniWool(id)))return catalog;
     return {...catalog,pricing:await this.pricing(),pricingCheckedAt:new Date().toISOString()};
   }
   async pricing(){

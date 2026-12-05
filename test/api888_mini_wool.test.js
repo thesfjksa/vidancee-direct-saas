@@ -41,3 +41,25 @@ test('reject invalid clip duration or audio without visuals before charging',()=
  assert.throws(()=>validateReferences(m,{videos:[mp4(8),mp4(8)]}),/15 seconds/);
  assert.throws(()=>validateReferences(m,{videos:[mp4(3)],audios:[wav(8),wav(8)]}),/15 seconds/);
 });
+
+test('Mini Wool-only accounts import the live constant-tier price with video and audio options',async()=>{
+ const id=ids[0],client=new Api888Client();
+ client.models=async()=>({data:[{id}]});
+ client.pricing=async()=>({success:true,group_ratio:{default:1},data:[{
+  model_name:id,quota_type:1,model_price:.4,enable_groups:['default'],billing_mode:'tiered_expr',billing_expr:'tier("base",0.40)',
+ }]});
+ const catalog=await client.catalog();
+ const [model]=api888MediaModels(catalog);
+ assert.equal(model.options.adapterSupported,true);
+ assert.equal(quoteApi888(asModel(model),{duration:15}).sourceCny,.4);
+ assert.equal(model.options.referenceCapabilities.video.max,3);
+ assert.equal(model.options.referenceCapabilities.audio.max,3);
+ const [row]=catalog.pricing.data;
+ for(const expr of ['tier("base",0.41)','tier("base",0.40 * u("seconds"))','tier("high",0.40)']){
+  row.billing_expr=expr;
+  assert.equal(api888MediaModels(catalog)[0].options.adapterSupported,false);
+ }
+ row.billing_expr='tier("base",0.40)';
+ row.enable_groups=['special'];
+ assert.equal(api888MediaModels(catalog)[0].options.adapterSupported,false);
+});

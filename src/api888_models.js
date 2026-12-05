@@ -520,6 +520,14 @@ function seedance25LiveRate(pricing,id){
   const rate=Number(match?.[1]);
   return Number.isFinite(rate)&&rate>0&&rate<=10000&&typeof row.model_price==='number'&&Math.abs(rate-row.model_price)<1e-9?rate:null;
 }
+function matchesFixedSeedanceBilling(row,modelId){
+  if(!row.billing_mode&&!row.billing_expr)return true;
+  if(!isMiniWool(modelId)||row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string')return false;
+  // These exact SKUs publish a constant tier. Parse only a single literal
+  // amount and require it to match the independently published model price.
+  const match=row.billing_expr.match(/^\s*tier\(\s*"base"\s*,\s*(\d+(?:\.\d+)?)\s*\)\s*$/);
+  return Boolean(match)&&Number(match[1])===row.model_price;
+}
 function applySeedanceLivePrice(model,live){
   const current=CURRENT_SEEDANCE[model.providerModelId];
   const fixed=current?current.billing==='job':RECENT_SEEDANCE25_IDS.includes(model.providerModelId)||isMiniWool(model.providerModelId);
@@ -530,7 +538,7 @@ function applySeedanceLivePrice(model,live){
     const rows=Array.isArray(pricing?.data)?pricing.data.filter(row=>row?.model_name===model.providerModelId):[];
     const row=rows[0];
     if(pricing?.success===true&&pricing.group_ratio?.default===1&&rows.length===1&&row.quota_type===1&&
-      !row.billing_mode&&!row.billing_expr&&Array.isArray(row.enable_groups)&&row.enable_groups.includes('default')&&
+      matchesFixedSeedanceBilling(row,model.providerModelId)&&Array.isArray(row.enable_groups)&&row.enable_groups.includes('default')&&
       typeof row.model_price==='number'&&Number.isFinite(row.model_price)&&row.model_price>0&&row.model_price<=10000)rate=row.model_price;
   }else if(model.providerModelId==='mm-sd2.5-720p-v1'){
     // This reviewed legacy SKU publishes per-second billing in its description,

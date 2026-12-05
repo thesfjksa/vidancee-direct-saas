@@ -4,6 +4,7 @@
 // response to the imported rows. Never reveals the provider API key, never
 // guesses price/transport for unknown models and never modifies MySQL.
 const {api888MediaModels}=require('./api888_models.js');
+const {MINI_WOOL}=require('./api888_mini_wool.js');
 
 // Exact model IDs, not fuzzy “Seedance” matches: the 888API account-scoped
 // /v1/models response decides which are currently available to this key.
@@ -16,6 +17,7 @@ const MULTIMODAL_SEEDANCE_IDS=[
   'seedance2.5-vip-30-10-10',
   'seedance-2.5-G2-V',
   'seedance-2.5-g5-v2',
+  ...Object.keys(MINI_WOOL),
 ];
 
 
@@ -46,7 +48,7 @@ function auditApi888Import(live,stored=[]){
       row.mediaType!==entry.mediaType?'Media type mismatch':
       row.available!==true?'Not marked available after sync':
       row.enabled!==true?'Disabled in Admin':
-      row.adapterSupported!==true?'No verified CMM Tools adapter':
+      row.adapterSupported!==true?(row.setupReason||'No verified CMM Tools adapter'):
       !row.ready?(row.setupReason||'Missing valid source pricing or request contract'):
       'Ready to offer if provider and customer access are enabled';
     details.push({id,mediaType:entry.mediaType,inDatabase:Boolean(row),
@@ -77,7 +79,7 @@ function auditApi888Import(live,stored=[]){
       incorrect_media_type:'The saved model is misclassified. Correct the import mapping before enabling paid generation.',
       disabled_in_admin:'Enable this specific model in Admin only after verifying its capability and pricing.',
       adapter_not_implemented:'The provider lists this model but CMM Tools has no verified request adapter. Keep Admin-only pending implementation.',
-      saved_adapter_metadata_outdated:'The provider lists a supported model, but the saved adapter flag is stale. Re-import only after database writes work.',
+      saved_adapter_metadata_outdated:row?.setupReason||'The provider lists a supported model, but the saved adapter flag is stale. Re-import models and prices.',
       unready_pricing_or_contract:'Inspect saved price and contract; do not force a paid generation.',
       ready_for_enabled_customer:'Available in CMM Tools when the 888API source and this customer account are enabled.',
     }[state];

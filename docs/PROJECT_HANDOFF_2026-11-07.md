@@ -1032,3 +1032,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 - New neutral **Latest Models** group; provider public status feed supplies 24-hour success rate and P95 latency, never invented values. Public pricing catalog has 21 video entries; sync verifies exact model access using separate Video and Seedance Video keys. Actual USD per quota credit must be configured; never assume quota denomination is cash.
 - Implemented durable v2 receipt polling and no automatic resubmission of an ambiguous paid request. The first implementation supports text/image references conservatively; unimplemented audio/video references are not advertised.
 - Verification: focused catalog, billing, receipt and picker tests pass; full local suite before the last focused edits passed 782 tests, with one unrelated public image-download networking failure and two skipped tests. No paid generation or authenticated upstream access tested (keys not configured). Deployment pending CI and merge.
+
+## 6 December 2026 — 888API Mini Wool live price import
+
+- The production audit returned the exact 480p Mini Wool SKU but its saved record remained unsupported. Confirmed the public default-group row uses a constant `tier("base",0.40)` billing expression which the flat-price importer previously rejected.
+- Accept the matching numeric constant tier for the existing Mini Wool SKUs only. Fetch live pricing for accounts that list only those SKUs, and show both in the exact-model audit with the saved setup reason.
+- Regression coverage verifies fixed price and native video/audio capabilities, rejects mismatched and variable expressions, and retains the default-group check. A successful deployment and authenticated catalog import are needed to verify customer visibility. No paid generation or live catalog mutation was performed during implementation.
