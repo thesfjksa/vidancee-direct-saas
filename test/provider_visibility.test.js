@@ -62,7 +62,7 @@ test('customer catalog removes every hidden provider while preserving the Admin 
   const start = source.indexOf('async function customerMediaCatalog(');
   const end = source.indexOf('async function api888StudioCatalog(', start);
   let seen;
-  const context = { visibleProviderAccess, isRetiredModel: () => false,
+  const context = { visibleProviderAccess, isRetiredModel: () => false, isOmniBiuModel: require('../src/omnibiu_live').isOmniBiuModel,
     applyModelNames: (studio, models) => models,
     sourceMediaCatalog: async access => { seen = access; return { video: PROVIDERS.filter(key => access[key]).map(id => ({ id })), image: [] }; } };
   vm.createContext(context); vm.runInContext(source.slice(start, end), context);
