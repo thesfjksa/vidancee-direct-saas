@@ -49,14 +49,25 @@ const FAMILIES=[
   ['final_family_wan','Wan',id=>id.startsWith('final_wan_')],
 ];
 const familyById=new Map(FAMILIES.map(([id,label,matches])=>[id,{label,matches}]));
+// Retain old mixed-billing aliases for saved jobs and API clients. New
+// customer selections always pin the requested billing contract.
+const BILLING_TABS=[['fixed','videos','per_request','Fixed'],['per_second','seconds','per_second','Per second']];
+for(const [id,label,matches] of FAMILIES){
+  for(const [suffix,unit] of BILLING_TABS)
+    familyById.set(id+'_'+suffix,{label,matches:route=>matches(route)&&byPublicId.get(route)?.billing===unit});
+}
 const isEveFamily=id=>familyById.has(id);
 const isEveModel=id=>byPublicId.has(id)||isEveFamily(id);
 const eveFamilyContains=(family,route)=>byPublicId.has(route)&&Boolean(familyById.get(family)?.matches(route));
 
-function groupEveCatalog(routes) {
+function groupEveCatalog(routes,{splitBilling=false}={}) {
   const union=values=>[...new Set(values)];
   const max=values=>Math.max(0,...values.map(Number).filter(Number.isFinite));
-  return FAMILIES.flatMap(([id,label,matches])=>{
+  const groups=splitBilling?FAMILIES.flatMap(([id,label])=>BILLING_TABS.map(([suffix,unit,billingMode,caption])=>{
+    const alias=id+'_'+suffix;
+    return [alias,label+' · '+caption,familyById.get(alias).matches,billingMode,suffix];
+  })):FAMILIES;
+  return groups.flatMap(([id,label,matches,billingMode,billingTab])=>{
     const rows=routes.filter(row=>matches(row.id));
     if(!rows.length)return [];
     const resolutions=union(rows.flatMap(row=>row.resolutions.map(r=>r.id))).map(r=>({
@@ -74,6 +85,7 @@ function groupEveCatalog(routes) {
         needsImage:caps.length>0&&caps.every(c=>c.needsImage===true)};
     }
     return [{id,label,dynamicCost:true,eveFamily:true,routeCount:rows.length,
+      ...(billingMode?{billingMode,billingTab}:{}),
       defaultResolution:resolutions.some(r=>r.id==='720p')?'720p':resolutions[0].id,
       defaultDuration:durations.some(d=>d.seconds===5)?5:durations[0].seconds,
       resolutions,durations,aspectRatios:union(rows.flatMap(r=>r.aspectRatios)),

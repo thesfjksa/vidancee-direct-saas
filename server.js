@@ -686,7 +686,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('eveapis',()=>publicProviderCatalog('eveapis',{
       transform:model=>freshEveModel(model,settings.eveapisApiKey)?model:{...model,resolutions:[]},
     }));
-    video.push(...groupEveCatalog(catalog.video));
+    video.push(...groupEveCatalog(catalog.video,{splitBilling:true}));
   }
   if(access.omnibiu && providerSettings.omnibiu?.active){
     const settings=await getProviderSettings();

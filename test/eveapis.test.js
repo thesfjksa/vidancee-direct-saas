@@ -197,3 +197,27 @@ test('Final groups routes into six public aliases and selects a single compatibl
   assert.equal(selectEveRoute('final_family_wan',models,{duration:5,resolution:'1080p',previewVideoSeconds:[3.1]},{forQuote:true}).quote.sourceCny,3.15);
   assert.throws(()=>selectEveRoute('final_family_seedance_2_0_mini',models,{duration:5,resolution:'720p',previewVideoSeconds:[3]},{forQuote:true}),/No available route/);
 });
+
+test('Final billing tabs publish only matching route capabilities and pin billing through routing',()=>{
+  const {groupEveCatalog,selectEveRoute,eveFamilyContains}=require('../src/eveapis_models');
+  const routes=models.map(model=>({id:model.publicModelId,label:model.label,capabilities:model.referenceCapabilities,
+    resolutions:model.resolutions.map(id=>({id,durations:model.durations.map(seconds=>({seconds}))})),
+    aspectRatios:model.aspectRatios,promptMaxChars:20000}));
+  const groups=groupEveCatalog(routes,{splitBilling:true});
+  const fixed=groups.find(g=>g.id==='final_family_wan_fixed');
+  const seconds=groups.find(g=>g.id==='final_family_wan_per_second');
+  assert.equal(fixed.billingMode,'per_request');
+  assert.equal(seconds.billingMode,'per_second');
+  assert.equal(fixed.billingTab,'fixed');
+  assert.equal(seconds.billingTab,'per_second');
+  assert.equal(fixed.resolutions.some(r=>r.id==='1080p'),false);
+  assert.equal(seconds.resolutions.some(r=>r.id==='1080p'),true);
+  assert.equal(groups.some(g=>g.id==='final_family_seedance_2_5_flash_fixed'),false);
+  assert.equal(groups.some(g=>g.id==='final_family_seedance_2_0_mini_per_second'),false);
+  assert.equal(eveFamilyContains(fixed.id,'final_wan_3_0_per_second'),false);
+  assert.equal(eveFamilyContains(seconds.id,'final_wan_3_0'),false);
+  assert.equal(selectEveRoute(fixed.id,models,{duration:5,resolution:'480p'}).quote.sourceCny,2.5);
+  assert.equal(selectEveRoute(seconds.id,models,{duration:5,resolution:'480p'}).quote.sourceCny,.75);
+  assert.equal(selectEveRoute(seconds.id,models,{duration:30,resolution:'480p'}).model.providerModelId,'wan3-second');
+  assert.throws(()=>selectEveRoute(fixed.id,models,{duration:5,resolution:'1080p'}),/No available route/);
+});
