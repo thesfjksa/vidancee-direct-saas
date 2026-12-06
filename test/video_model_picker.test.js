@@ -5,37 +5,40 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 
 const studio=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
-test('Video Studio renders MiniMax and Dope together in a flat model list',()=>{
-  const start=studio.indexOf('function rebuildCustomSelect(id){');
-  const end=studio.indexOf('function syncCustomSelect(id){',start);
-  assert.ok(start>0&&end>start);
+test('Video Studio groups only MiniMax Variants and leaves other sources flat',()=>{
+  const start=studio.indexOf('function rebuildCustomSelect(id){'),end=studio.indexOf('function syncCustomSelect(id){',start);
   const models=[
     {value:'minimax_h3',textContent:'MiniMax H3 Base'},
     {value:'minimax_h3_cinematic',textContent:'MiniMax H3 Cinematic'},
+    {value:'minimax_h3_origin',textContent:'MiniMax H3 Origin'},
     {value:'minimax_beast',textContent:'Minimax Beast'},
+    {value:'cmmtools_origin_2_0',textContent:'CMMTools Origin 2.0'},
+    {value:'latest_61adf63b61dd21f06c9ca00b',textContent:'MiniMax H3'},
+    {value:'latest_123',textContent:'Kling'},
+    {value:'newmodel_abc',textContent:'Magi'},
+    {value:'final_family_wan_fixed',textContent:'Wan · Fixed'},
+    {value:'final_family_wan_per_second',textContent:'Wan · Per second'},
     {value:'dope_seedance_2_0_mini_720p',textContent:'Seedance Mini · Dope'},
+    {value:'other_minimax',textContent:'Custom model name'},
   ];
   let markup='',sorted=false;
-  const options={
-    querySelector:()=>null,
-    querySelectorAll:()=>[],
-    insertAdjacentHTML:(_position,html)=>{markup=html;},
-  };
-  const menu={querySelector:selector=>selector.includes('.model-picker-options')?options:null};
-  const wrap={querySelector:selector=>selector==='.custom-select-menu'?menu:null,classList:{toggle(){}}};
-  const select={options:models,selectedIndex:2,closest:()=>wrap};
-  const ctx=vm.createContext({
-    $:()=>select,customSelectSearchable:id=>id==='model',syncCustomSelect(){},
-    modelPickerOptionHtml:(_id,model,index,selected)=>'<button data-index="'+index+'" aria-selected="'+selected+'">'+model.textContent+'</button>',
-    sortDopePerformanceOptions:root=>{assert.equal(root,options);sorted=true;},
-  });
-  vm.runInContext(studio.slice(start,end),ctx);
-  ctx.rebuildCustomSelect('model');
-  assert.equal((markup.match(/<button /g)||[]).length,models.length);
-  assert.doesNotMatch(markup,/<details|<summary/);
-  for(const model of models)assert.ok(markup.includes(model.textContent));
-  assert.match(markup,/data-index="2" aria-selected="true">Minimax Beast/);
-  assert.equal(sorted,true,'The flat list still uses the performance sorter');
+  const options={querySelector:()=>null,querySelectorAll:()=>[],insertAdjacentHTML:(_p,html)=>{markup=html;}};
+  const menu={querySelector:s=>s.includes('.model-picker-options')?options:null};
+  const wrap={querySelector:s=>s==='.custom-select-menu'?menu:null,classList:{toggle(){}}};
+  const select={options:models,selectedIndex:3,closest:()=>wrap};
+  const ctx=vm.createContext({$:()=>select,customSelectSearchable:()=>true,syncCustomSelect(){},
+    modelPickerSource:(_,i)=>i===11?{pickerGroup:'minimax'}:null,
+    modelPickerOptionHtml:(_id,m,i,selected)=>'<button data-index="'+i+'" aria-selected="'+selected+'">'+m.textContent+'</button>',
+    sortDopePerformanceOptions:root=>{assert.equal(root,options);sorted=true;}});
+  vm.runInContext(studio.slice(start,end),ctx);ctx.rebuildCustomSelect('model');
+  assert.equal((markup.match(/<details/g)||[]).length,1);
+  assert.match(markup,/data-group-label="Minimax Variants"/);
+  const [group,flat]=markup.split('</details>');
+  for(const i of [1,2,3,11])assert.ok(group.includes(models[i].textContent));
+  for(const i of [6,7,8,9,10])assert.ok(flat.includes(models[i].textContent));
+  assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[1,2,3,11,6,7,8,9,10]);
+  assert.match(group,/data-index="3" aria-selected="true">Minimax Beast/);
+  assert.equal(sorted,true);
 });
 
 test('Dope quote failures show a retry action rather than at-submit credits',()=>{
@@ -301,7 +304,7 @@ test('Retired New models are excluded even from a stale video picker catalog',()
   const start=studio.indexOf('function rebuildCustomSelect(id){');
   const end=studio.indexOf('function syncCustomSelect(id){',start);
   const models=[
-    {value:'minimax_h3',textContent:'MiniMax'},
+    {value:'normal',textContent:'Normal'},
     {value:'new_sd25_abcdef123456',textContent:'Custom admin name'},
     {value:'dope_seedance_2_0_mini_720p',textContent:'Dope'},
     {value:'new_sd20_123456abcdef',textContent:'Seedance 2.0'},
@@ -382,23 +385,17 @@ test('Retired New and Newly Listed models stay absent even from stale picker dat
   assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[0]);
 });
 
-test('Latest Models groups only selected OpenPix routes and leaves legacy models flat',()=>{
+test('OpenPix, Final and New models are no longer separate submenus',()=>{
  const start=studio.indexOf('function rebuildCustomSelect(id){'),end=studio.indexOf('function syncCustomSelect(id){',start);
  let markup='';
  const options={querySelector:()=>null,querySelectorAll:()=>[],insertAdjacentHTML:(_p,html)=>markup=html};
  const menu={querySelector:s=>s.includes('.model-picker-options')?options:null};
  const wrap={querySelector:s=>s==='.custom-select-menu'?menu:null,classList:{toggle(){}}};
- const select={options:[{value:'minimax_h3',textContent:'Existing'},{value:'latest_123',textContent:'Kling 4.0 Flash'},{value:'latest_456',textContent:'Magi 2'},{value:'huiqu_old',textContent:'Retired'}],selectedIndex:1,closest:()=>wrap};
+ const select={options:[{value:'normal',textContent:'Existing'},{value:'latest_123',textContent:'Kling'},{value:'newmodel_456',textContent:'Magi'},{value:'final_family_wan_fixed',textContent:'Wan Fixed'},{value:'huiqu_old',textContent:'Retired'}],selectedIndex:1,closest:()=>wrap};
  const ctx=vm.createContext({$:()=>select,customSelectSearchable:()=>true,syncCustomSelect(){},modelPickerOptionHtml:(_id,m,i)=>'<button data-index="'+i+'">'+m.textContent+'</button>'});
  vm.runInContext(studio.slice(start,end),ctx);ctx.rebuildCustomSelect('model');
- assert.match(markup,/<details[^>]*data-group-label="Latest Models"/);
- assert.match(markup,/<summary class="model-picker-group-header">/);
- assert.match(markup,/class="model-picker-group-name">Latest Models/);
- assert.match(markup,/class="model-picker-group-count">2 models/);
- assert.match(markup,/class="model-picker-group-chevron"/);
- assert.match(markup,/class="model-picker-group-icon"/);
- const [group,flat]=markup.split('</details>');
- assert.match(group,/Kling 4.0 Flash/);assert.match(group,/Magi 2/);assert.match(flat,/Existing/);assert.doesNotMatch(markup,/Retired/);
+ assert.doesNotMatch(markup,/<details|Retired/);
+ assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[0,1,2,3]);
 });
 
 test('selecting OpenPix MiniMax H3 resets the picker to 30s at 672p',()=>{
@@ -448,36 +445,25 @@ test('recommended filter is independent of personal favorites and combines with 
   wrap.dataset.recommendedOnly='false';wrap.dataset.favoritesOnly='true';ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[true,false,false]);
 });
 
-test('Final billing tab handler does not swallow model or favorite clicks',()=>{
-  const start=studio.indexOf("menu.addEventListener('click',e=>{\n      // The picker wrapper");
+test('model and favorite clicks still select the correct option after flattening',()=>{
+  const start=studio.indexOf("menu.addEventListener('click',e=>{\n      const star=");
   const end=studio.indexOf('\n    });',start);
   assert.ok(start>=0&&end>start);
-  let click,filters=0,quotes=0,changes=0,closed=0,favorites=0;
-  const wrap={dataset:{finalBillingTab:'fixed'},querySelector:()=>({value:''}),classList:{remove(){}}};
+  let click,changes=0,closed=0,favorites=0;
+  const wrap={classList:{remove(){}}};
   const menu={open:true,addEventListener:(_type,handler)=>{click=handler;},close(){closed++;this.open=false;}};
   const select={selectedIndex:0,dispatchEvent(){changes++;}};
   const ctx=vm.createContext({menu,wrap,select,id:'model',trigger:{setAttribute(){}},
-    HTMLDialogElement:Object,Event:class{},syncCustomSelect(){},
-    filterCustomSelectOptions(){filters++;},watchPickerQuotes(){quotes++;},
-    toggleVideoFavorite(){favorites++;}});
+    HTMLDialogElement:Object,Event:class{},syncCustomSelect(){},toggleVideoFavorite(){favorites++;}});
   vm.runInContext(studio.slice(start,end)+'\n    });',ctx);
-  const option={dataset:{index:'3'}};
-  const tab={dataset:{finalBillingTab:'per_second'}};
-  const star={dataset:{modelId:'final_family_wan_fixed'}};
+  const option={dataset:{index:'3'}},star={dataset:{modelId:'final_family_wan_fixed'}};
   const event=kind=>({stopPropagation(){},target:{closest(selector){
-    // The old unrestricted selector matches the wrapper for all clicks.
-    if(selector==='[data-final-billing-tab]')return kind==='tab'?tab:wrap;
-    if(selector==='button[data-final-billing-tab]')return kind==='tab'?tab:null;
     if(selector==='.video-model-favorite')return kind==='favorite'?star:null;
     if(selector==='.custom-select-option')return kind==='model'?option:null;
     return null;
   }}});
-  click(event('tab'));
-  assert.equal(wrap.dataset.finalBillingTab,'per_second');
-  assert.equal(filters,1);assert.equal(quotes,1);assert.equal(changes,0);
   click(event('favorite'));
-  assert.equal(favorites,1);assert.equal(filters,1);assert.equal(changes,0);
+  assert.equal(favorites,1);assert.equal(changes,0);
   click(event('model'));
-  assert.equal(select.selectedIndex,3);assert.equal(changes,1);
-  assert.equal(closed,1);assert.equal(filters,1);
+  assert.equal(select.selectedIndex,3);assert.equal(changes,1);assert.equal(closed,1);
 });

@@ -20,15 +20,15 @@ test('cartoon styles shape the provider prompt but not the stored prompt', () =>
   assert.match(cartoon.providerPrompt(job()), /^Japanese anime style: .* Scene: A fox cub chases fireflies$/);
   assert.equal(cartoon.providerPrompt({ prompt: 'plain video', generation_options: '{}' }), 'plain video');
   assert.throws(() => cartoon.normalizeCartoonRequest({ cartoonStyle: 'oil', model: 'minimax_h3' }), /Choose a cartoon style/);
-  assert.deepEqual(cartoon.normalizeCartoonRequest({ cartoonStyle: 'anime', model: 'minimax_h3' }), { studio: 'cartoon', cartoonStyle: 'anime' });
+  assert.deepEqual(cartoon.normalizeCartoonRequest({ cartoonStyle: 'anime', model: 'minimax_h3_cinematic' }), { studio: 'cartoon', cartoonStyle: 'anime' });
   // Old Seedance ids are gone; Seedance Lite now uses sl_* (Sluice).
   assert.throws(() => cartoon.normalizeCartoonRequest({ cartoonStyle: 'clay', model: 'seedance_2.5' }), /supports Seedance Lite and MiniMax H3/);
   assert.throws(() => cartoon.normalizeCartoonRequest({ cartoonStyle: 'anime', model: 'argo_wan_3' }), /supports Seedance Lite and MiniMax H3/);
   assert.throws(() => cartoon.normalizeCartoonRequest({ cartoonStyle: 'anime', model: 'seedance_2_0_mini' }), /supports Seedance Lite and MiniMax H3/);
   assert.equal(cartoon.looksOutOfCredits(new Error('HTTP 402')), true);
   assert.equal(cartoon.looksOutOfCredits(new Error('Network timeout')), false);
-  const config = cartoon.publicCartoonConfig(true, [{ id: 'seedance_2.5' }, { id: 'minimax_h3' }]);
-  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3']);
+  const config = cartoon.publicCartoonConfig(true, [{ id: 'seedance_2.5' }, { id: 'minimax_h3' }, { id: 'minimax_h3_cinematic' }]);
+  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3_cinematic']);
   assert.equal(config.styles.length, 5);
   assert.equal(JSON.stringify(config).includes('directive'), false);
 });
@@ -72,19 +72,19 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   const config = await (await fetch(origin + '/api/config')).json();
   assert.equal(config.cartoon.enabled, true);
   assert.deepEqual(config.cartoon.styles.map(s => s.id), ['3d', 'anime', '2d', 'clay', 'comic']);
-  assert.deepEqual(config.cartoon.pricing.map(m => m.id), ['minimax_h3', 'minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
+  assert.deepEqual(config.cartoon.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
   // Video Studio lists MiniMax H3 (ArgoLink and Higgsfield are not configured here); Seedance Lite is gone.
-  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3', 'minimax_h3_cinematic', 'minimax_h3_origin', 'cmmtools_origin_2_0', 'minimax_beast']);
+  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
   assert.equal(config.pricing.some(m => m.id === 'seedance_2_0_mini'), false);
 
-  assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3', duration: 10, aspectRatio: '9:16', cartoonStyle: 'watercolor' })).status, 400);
+  assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_cinematic', duration: 10, aspectRatio: '9:16', cartoonStyle: 'watercolor' })).status, 400);
   assert.equal((await post({ prompt: 'A dragon', model: 'seedance_2.5', duration: 10, aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 400);
   assert.equal((await post({ prompt: 'A dragon', model: 'seedance_2.5', duration: 10, aspectRatio: '9:16' })).status, 400);
   assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_origin_standard', duration: 4, resolution: '480p', aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 404);
   assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_origin_standard', duration: 4, resolution: '480p', aspectRatio: '9:16' })).status, 404);
-  assert.equal((await post({ prompt: 'A dragon', model: 'cmmtools_origin_2_0', duration: 4, resolution: '480p', aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 400);
+  assert.equal((await post({ prompt: 'A dragon', model: 'cmmtools_origin_2_0', duration: 4, resolution: '480p', aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 404);
   assert.equal(inserted, null);
-  const ok = await post({ prompt: 'A dragon learns to fly', model: 'minimax_h3', duration: 10, resolution: '768p', aspectRatio: '9:16', cartoonStyle: 'clay' });
+  const ok = await post({ prompt: 'A dragon learns to fly', model: 'minimax_h3_cinematic', duration: 10, resolution: '768p', aspectRatio: '9:16', cartoonStyle: 'clay' });
   assert.equal(ok.status, 201);
   assert.equal(ok.data.generation.prompt, 'A dragon learns to fly');
   assert.deepEqual(JSON.parse(inserted[13]), { studio: 'cartoon', cartoonStyle: 'clay' });
@@ -96,14 +96,15 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   assert.ok(require('../src/pricing.js').getCost('seedance_2_0_mini',10,'768p')>0); // Old queued jobs remain readable.
 
   // The same model from Video Studio: no cartoon style on the job, and it goes to vgenv too.
-  const plain = await post({ prompt: 'A dragon over the sea', model: 'minimax_h3', duration: 10, resolution: '768p', aspectRatio: '16:9' });
+  const plain = await post({ prompt: 'A dragon over the sea', model: 'minimax_h3_cinematic', duration: 10, resolution: '768p', aspectRatio: '16:9' });
   assert.equal(plain.status, 201);
-  const duplicate = await post({ prompt: 'A dragon over the sea', model: 'cmmtools_origin_2_0', duration: 4, resolution: '480p', aspectRatio: '16:9' });
-  assert.equal(duplicate.status, 201);
-  assert.equal(inserted[5], 'cmmtools_origin_2_0');
-  assert.equal(inserted[2], 'vgenv');
+  const previousPlain=inserted;
+  for(const model of ['cmmtools_origin_2_0','minimax_h3',require('../src/openpix_catalog').publicId('MiniMax-H3')]){
+    const removed=await post({prompt:'A dragon',model,duration:4,resolution:'480p',aspectRatio:'16:9'});
+    assert.equal(removed.status,404);
+    assert.equal(inserted,previousPlain);
+  }
   assert.equal(JSON.parse(inserted[13] || '{}').studio, undefined);
-  assert.equal(inserted[2], 'vgenv');
 
   // The long-video price is fetched before taking any customer credits.
   const { VgenvClient } = require('../src/provider/vgenv.js');

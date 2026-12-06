@@ -320,7 +320,7 @@ async function listProviderModels(provider, { mediaType = '', enabledOnly = fals
     .map(row => serializeProviderModel(row));
 }
 
-async function getProviderModelByPublicId(provider, publicModelId, mediaType) {
+async function getProviderModelByPublicId(provider, publicModelId, mediaType, { allowRetired = false } = {}) {
   const db = getPool();
   const api888=provider==='api888';
   const [rows] = await db.execute(
@@ -332,7 +332,7 @@ async function getProviderModelByPublicId(provider, publicModelId, mediaType) {
   const row=rows[0];
   if(api888&&(!row||row.media_type!=='video'||!isListedApi888Model(row.provider_model_id)))return null;
   const found=row ? serializeProviderModel(row) : null;
-  return found && !isRetiredModel(found) ? found : null;
+  return found && (allowRetired || !isRetiredModel(found)) ? found : null;
 }
 
 async function quarantineProviderUtilityModels(provider) {

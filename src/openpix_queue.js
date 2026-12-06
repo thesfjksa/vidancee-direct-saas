@@ -53,7 +53,7 @@ class OpenPixQueue extends VercelQueue{
     await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
   }
   async submit(db,job,client){
-    const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video');
+    const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video',{allowRetired:true});
     if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==options.model.openpix.credential)throw Error('Model access changed. Try again.');
     let rows;
     try{rows=await this.models(client);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}

@@ -20,7 +20,7 @@ test('retire all AIVID Premium model IDs while preserving other providers',()=>{
     assert.equal(isRetiredModel(id),true,id);
     assert.equal(isRetiredModel({publicModelId:id,label:'Custom Admin name'}),true,id);
   }
-  for(const id of ['minimax_h3','minimax_h3_origin','minimax_beast',
+  for(const id of ['minimax_h3_cinematic','minimax_h3_origin','minimax_beast',
     'dope_seedance_2_0_mini_720p','longai_seedance_2_0_mini','api888_doubao_seedance_2_0_mini']){
     assert.equal(isRetiredModel(id),false,id);
   }
@@ -42,4 +42,17 @@ test('EveAPIs fixed-price Mini is not the retired CMM Mini despite matching upst
   assert.equal(isRetiredModel({...eve,publicModelId:'other_model'}),true);
   assert.equal(isRetiredModel({...eve,label:'CMM Mini'}),true);
   assert.equal(isRetiredModel('final_family_seedance_2_0_mini_fixed'),false);
+});
+
+test('retire only requested MiniMax models without affecting other variants',()=>{
+  const {publicId}=require('../src/openpix_catalog');
+  for(const id of ['minimax_h3','cmmtools_origin_2_0',publicId('MiniMax-H3')]){
+    assert.equal(isRetiredModel(id),true);
+    assert.equal(isRetiredModel({publicModelId:id,label:'Renamed'}),true);
+  }
+  assert.equal(isRetiredModel({provider:'openpix',providerModelId:'MiniMax-H3',publicModelId:'custom'}),true);
+  assert.equal(isRetiredModel({provider:'other',providerModelId:'MiniMax-H3',publicModelId:'other_h3'}),false);
+  for(const id of ['minimax_h3_origin','minimax_h3_cinematic','minimax_beast'])assert.equal(isRetiredModel(id),false);
+  assert.ok(require('../src/pricing').getCost('minimax_h3',5,'480p')>0);
+  assert.ok(require('../src/pricing').getCost('cmmtools_origin_2_0',5,'480p')>0);
 });

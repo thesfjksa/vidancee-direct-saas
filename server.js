@@ -619,7 +619,7 @@ function applyModelNames(studio,models,names){
     const isNew=m.id.startsWith('new_');
     const override=names[studio+':'+m.id] || (m.id.startsWith('dope_') ? names[studio+':'+storedModelId(m.id)] : isNew?names[studio+':'+storedNewModelId(m.id)]:'');
     const label=typeof override==='string'&&override.trim()?override.trim():m.label;
-    return {...m,label:isNew?customerNewLabel(label):m.id.startsWith('dope_')?customerModelLabel(label):label};
+    return {...m,...(studio==='video'&&(/minimax/i.test(m.label||'')||/^minimax_/i.test(m.id))?{pickerGroup:'minimax'}:{}),label:isNew?customerNewLabel(label):m.id.startsWith('dope_')?customerModelLabel(label):label};
   });
 }
 
