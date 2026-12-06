@@ -332,7 +332,7 @@ test('search expands New, hides nonmatching models, restores collapse and suppor
   const end=studio.indexOf('function modelPickerSource(',start);
   const items=['MiniMax','Seedance 2.5','Wan 3.0'].map(textContent=>({textContent,style:{display:''}}));
   const count={textContent:''};
-  const group={open:false,hidden:false,dataset:{},contains:item=>items.indexOf(item)>0,querySelector:()=>count};
+  const group={open:false,hidden:false,dataset:{groupLabel:'New Models'},contains:item=>items.indexOf(item)>0,querySelector:()=>count};
   let emptyShown=false;
   const wrap={querySelector:s=>s==='.model-picker-new-group'?group:{classList:{toggle:(_s,active)=>{emptyShown=active;}}},
     querySelectorAll:s=>s==='.model-picker-new-group'?[group]:items};
