@@ -132,3 +132,49 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
   assert.equal(refunded.length,1);
   await assert.rejects(queue.pollJob(db,{...client,status:async()=>({id:'another-task',status:'completed'})},accepted),/did not match/);
 });
+
+test('recommended cheaper EveAPIs routes use account-verified prices and route-specific references',()=>{
+  const tiered=(unit,rates)=>Object.entries(rates).map(([resolution,rate],i,entries)=>
+    (i<entries.length-1?'u("resolution") == "'+resolution+'" ? ':'')+
+    'tier("'+resolution+'", u("'+unit+'") * '+(rate/7.3)+')').join(' : ');
+  const fixtures=[
+    ['seedance-2-5-second-line-ms','seconds',{'480p':.22,'720p':.30,'1080p':.45,'4k':.60}],
+    ['seedance-2-0-second-line-ms','seconds',{'480p':.17,'720p':.25,'1080p':.32,'4k':.52}],
+    ['seedance-2-0-second-line-s','seconds',{'480p':.12,'720p':.22,'1080p':.60,'4k':1.40}],
+    ['seedance-2-5-flash-second-line-ms','seconds',{'480p':.16,'720p':.24}],
+    ['seedance-2-5-slow-request-line-a','videos',{'480p':3.70,'720p':4.40}],
+    ['seedance-2-0-480p-720p-request-line-i','videos',{'480p':1.50,'720p':1.50}],
+    ['seedance-2-0-mini-second-line-s','seconds',{'480p':.06,'720p':.10}],
+    ['seedance-2-0-mini-second-line-l','seconds',{'480p':.06,'720p':.12}],
+  ];
+  const live={...pricing,data:fixtures.map(([id,unit,rates])=>pricingRow(id,tiered(unit,rates)))};
+  const allowed={data:fixtures.map(([id])=>({id}))};
+  const rows=modelRows(allowed,live,KEY);
+  assert.equal(rows.length,8);
+  assert.equal(new Set(rows.map(row=>row.publicModelId)).size,8);
+  assert.equal(rows.every(row=>row.publicModelId.startsWith('final_')),true);
+  assert.equal(modelRows({data:[]},live,KEY).length,0);
+  const get=id=>{
+    const row=rows.find(row=>row.providerModelId===id);
+    return serializeProviderModel({provider:'eveapis',provider_model_id:row.providerModelId,
+      public_model_id:row.publicModelId,media_type:row.mediaType,label:row.label,
+      enabled:1,available:1,options_json:JSON.stringify(row.options)});
+  };
+  const ms=get('seedance-2-0-second-line-ms');
+  const s=get('seedance-2-0-second-line-s');
+  const mini=get('seedance-2-0-mini-second-line-s');
+  assert.equal(eveQuote(ms,{duration:10,resolution:'4k',videos:[videoSeconds(3)]}).sourceCny,5.2);
+  assert.equal(eveQuote(s,{duration:10,resolution:'480p',videos:[videoSeconds(3)]}).sourceCny,1.56);
+  assert.throws(()=>eveQuote(ms,{duration:10,videos:[videoSeconds(1)]}),/at least 2/);
+  assert.throws(()=>eveQuote(ms,{duration:10,videos:[videoSeconds(8),videoSeconds(8)]}),/up to 15/);
+  assert.equal(eveQuote(mini,{duration:5,resolution:'480p'}).sourceCny,.3);
+  assert.throws(()=>eveQuote(mini,{duration:5,videos:[videoSeconds(3)]}),/Unsupported video/);
+  assert.throws(()=>eveQuote(mini,{duration:5,previewVideoSeconds:[3]},{forQuote:true}),/Unsupported video/);
+  assert.equal(eveQuote(get('seedance-2-5-slow-request-line-a'),{duration:20,resolution:'480p'}).sourceCny,3.7);
+  assert.equal(eveQuote(get('seedance-2-0-480p-720p-request-line-i'),{duration:10,resolution:'720p'}).sourceCny,1.5);
+  const options={duration:5,resolution:'720p',aspectRatio:'16:9',prompt:'A sunrise'};
+  const ref={mimeType:'image/png',url:'https://example.com/img.png'};
+  assert.deepEqual(evePayload(ms,options,[ref]).reference_images,[ref.url]);
+  assert.equal(evePayload(s,options,[{...ref,role:'start_image'}]).first_frame_image,ref.url);
+  assert.throws(()=>evePayload(ms,options,[{...ref,role:'start_image'}]),/Choose either/);
+});

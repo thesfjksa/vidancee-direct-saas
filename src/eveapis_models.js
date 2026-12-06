@@ -22,6 +22,17 @@ const MODELS=[
   spec('seedance-2-0-second-line-l','seedance_2_0','Seedance 2.0',UHD,5,15,[9,3,3],{ratios:WAN_RATIOS,billing:'seconds',assets:true,frames:true,totalMax:12,lowerResolutionVideoOnly:true}),
   spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  // Lower-cost standard routes: never infer live prices from the docs.
+  spec('seedance-2-5-second-line-ms','seedance_2_5_ms','Seedance 2.5 · Line MS',UHD,4,30,[30,10,10],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
+  spec('seedance-2-0-second-line-ms','seedance_2_0_ms','Seedance 2.0 · Line MS',UHD,4,15,[9,3,3],{billing:'seconds',referenceVideoMax:15,referenceVideoMin:2}),
+  spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
+  spec('seedance-2-5-flash-second-line-ms','seedance_2_5_flash_ms','Seedance 2.5 Flash · Line MS',HD,4,30,[10,5,5],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
+  spec('seedance-2-5-slow-request-line-a','seedance_2_5_slow_a','Seedance 2.5 · Slow Line A',HD,4,30,[20,10,10]),
+  spec('seedance-2-0-480p-720p-request-line-i','seedance_2_0_i','Seedance 2.0 · Line I',HD,4,15,[9,3,3],{needsImage:true}),
+  // Mini's fixed-price route remains unchanged. Do not offer input video on
+  // these per-second Mini routes until the separate input fee can be quoted.
+  spec('seedance-2-0-mini-second-line-s','seedance_2_0_mini_s','Seedance 2.0 Mini · Line S',HD,4,15,[9,0,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12}),
+  spec('seedance-2-0-mini-second-line-l','seedance_2_0_mini_l','Seedance 2.0 Mini · Line L',HD,5,15,[9,0,3],{billing:'seconds',assets:true,ratios:WAN_RATIOS,totalMax:12}),
   spec('wan-3.0','wan_3_0','Wan 3.0',HD,2,30,[10,5,5],{ratios:WAN_RATIOS,frames:true}),
   spec('wan-3.0-prime','wan_3_0_prime','Wan 3.0 Prime',HD,2,30,[10,5,5],{ratios:WAN_RATIOS,frames:true}),
   spec('wan-3.0-pro','wan_3_0_pro','Wan 3.0 Pro',['480p'],4,30,[10,3,3],{ratios:WAN_RATIOS.slice(0,2),needsImage:true,documentedRate:2}),
@@ -86,7 +97,7 @@ function modelRows(account,pricing,key,now=Date.now()) {
       image:{supported:true,max:image,min:0,maxBytes:10*MIB,formats:['jpeg','jpg','png','webp'],
         roles:['image_references',...(spec.frames?['start_image','end_image']:[])]},
       video:{supported:video>0,max:video,min:0,maxBytes:25*MIB,formats:['mp4'],
-        roles:video?['video_references']:[],...(spec.billReferenceVideo?{maxTotalSeconds:15}:{})},
+        roles:video?['video_references']:[],...((spec.referenceVideoMax||spec.billReferenceVideo)?{maxTotalSeconds:spec.referenceVideoMax||15}:{})},
       audio:{supported:audio>0,max:audio,min:0,maxBytes:15*MIB,formats:['mp3','wav'],
         roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage)},
     };
@@ -107,14 +118,19 @@ function freshEveModel(model,key,now=Date.now()) {
     model.eveapis?.credential===keyFingerprint(key)&&now-model.eveapis.checkedAt<PRICE_TTL_MS);
 }
 
-function videoSeconds(input,forQuote) {
+function videoSeconds(input,forQuote,spec) {
   const {mp4Seconds}=require('./vercel_models');
   const files=input.videos||[];
   const values=files.length?files.map(file=>{
     try{return mp4Seconds(file.data);}catch{return null;}
   }):forQuote&&Array.isArray(input.previewVideoSeconds)?input.previewVideoSeconds.map(Number):[];
   if(values.some(seconds=>!Number.isFinite(seconds)||seconds<=0))fail('Use MP4 references with a readable duration.');
-  return values.reduce((sum,seconds)=>sum+seconds,0);
+  if(spec?.referenceVideoMin&&values.some(seconds=>seconds<spec.referenceVideoMin))
+    fail('Each reference video must be at least '+spec.referenceVideoMin+' seconds.');
+  const total=values.reduce((sum,seconds)=>sum+seconds,0);
+  if(spec?.referenceVideoMax&&total>spec.referenceVideoMax)
+    fail('Reference videos can total up to '+spec.referenceVideoMax+' seconds.');
+  return total;
 }
 
 function eveSourcePrice(model,chosen,referenceSeconds=0) {
@@ -147,7 +163,9 @@ function eveQuote(model,input,{forQuote=false}={}) {
   const chosen=selection(model,input);
   validateEveReferences(model,input,{forQuote});
   const spec=byPublicId.get(model.publicModelId);
-  const referenceSeconds=spec.billReferenceVideo?videoSeconds(input,forQuote):0;
+  if(forQuote&&!spec.counts[1]&&Array.isArray(input.previewVideoSeconds)&&input.previewVideoSeconds.length)
+    fail('Unsupported video references for this model.');
+  const referenceSeconds=(spec.billReferenceVideo||spec.referenceVideoMax)?videoSeconds(input,forQuote,spec):0;
   const sourceCny=eveSourcePrice(model,chosen,referenceSeconds);
   return {...chosen,referenceSeconds,sourceCny,cost:cnyToCredits(sourceCny)};
 }
