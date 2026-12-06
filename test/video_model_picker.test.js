@@ -447,3 +447,37 @@ test('recommended filter is independent of personal favorites and combines with 
   ctx.filterCustomSelectOptions(wrap,'MAGI');assert.deepEqual(items.map(x=>x.row.hidden),[true,true,false]);
   wrap.dataset.recommendedOnly='false';wrap.dataset.favoritesOnly='true';ctx.filterCustomSelectOptions(wrap,'');assert.deepEqual(items.map(x=>x.row.hidden),[true,false,false]);
 });
+
+test('Final billing tab handler does not swallow model or favorite clicks',()=>{
+  const start=studio.indexOf("menu.addEventListener('click',e=>{\n      // The picker wrapper");
+  const end=studio.indexOf('\n    });',start);
+  assert.ok(start>=0&&end>start);
+  let click,filters=0,quotes=0,changes=0,closed=0,favorites=0;
+  const wrap={dataset:{finalBillingTab:'fixed'},querySelector:()=>({value:''}),classList:{remove(){}}};
+  const menu={open:true,addEventListener:(_type,handler)=>{click=handler;},close(){closed++;this.open=false;}};
+  const select={selectedIndex:0,dispatchEvent(){changes++;}};
+  const ctx=vm.createContext({menu,wrap,select,id:'model',trigger:{setAttribute(){}},
+    HTMLDialogElement:Object,Event:class{},syncCustomSelect(){},
+    filterCustomSelectOptions(){filters++;},watchPickerQuotes(){quotes++;},
+    toggleVideoFavorite(){favorites++;}});
+  vm.runInContext(studio.slice(start,end)+'\n    });',ctx);
+  const option={dataset:{index:'3'}};
+  const tab={dataset:{finalBillingTab:'per_second'}};
+  const star={dataset:{modelId:'final_family_wan_fixed'}};
+  const event=kind=>({stopPropagation(){},target:{closest(selector){
+    // The old unrestricted selector matches the wrapper for all clicks.
+    if(selector==='[data-final-billing-tab]')return kind==='tab'?tab:wrap;
+    if(selector==='button[data-final-billing-tab]')return kind==='tab'?tab:null;
+    if(selector==='.video-model-favorite')return kind==='favorite'?star:null;
+    if(selector==='.custom-select-option')return kind==='model'?option:null;
+    return null;
+  }}});
+  click(event('tab'));
+  assert.equal(wrap.dataset.finalBillingTab,'per_second');
+  assert.equal(filters,1);assert.equal(quotes,1);assert.equal(changes,0);
+  click(event('favorite'));
+  assert.equal(favorites,1);assert.equal(filters,1);assert.equal(changes,0);
+  click(event('model'));
+  assert.equal(select.selectedIndex,3);assert.equal(changes,1);
+  assert.equal(closed,1);assert.equal(filters,1);
+});

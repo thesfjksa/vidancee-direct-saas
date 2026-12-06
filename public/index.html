@@ -1512,7 +1512,9 @@ function ensureCustomSelect(id){
     });
 
     menu.addEventListener('click',e=>{
-      const billingTab=e.target.closest('[data-final-billing-tab]');
+      // The picker wrapper also stores data-final-billing-tab. Match only
+      // actual tab buttons so normal model and favorite clicks can proceed.
+      const billingTab=e.target.closest('button[data-final-billing-tab]');
       if(billingTab){
         wrap.dataset.finalBillingTab=billingTab.dataset.finalBillingTab;
         filterCustomSelectOptions(wrap,wrap.querySelector('.custom-select-search input')?.value||'');
