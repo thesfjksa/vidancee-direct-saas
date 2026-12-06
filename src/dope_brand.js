@@ -18,7 +18,7 @@ function customerModelLabel(label) {
   return typeof label === 'string' ? label.replace(/wxksai/gi, 'Dope') : label;
 }
 function customerProviderAccess(access = {}) {
-  const { wxksai, puream, omnibiu, ...other } = access;
-  return { ...other, ...(Object.hasOwn(access,'omnibiu')?{newmodel:omnibiu===true}:{}), dope: wxksai === true, ...(Object.hasOwn(access,'puream')?{new:puream===true}:{}) };
+  const { wxksai, puream, omnibiu, eveapis, ...other } = access;
+  return { ...other, ...(Object.hasOwn(access,'eveapis')?{final:eveapis===true}:{}), ...(Object.hasOwn(access,'omnibiu')?{newmodel:omnibiu===true}:{}), dope: wxksai === true, ...(Object.hasOwn(access,'puream')?{new:puream===true}:{}) };
 }
 module.exports = { customerModelId, storedModelId, customerModelLabel, customerProviderAccess };

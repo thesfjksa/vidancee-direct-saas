@@ -16,6 +16,8 @@ const DEFAULTS = {
   puream_api_key: '',
   puream_enabled: 'true',
   puream_max_inflight: '1',
+  eveapis_api_key: '',
+  eveapis_enabled: 'false',
   omnibiu_api_key: '',
   omnibiu_enabled: 'false',
   omnibiu_max_inflight: '2',
@@ -141,8 +143,7 @@ async function rowsMap(db = getPool()) {
   return new Map(rows.map(r => [r.setting_key, r]));
 }
 
-async function put(key, value, secret = false) {
-  const db = getPool();
+async function put(key, value, secret = false, db = getPool()) {
   await ensureSettingsTable(db);
   await db.execute(
     'INSERT INTO app_settings (setting_key, setting_value, is_secret) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), is_secret=VALUES(is_secret), updated_at=UTC_TIMESTAMP()',
@@ -163,8 +164,8 @@ async function getSettingValue(key, fallback = '') {
   return Number(row.is_secret) ? decrypt(row.setting_value) : String(row.setting_value || '');
 }
 
-async function setSettingValue(key, value, { secret = false } = {}) {
-  await put(String(key), value == null ? '' : String(value), secret);
+async function setSettingValue(key, value, { secret = false, db } = {}) {
+  await put(String(key), value == null ? '' : String(value), secret, db);
 }
 
 /** Save OAuth client credentials atomically, encrypted at rest in app_settings. */
@@ -222,6 +223,8 @@ async function getProviderSettings(db = getPool()) {
     pureamApiKey: String(read('puream_api_key') || '').trim(),
     pureamEnabled: asBool(read('puream_enabled')),
     pureamMaxInflight: Math.max(1,Math.min(5,Number(read('puream_max_inflight')||1))),
+    eveapisApiKey: String(read('eveapis_api_key')||'').trim(),
+    eveapisEnabled: asBool(read('eveapis_enabled')),
     omnibiuApiKey: String(read('omnibiu_api_key')||'').trim(),
     omnibiuEnabled: asBool(read('omnibiu_enabled')),
     omnibiuMaxInflight: Math.max(1,Math.min(10,Number(read('omnibiu_max_inflight'))||2)),
@@ -299,6 +302,7 @@ async function getAdminProviderSettings() {
       enabled: s.pureamEnabled, active: Boolean(s.pureamEnabled && s.pureamApiKey),
       maxInflight: s.pureamMaxInflight, creditsPerUsd: CREDITS_PER_USD,
     },
+    eveapis: {enabled:s.eveapisEnabled,configured:Boolean(s.eveapisApiKey),active:Boolean(s.eveapisEnabled&&s.eveapisApiKey),creditsPerUsd:CREDITS_PER_USD},
     omnibiu: {enabled:s.omnibiuEnabled,configured:!!s.omnibiuApiKey,active:!!(s.omnibiuEnabled&&s.omnibiuApiKey),creditsPerUsd:CREDITS_PER_USD},
     openpix: {enabled:s.openpixEnabled,configured:!!(s.openpixVideoKey||s.openpixSeedanceKey),active:!!(s.openpixEnabled&&(s.openpixVideoKey||s.openpixSeedanceKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
     huiqu: {

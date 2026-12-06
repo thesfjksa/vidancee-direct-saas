@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 6 December 2026 — EveAPIs video models in final
+
+- Video Studio has a `final` model-picker submenu for two Seedance 2.5 lines, Seedance 2.5 Flash, Seedance 2.0, Fast and Mini, and Wan 3.0, Prime, Pro and Per second. The catalog offers routes present for the saved default-group key with supported published billing. It uses the current machine-readable rates where available and the published ¥2 per-clip rate for Wan 3.0 Pro. The standard customer price adjustment applies to credit quotes, and provider cost is recorded in CNY. [EveAPIs video docs](https://api.eveapis.com/docs/published/video-generation-api) · [Pricing](https://www.eveapis.com/pricing)
+- Deploy both the web app and standalone worker before activation. In **Admin → Provider → Connections → EveAPIs**, enter the default-group API key, check **Enable eligible models in the final submenu**, and choose **Save and check catalog**. The key is encrypted. Model visibility and customer access still apply. The worker refreshes the catalog, submits each job once, polls the original task, and saves validated video output. If dispatch loses its receipt, check the provider task log before resolving the held job.
+- Public pricing and mocked catalog, credit quotes, references, submission, status and delivery were checked locally. The Admin setup and Video Studio picker passed desktop and mobile browser checks. Account-scoped live availability, Hostinger deployment and end-to-end paid output still require verification.
+
 ## Production checkpoint · 6 December 2026
 
 Verified the public CMMTools catalog at `GET /api/config` after deployment. The catalog returned without errors, listed exactly three 888API videos and zero 888API image models, and showed **1080p (upscaled)** alongside 480p and 768p for MiniMax H3 Cinematic.

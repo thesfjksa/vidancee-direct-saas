@@ -428,7 +428,8 @@ function adminAuthorized(req) {
   return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminToken));
 }
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
-const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
+const {isEveModel,freshEveModel,eveQuote}=require('./src/eveapis_models');
+const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
 const { visibleProviderAccess } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -680,6 +681,13 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('sluice',()=>publicProviderCatalog('sluice',{creditsPerUsd:providerSettings.sluice.customerCreditsPerUsd}));
     video=[...video,...catalog.video];
   }
+  if(access.eveapis && providerSettings.eveapis?.active){
+    const settings=await getProviderSettings();
+    const catalog=await safeCatalog('eveapis',()=>publicProviderCatalog('eveapis',{
+      transform:model=>freshEveModel(model,settings.eveapisApiKey)?model:{...model,resolutions:[]},
+    }));
+    video.push(...catalog.video);
+  }
   if(access.omnibiu && providerSettings.omnibiu?.active){
     const settings=await getProviderSettings();
     const catalog=await safeCatalog('omnibiu',()=>publicProviderCatalog('omnibiu',{transform:m=>omniFresh(m,settings.omnibiuApiKey)?m:{...m,resolutions:[]}}));
@@ -722,6 +730,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
+  if(isEveModel(id))return 'EveAPIs';
   if(require('./src/omnibiu_catalog').MODELS.some(m=>m.publicId===id))return 'OmniBiu';
   if(isPureamModel(id))return 'Puream';
   if(isHuiquModel(id))return 'Huiqu';
@@ -837,6 +846,10 @@ async function quoteModelForUser(userId,body){
       return {cost,isEstimate};
     }
     return {cost:getCost(String(body.model),Number(body.duration),body.resolution||null),isEstimate:false};
+  }
+  if(isEveModel(body.model)&&mediaType==='video'){
+    const model=await eveVideoModel(body.model,access);
+    return {cost:eveQuote(model,body,{forQuote:true}).cost,isEstimate:false};
   }
   if(isOmniBiuModel(body.model)&&mediaType==='video'){
     if(!access.omnibiu||!providerSettings.omnibiu?.active)throw httpError(403,'This model is unavailable.');
@@ -995,10 +1008,18 @@ async function enableBrowserUploads(){
   }
 }
 
+async function eveVideoModel(id,access,settings=null){
+  const current=settings||await getProviderSettings();
+  if(!access.eveapis||!current.eveapisEnabled)throw httpError(403,'This model source is unavailable.');
+  const model=await getProviderModelByPublicId('eveapis',id,'video');
+  if(!freshEveModel(model,current.eveapisApiKey))throw httpError(404,'This model is currently unavailable.');
+  return model;
+}
+
 // The longest reference video (total, or per clip) a video model accepts.
 async function referenceVideoLimit(id){
   if(isH3Model(id))return {clipSeconds:H3_REFS.maxSeconds};
-  const provider=isOmniBiuModel(id)?'omnibiu':isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
+  const provider=isEveModel(id)?'eveapis':isOmniBiuModel(id)?'omnibiu':isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
   if(!provider)return {};
   const model=await getProviderModelByPublicId(provider,id,'video').catch(()=>null);
   const caps=model?.referenceCapabilities||{};
@@ -1064,6 +1085,16 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     });
   }
 
+  if(!cartoonOptions&&isEveModel(requestedModel)){
+    const model=await eveVideoModel(requestedModel,customerAccess,providerSettings);
+    const quote=eveQuote(model,body);
+    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{
+      provider:'eveapis',dynamicModel:true,defaultResolution:quote.resolution,
+      referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,
+      providerCost:quote.sourceCny,providerCostUnit:'cny',maxCustomerCredits:body.maxCustomerCredits,
+      generationOptions:{...quote,model},
+    });
+  }
   if(!cartoonOptions&&isOmniBiuModel(requestedModel)){
     if(!customerAccess.omnibiu||!providerSettings.omnibiuEnabled)throw httpError(503,'This model is unavailable.');
     const model=await getProviderModelByPublicId('omnibiu',requestedModel,'video');
@@ -1633,7 +1664,7 @@ const server=http.createServer(async (req,res)=>{
         const providerSettings=await getAdminProviderSettings();
         generationBackendReady=Boolean(
           providerSettings.vgenv.active ||
-          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.openpix?.active
+          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
         imageGenerationReady=Boolean(providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
@@ -2553,6 +2584,13 @@ const server=http.createServer(async (req,res)=>{
         }
       }
       // Read-only setup lane: no paid request or customer model activation.
+      if(routePath==='/admin/eveapis/setup'&&['GET','POST'].includes(req.method)){
+        requireDatabase();
+        const {setupView,updateEveSetup}=require('./src/eveapis_setup');
+        const setup=req.method==='GET'?await setupView():await updateEveSetup(await readJson(req));
+        if(req.method==='POST'){priceExamplesCache=null;priceComparisonCache=null;}
+        return sendJson(res,200,{ok:true,...setup});
+      }
       if(routePath==='/admin/omnibiu/setup'&&['GET','POST'].includes(req.method)){
         requireDatabase();
         if(req.method==='POST'){
@@ -3090,7 +3128,7 @@ const server=http.createServer(async (req,res)=>{
       if (req.method==='GET' && routePath==='/admin/provider-models') {
         requireDatabase();
         const provider=String(url.searchParams.get('provider')||'vercel');
-        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix','omnibiu'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         let models=await listProviderModels(provider);
         if(provider==='api888'){
           const health=await loadApi888Health().catch(()=>null);
@@ -3125,7 +3163,7 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         const body=await readJson(req);
         const provider=String(body.provider||'vercel');
-        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix','omnibiu'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
+        if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix','omnibiu','eveapis'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         const model=await setProviderModelEnabled(provider,Number(providerModelMatch[1]),body.enabled===true);
         return sendJson(res,200,{ok:true,model});
       }

@@ -758,7 +758,7 @@ async function deleteUserGeneration(userId, generationId, { verify } = {}) {
   return true;
 }
 
-async function refundGeneration(generationId, status, message, providerCost = null) {
+async function refundGeneration(generationId, status, message, providerCost = null, {when} = {}) {
   const db = getPool();
   const conn = await db.getConnection();
   try {
@@ -768,7 +768,7 @@ async function refundGeneration(generationId, status, message, providerCost = nu
       [generationId],
     );
     const row = rows[0];
-    if (!row) {
+    if (!row || (when && !when(row))) {
       await conn.rollback();
       return false;
     }
