@@ -304,9 +304,10 @@ async function createGenerationForUser(userId, input, options = {}) {
 
   const dynamicCost = Number(options.costOverride);
   const hasDynamicCost = Number.isFinite(dynamicCost) && dynamicCost >= 0;
+  const cinematicUpscale = options.generationOptions?.cinematicUpscale;
   const resolution = options.dynamicModel
     ? (requestedResolution || String(options.defaultResolution || '').trim() || null)
-    : normalizeResolution(model, requestedResolution);
+    : cinematicUpscale?.upscale.target || normalizeResolution(model, requestedResolution);
   let cost = hasDynamicCost
     ? (options.provider==='api888'?roundYuanCredits(dynamicCost):roundCredits(dynamicCost))
     : getCost(model, duration, resolution);
@@ -336,7 +337,12 @@ async function createGenerationForUser(userId, input, options = {}) {
       await conn.commit();
       return serializeGeneration(apiReplay);
     }
-    cost = applyPriceRate(cost, priceRate(user));
+    const rate=priceRate(user);
+    cost = applyPriceRate(cost, rate);
+    const generationOptions = cinematicUpscale ? {
+      ...options.generationOptions,
+      cinematicUpscale:{...cinematicUpscale,refundableCredits:roundCredits(cost-applyPriceRate(cinematicUpscale.renderCredits,rate))},
+    } : options.generationOptions;
     if(options.maxCustomerCredits!=null){
       const ceiling=Number(options.maxCustomerCredits);
       if(!Number.isFinite(ceiling)||ceiling<=0)throw Object.assign(new Error('Invalid customer price limit.'),{statusCode:400});
@@ -490,7 +496,7 @@ async function createGenerationForUser(userId, input, options = {}) {
       [
         id, userId, provider, planProfile.queuePriority, mode, model, duration,
         resolution, aspectRatio, prompt, cost, providerCostValue, providerCostUnit,
-        options.generationOptions?JSON.stringify(options.generationOptions):null,
+        generationOptions?JSON.stringify(generationOptions):null,
         manualHandoff ? JSON.stringify({stage:'manual_pending'}) : null,
       ],
     );

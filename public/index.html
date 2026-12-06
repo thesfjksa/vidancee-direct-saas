@@ -2050,8 +2050,12 @@ function isLongVideoSelection(model){
   return Boolean(model?.longVideoMinDuration&&Number($('duration').value)>=model.longVideoMinDuration);
 }
 
+function isUpscaledVideoSelection(model){
+  return Boolean(model?.resolutions?.some(resolution=>resolution.upscaled&&resolution.id===$('resolution').value));
+}
+
 function reviewedVideoPriceRequired(model){
-  return Boolean(model?.premium||isLongVideoSelection(model));
+  return Boolean(model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
 }
 
 function reviewedVideoPriceKey(model){
@@ -2138,7 +2142,8 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
   if(!model){$('cost').textContent='—';return}
   if(model.unavailable===true){$('cost').textContent='Unavailable';return}
   const longVideo=isLongVideoSelection(model);
-  if(!model.dynamicCost&&!longVideo){
+  const upscaled=isUpscaledVideoSelection(model);
+  if(!model.dynamicCost&&!longVideo&&!upscaled){
     $('cost').textContent=o&&o.dataset.cost?o.dataset.cost:'—';
     return;
   }
@@ -2156,6 +2161,9 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
   if(model.premium){
     note.textContent=reviewedPrice?'Estimated price for the selected settings.':
       historical?'Estimate based on this video’s previous cost. Checking the current Premium price…':'Checking Premium price…';
+    note.classList.remove('hide');
+  }else if(upscaled){
+    note.textContent=reviewedPrice?'Includes generation and 1080p upscaling.':'Checking generation and upscaling price…';
     note.classList.remove('hide');
   }else if(longVideo){
     note.textContent=reviewedPrice?'Long video price for the selected settings.':'Checking long video price…';
@@ -2178,8 +2186,8 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       if(priceKey)reviewedVideoQuote={key:priceKey,cost:d.cost};
       $('cost').textContent=Number(d.cost);
       syncVideoGenerateButton();
-      note.textContent='Estimated price for the selected settings.';
-      note.classList.toggle('hide',!d.isEstimate);
+      note.textContent=upscaled?'Includes generation and 1080p upscaling.':'Estimated price for the selected settings.';
+      note.classList.toggle('hide',!upscaled&&!d.isEstimate);
     }
   }catch(e){
     if(seq!==videoCostRequestSeq)return;
@@ -2190,7 +2198,7 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       $('videoPriceRetry').classList.remove('hide');
     }
     if(priceKey&&reviewedVideoQuote?.key===priceKey)reviewedVideoQuote=null;
-    if(longVideo)syncVideoGenerateButton();
+    if(longVideo||upscaled)syncVideoGenerateButton();
     if(model.premium){
       $('cost').textContent=historical?past:'—';
       syncVideoGenerateButton();

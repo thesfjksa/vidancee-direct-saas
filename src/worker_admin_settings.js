@@ -15,8 +15,12 @@ const { AividQueue } = require('./aivid_queue.js');
 const { UpscaleQueue } = require('./upscale_queue.js');
 const { getPool, dbConfigured } = require('./db.js');
 const { VgenvClient } = require('./provider/vgenv.js');
+const { FalClient } = require('./provider/fal.js');
 const { isH3Model, h3VgenvModel, h3VgenvTier, isLongH3Duration, H3_LONG_MAX_SECONDS, H3_SHORT_MAX_SECONDS } = require('./pricing.js');
 const { quoteLongH3Video, validateLongVideoQuote, checkLongVideoCapabilities } = require('./vgenv_long_video.js');
+const { isCinematicUpscale, cinematicUpscaleOptions } = require('./vgenv_cinematic.js');
+const { beginCinematicUpscale, pollCinematicUpscale } = require('./vgenv_cinematic_upscale.js');
+const { runVideoPoll } = require('./video_poll_budget.js');
 const { TOOLS: VIDEO_TOOLS, validateSourceQuote } = require('./vgenv_video_tools.js');
 const { SmartAipiClient } = require('./provider/smartaipi.js');
 const { smartImageModel, smartImageSourcePrice } = require('./smartaipi_images.js');
@@ -262,6 +266,7 @@ class GenerationWorker {
     this.vgenvEnabled = Boolean(settings.vgenvEnabled);
     this.vibiEnabled = Boolean(settings.vibiEnabled);
     this.allowProviderCharges = settings.allowProviderCharges;
+    this.cinematicFal = settings.falEnabled && settings.falApiKey ? new FalClient({apiKey:settings.falApiKey}) : null;
     this.applySmartImageSettings(settings);
 
     const vgenvFingerprint = JSON.stringify([settings.vgenvBaseUrl, settings.vgenvApiKey]);
@@ -285,42 +290,57 @@ class GenerationWorker {
   }
 
   async syncVgenv(db) {
-    if (!this.vgenv) return;
+    if (!this.vgenv && !this.cinematicFal) return;
 
     const [rows] = await db.query(
       "SELECT * FROM generations WHERE media_type='video' AND provider='vgenv' AND status IN ('submitted','processing') AND provider_job_id IS NOT NULL ORDER BY created_at ASC LIMIT 100"
     );
 
-    const syncRow = async row => {
-      try {
-        const video = await this.vgenv.getVideo(row.provider_job_id, { v3: h3VgenvModel(row.model) !== 'base' || Boolean(videoEditOptions(row)), long: isLongH3Duration(row.duration) });
-        const costUnit = video.currency === 'CNY' ? 'cny' : video.currency === 'USD' ? 'usd' : row.provider_cost_unit || 'usd';
-        if (video.status === 'succeeded') {
-          if (!video.outputUrl) throw new Error('vgenv succeeded without an output URL.');
-          await db.execute(
-            "UPDATE generations SET status='completed', provider_cost=COALESCE(?,provider_cost), provider_cost_unit=?, output_url=?, poster_url=NULL, completed_at=UTC_TIMESTAMP(), error_message=NULL, updated_at=UTC_TIMESTAMP() WHERE id=?",
-            [video.price, costUnit, video.outputUrl, row.id]
-          );
-          logActivity({ level: 'info', category: 'provider', event: 'job.completed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'Completed', details: { providerJobId: row.provider_job_id, price: video.price } });
-        } else if (video.status === 'failed' || video.status === 'cancelled' || video.status === 'canceled') {
-          logActivity({ level: 'error', category: 'provider', event: 'job.provider_failed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'vgenv reported ' + video.status, details: video });
-          await refundGeneration(
-            row.id,
-            'failed',
-            backendFailureMessage({ message: video.error, code: video.errorCode }, failedMessage(video.error)),
-            video.price
-          );
-          await db.execute('UPDATE generations SET provider_cost_unit=? WHERE id=?', [costUnit, row.id]);
-        } else {
-          await db.execute(
-            "UPDATE generations SET status='processing', provider_cost=COALESCE(?,provider_cost), provider_cost_unit=?, started_at=COALESCE(started_at,UTC_TIMESTAMP()), updated_at=UTC_TIMESTAMP() WHERE id=?",
-            [video.price, costUnit, row.id]
-          );
-        }
-      } catch (error) {
-        console.error('vgenv status sync failed for', row.id, error.message);
-        logActivity({ level: 'warn', category: 'provider', event: 'job.status_check_failed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'Could not read vgenv status; the existing job will be checked again.', details: { providerJobId: row.provider_job_id, code: error.name === 'TimeoutError' ? 'STATUS_TIMEOUT' : 'STATUS_READ_FAILED' } });
+    const syncRender = async (row, upscale, operation) => {
+      if (!this.vgenv) return;
+      const video = await this.vgenv.getVideo(row.provider_job_id, { v3: h3VgenvModel(row.model) !== 'base' || Boolean(videoEditOptions(row)), long: isLongH3Duration(row.duration) });
+      const costUnit = video.currency === 'CNY' ? 'cny' : video.currency === 'USD' ? 'usd' : row.provider_cost_unit || 'usd';
+      if (video.status === 'succeeded') {
+        if (!video.outputUrl) throw new Error('vgenv succeeded without an output URL.');
+        if (upscale) return beginCinematicUpscale(db, row, upscale, operation, video, costUnit, this.allowProviderCharges ? this.cinematicFal : null);
+        await db.execute(
+          "UPDATE generations SET status='completed', provider_cost=COALESCE(?,provider_cost), provider_cost_unit=?, output_url=?, poster_url=NULL, completed_at=UTC_TIMESTAMP(), error_message=NULL, updated_at=UTC_TIMESTAMP() WHERE id=?",
+          [video.price, costUnit, video.outputUrl, row.id]
+        );
+        logActivity({ level: 'info', category: 'provider', event: 'job.completed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'Completed', details: { providerJobId: row.provider_job_id, price: video.price } });
+      } else if (video.status === 'failed' || video.status === 'cancelled' || video.status === 'canceled') {
+        logActivity({ level: 'error', category: 'provider', event: 'job.provider_failed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'vgenv reported ' + video.status, details: video });
+        await refundGeneration(
+          row.id,
+          'failed',
+          backendFailureMessage({ message: video.error, code: video.errorCode }, failedMessage(video.error)),
+          video.price
+        );
+        await db.execute('UPDATE generations SET provider_cost_unit=? WHERE id=?', [costUnit, row.id]);
+      } else {
+        await db.execute(
+          "UPDATE generations SET status='processing', provider_cost=COALESCE(?,provider_cost), provider_cost_unit=?, started_at=COALESCE(started_at,UTC_TIMESTAMP()), updated_at=UTC_TIMESTAMP() WHERE id=?",
+          [video.price, costUnit, row.id]
+        );
       }
+    };
+    const logFailure = (row, error) => {
+      console.error('vgenv status sync failed for', row.id, error.message);
+      logActivity({ level: 'warn', category: 'provider', event: 'job.status_check_failed', userId: row.user_id, generationId: row.id, provider: 'vgenv', message: 'Could not read video status; the existing job will be checked again.', details: { providerJobId: row.provider_job_id, code: error.name === 'TimeoutError' ? 'STATUS_TIMEOUT' : 'STATUS_READ_FAILED' } });
+    };
+    const syncRow = async row => {
+      if (!cinematicUpscaleOptions(row)) return syncRender(row).catch(error => logFailure(row, error));
+      // A large upscale download must not hold up ordinary vgenv polling.
+      // Track it on the upscaler's existing shutdown drain and use its lock.
+      const tasks = this.upscaleQueue.tasks;
+      if (tasks.has(row.id) || tasks.size >= 4) return;
+      tasks.add(row.id);
+      void runVideoPoll(db, () => this.upscaleQueue.exclusive(db, row, async fresh => {
+          const options = cinematicUpscaleOptions(fresh), operation = vgenvOperation(fresh);
+          if (!options) return;
+          if (operation.cinematicUpscale) return pollCinematicUpscale(db, fresh, options, operation.cinematicUpscale, this.cinematicFal);
+          return syncRender(fresh, options, operation);
+      })).catch(error => logFailure(row, error)).finally(() => tasks.delete(row.id));
     };
     // Bound read concurrency without increasing paid submission slots. A slow
     // job no longer prevents the other active jobs from being checked.
@@ -551,6 +571,10 @@ class GenerationWorker {
 
   async submitVgenv(db, job, imageCount) {
     if (!this.vgenv) throw new Error('MiniMax H3 provider is not configured.');
+    const upscale = cinematicUpscaleOptions(job);
+    if (isCinematicUpscale(job.model, job.resolution) && (!upscale || !this.cinematicFal)) {
+      throw new Error('1080p upscaling is currently unavailable.');
+    }
     const duration = Number(job.duration);
     const videoEdit = videoEditOptions(job);
     const maxDuration = videoEdit ? H3_SHORT_MAX_SECONDS : H3_LONG_MAX_SECONDS;
@@ -591,7 +615,7 @@ class GenerationWorker {
       tier: h3VgenvTier(job.model),
       prompt: providerPrompt(job),
       duration,
-      // The customer's choice (480p or 768p); the price was charged for it.
+      // The 1080p option is generated at 768p before upscaling.
       resolution: job.resolution === '480p' ? '480p' : '768p',
       aspectRatio: job.aspect_ratio,
       referenceImageUrls,
@@ -609,7 +633,7 @@ class GenerationWorker {
       if (!operation.longQuoteApprovedAt) {
         // The customer reviewed a price before queueing. Check the exact
         // material combination before creating a paid long-video task.
-        const quote = await quoteLongH3Video(this.vgenv, job, { checkCapabilities:false, inputs:params.inputs });
+        const quote = await quoteLongH3Video(this.vgenv, upscale ? { ...job, resolution:params.resolution } : job, { checkCapabilities:false, inputs:params.inputs });
         validateLongVideoQuote(quote, job);
         await db.execute('UPDATE generations SET provider_operation=?, updated_at=UTC_TIMESTAMP() WHERE id=?',
           [JSON.stringify({ ...operation, longQuoteApprovedAt: Date.now() }), job.id]);
