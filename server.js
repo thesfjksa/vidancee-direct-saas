@@ -135,6 +135,7 @@ const {
 const { publicPricing, getCost, ASPECT_RATIOS, H3_MODEL_IDS, isH3Model, isLongH3Duration } = require('./src/pricing.js');
 const { VgenvClient } = require('./src/provider/vgenv.js');
 const { quoteLongH3Video } = require('./src/vgenv_long_video.js');
+const { isCinematicUpscale, cinematicUpscaleAvailable, cinematicVideoView, quoteCinematicUpscale } = require('./src/vgenv_cinematic.js');
 const { H3_REFS, H3_AUDIO_CAPABILITY, H3_VIDEO_CAPABILITY, validateH3Media } = require('./src/h3_references.js');
 const { trimReferenceVideos } = require('./src/reference_trim.js');
 const { presignUpload, collectDirectUploads, removeDirectUploads } = require('./src/direct_uploads.js');
@@ -555,7 +556,7 @@ function directVideoSourceActive(id,access,providerSettings){
 }
 function directVideoModels(access,providerSettings){
   return publicPricing().filter(m=>DIRECT_VIDEO_MODELS.includes(m.id)&&m.durations.length&&directVideoSourceActive(m.id,access,providerSettings)).map(m=>({
-    ...m,
+    ...cinematicVideoView(m,cinematicUpscaleAvailable(access,providerSettings.fal)?providerSettings.fal.customerCreditsPerUsd:0),
     label:m.label+' · up to '+Math.max(...m.durations.map(d=>d.seconds))+' s',
     defaultDuration:m.durations[0].seconds,
     aspectRatios:ASPECT_RATIOS,defaultAspectRatio:'9:16',
@@ -819,6 +820,16 @@ async function quoteModelForUser(userId,body){
   const mediaType=body.mediaType==='image'?'image':'video';
   if(mediaType==='video'&&DIRECT_VIDEO_MODELS.includes(String(body.model))){
     if(!directVideoSourceActive(String(body.model),access,providerSettings))throw httpError(403,'This model source is unavailable for your account.');
+    if(isCinematicUpscale(body.model,body.resolution)){
+      if(!cinematicUpscaleAvailable(access,providerSettings.fal))throw httpError(503,'1080p upscaling is currently unavailable.');
+      let client;
+      if(isLongH3Duration(body.duration)){
+        const settings=await getProviderSettings();
+        client=new VgenvClient({baseUrl:settings.vgenvBaseUrl,apiKey:settings.vgenvApiKey});
+      }
+      const {cost,isEstimate}=await quoteCinematicUpscale(body,providerSettings.fal.customerCreditsPerUsd,client);
+      return {cost,isEstimate};
+    }
     if (isLongH3Duration(body.duration)) {
       const settings = await getProviderSettings();
       const client = new VgenvClient({baseUrl:settings.vgenvBaseUrl,apiKey:settings.vgenvApiKey});
@@ -1159,7 +1170,14 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     // Every direct model runs on vgenv now (MiniMax H3).
     const options=cartoonOptions?{provider:'vgenv',generationOptions:cartoonOptions}
       :{provider:'vgenv',validateMedia:(audios,videos,images)=>validateH3Media(audios,videos,images,{mp4Seconds})};
-    if (isLongH3Duration(body.duration)) {
+    if(!cartoonOptions&&isCinematicUpscale(requestedModel,body.resolution)){
+      if(!customerAccess.fal||!falReady(providerSettings))throw httpError(503,'1080p upscaling is currently unavailable.');
+      const client=isLongH3Duration(body.duration)?new VgenvClient({baseUrl:providerSettings.vgenvBaseUrl,apiKey:providerSettings.vgenvApiKey}):null;
+      const {cost,long,cinematicUpscale}=await quoteCinematicUpscale(body,providerSettings.falCustomerCreditsPerUsd,client);
+      Object.assign(options,{costOverride:cost,maxCustomerCredits:body.maxCustomerCredits,
+        generationOptions:{cinematicUpscale,...(long?{longVideoCredits:long.cost}:{})},
+        ...(long?{providerCost:long.sourcePrice,providerCostUnit:long.sourceUnit}:{})});
+    } else if (isLongH3Duration(body.duration)) {
       const client = new VgenvClient({baseUrl:providerSettings.vgenvBaseUrl,apiKey:providerSettings.vgenvApiKey});
       const quote = await quoteLongH3Video(client,body);
       Object.assign(options,{
