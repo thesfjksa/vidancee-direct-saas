@@ -221,3 +221,32 @@ test('Final billing tabs publish only matching route capabilities and pin billin
   assert.equal(selectEveRoute(seconds.id,models,{duration:30,resolution:'480p'}).model.providerModelId,'wan3-second');
   assert.throws(()=>selectEveRoute(fixed.id,models,{duration:5,resolution:'1080p'}),/No available route/);
 });
+
+test('full Seedance 2.5 remains a per-second family without the MS route',()=>{
+  const {groupEveCatalog,selectEveRoute,eveFamilyContains}=require('../src/eveapis_models');
+  const {publicVideoModel}=require('../src/provider_models');
+  const rates=[
+    ['seedance-2-5-second-line-s',{'480p':.24,'720p':.46,'1080p':.95}],
+    ['seedance-2-5-second-line-l',{'480p':.26,'720p':.46,'1080p':.95,'4k':2}],
+    ['seedance-2-5-second-line-cc',{'480p':.24,'720p':.32,'1080p':.52,'4k':3.2}],
+  ];
+  const rows=rates.map(([id,values])=>pricingRow(id,Object.entries(values).map(([res,rate],i,a)=>
+    (i<a.length-1?'u("resolution") == "'+res+'" ? ':'')+
+    'tier("'+res+'", u("seconds") * '+(rate/7.3)+')').join(' : ')));
+  const live={...pricing,data:[...pricing.data,...rows]};
+  const catalog=modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY)
+    .map(r=>serializeProviderModel({provider:'eveapis',provider_model_id:r.providerModelId,
+      public_model_id:r.publicModelId,media_type:r.mediaType,label:r.label,enabled:1,available:1,options_json:JSON.stringify(r.options)}));
+  const grouped=groupEveCatalog(catalog.map(publicVideoModel),{splitBilling:true});
+  const family=grouped.find(r=>r.id==='final_family_seedance_2_5_per_second');
+  assert.equal(family.routeCount,3);
+  assert.equal(family.capabilities.video.supported,true);
+  assert.ok(family.resolutions.some(r=>r.id==='4k'));
+  assert.ok(grouped.some(r=>r.id==='final_family_seedance_2_5_flash_per_second'));
+  assert.equal(eveFamilyContains(family.id,'final_seedance_2_5_flash'),false);
+  assert.equal(selectEveRoute(family.id,catalog,{duration:10,resolution:'720p'}).model.providerModelId,'seedance-2-5-second-line-cc');
+  const withVideo=selectEveRoute(family.id,catalog,{duration:30,resolution:'480p',videos:[videoSeconds(20)]});
+  assert.equal(withVideo.model.providerModelId,'seedance-2-5-second-line-s');
+  assert.equal(withVideo.quote.sourceCny,12);
+  assert.throws(()=>selectEveRoute(family.id,catalog,{duration:5,resolution:'4k',videos:[videoSeconds(3)]}),/No available route/);
+});

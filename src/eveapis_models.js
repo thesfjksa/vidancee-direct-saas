@@ -24,6 +24,12 @@ const MODELS=[
   spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   // Lower-cost standard routes: never infer live prices from the docs.
   spec('seedance-2-5-second-line-ms','seedance_2_5_ms','Seedance 2.5 · Line MS',UHD,4,30,[30,10,10],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
+  // Keep full Seedance 2.5 distinct from Flash even when MS is absent.
+  spec('seedance-2-5-second-line-s','seedance_2_5_s','Seedance 2.5 · Line S',UHD.slice(0,3),4,30,[30,10,10],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true}),
+  // Video inputs on L/CC require a separately verified billing contract.
+  // Text, image, and audio generation can use their verified output rates.
+  spec('seedance-2-5-second-line-l','seedance_2_5_l','Seedance 2.5 · Line L',UHD,4,30,[30,0,10],{billing:'seconds',ratios:WAN_RATIOS,assets:true,frames:true,totalMax:40}),
+  spec('seedance-2-5-second-line-cc','seedance_2_5_cc','Seedance 2.5 · Line CC',UHD,5,30,[30,0,10],{billing:'seconds',needsImage:true,totalMax:40}),
   spec('seedance-2-0-second-line-ms','seedance_2_0_ms','Seedance 2.0 · Line MS',UHD,4,15,[9,3,3],{billing:'seconds',referenceVideoMax:15,referenceVideoMin:2}),
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance-2-5-flash-second-line-ms','seedance_2_5_flash_ms','Seedance 2.5 Flash · Line MS',HD,4,30,[10,5,5],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
@@ -223,7 +229,9 @@ function eveSourcePrice(model,chosen,referenceSeconds=0) {
   const rate=model.eveapis?.rates?.[chosen.resolution];
   if(!spec||!(rate>0))fail('This model price is unavailable.');
   const refs=spec.billReferenceVideo?referenceSeconds:0;
-  if(!Number.isFinite(refs)||refs<0||refs>15||chosen.duration+refs>30)fail('Reference video can total up to 15 seconds, with up to 30 seconds for input and output combined.');
+  const maxRefs=spec.referenceVideoMax||15;
+  if(!Number.isFinite(refs)||refs<0||refs>maxRefs)fail(spec.separateReferenceLimit?'Reference video can total up to '+maxRefs+' seconds.':'Reference video can total up to '+maxRefs+' seconds, with up to 30 seconds for input and output combined.');
+  if(!spec.separateReferenceLimit&&chosen.duration+refs>30)fail('Reference video can total up to 15 seconds, with up to 30 seconds for input and output combined.');
   return roundYuanCredits(rate*(spec.billing==='seconds'?chosen.duration+Math.ceil(refs):1));
 }
 
