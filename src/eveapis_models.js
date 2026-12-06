@@ -26,10 +26,11 @@ const MODELS=[
   spec('seedance-2-5-second-line-ms','seedance_2_5_ms','Seedance 2.5 · Line MS',UHD,4,30,[30,10,10],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
   // Keep full Seedance 2.5 distinct from Flash even when MS is absent.
   spec('seedance-2-5-second-line-s','seedance_2_5_s','Seedance 2.5 · Line S',UHD.slice(0,3),4,30,[30,10,10],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true}),
-  // Video inputs on L/CC require a separately verified billing contract.
-  // Text, image, and audio generation can use their verified output rates.
+  // Line L input-video billing still needs a verified contract.
+  // CC documents video references and a per-output-second price; the strict
+  // live price parser must accept its output-only expression before import.
   spec('seedance-2-5-second-line-l','seedance_2_5_l','Seedance 2.5 · Line L',UHD,4,30,[30,0,10],{billing:'seconds',ratios:WAN_RATIOS,assets:true,frames:true,totalMax:40}),
-  spec('seedance-2-5-second-line-cc','seedance_2_5_cc','Seedance 2.5 · Line CC',UHD,5,30,[30,0,10],{billing:'seconds',needsImage:true,totalMax:40}),
+  spec('seedance-2-5-second-line-cc','seedance_2_5_cc','Seedance 2.5 · Line CC',UHD,5,30,[30,10,10],{billing:'seconds',needsAudioImage:true,totalMax:50,referenceVideoMax:30}),
   spec('seedance-2-0-second-line-ms','seedance_2_0_ms','Seedance 2.0 · Line MS',UHD,4,15,[9,3,3],{billing:'seconds',referenceVideoMax:15,referenceVideoMin:2}),
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance-2-5-flash-second-line-ms','seedance_2_5_flash_ms','Seedance 2.5 Flash · Line MS',HD,4,30,[10,5,5],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
@@ -121,7 +122,7 @@ function selectEveRoute(family,routes,input,{forQuote=false}={}) {
       const frameRoles=roles.filter(r=>r==='start_image'||r==='end_image');
       if(roles.some(r=>r&&!model.referenceCapabilities.image.roles.includes(r)))continue;
       if(frameRoles.length&&(!spec.frames||frameRoles.length!==counts[0]||counts[1]||counts[2]||!frameRoles.includes('start_image')||new Set(frameRoles).size!==frameRoles.length))continue;
-      if(spec.needsImage&&(counts[1]||counts[2])&&!counts[0])continue;
+      if((spec.needsImage&&(counts[1]||counts[2])||spec.needsAudioImage&&counts[2])&&!counts[0])continue;
       if(spec.lowerResolutionVideoOnly&&counts[1]&&!HD.includes(input.resolution||model.defaultResolution))continue;
       const quote=eveQuote(model,input,{forQuote});
       candidates.push({model,quote});
@@ -190,7 +191,7 @@ function modelRows(account,pricing,key,now=Date.now()) {
       video:{supported:video>0,max:video,min:0,maxBytes:25*MIB,formats:['mp4'],
         roles:video?['video_references']:[],...((spec.referenceVideoMax||spec.billReferenceVideo)?{maxTotalSeconds:spec.referenceVideoMax||15}:{})},
       audio:{supported:audio>0,max:audio,min:0,maxBytes:15*MIB,formats:['mp3','wav'],
-        roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage)},
+        roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage||spec.needsAudioImage)},
     };
     return [{providerModelId:spec.id,publicModelId:spec.publicId,label:spec.label,mediaType:'video',
       options:{catalogVerified:true,adapterSupported:true,
@@ -247,6 +248,7 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
   if(frames.length&&(frames.length!==images||videos||audios||frames.every(ref=>ref.role==='end_image')))
     fail('Choose a start frame with an optional end frame, or use reference files.');
   if(spec.needsImage && (videos||audios) && !images)fail('Add a reference image to use video or audio references with this model.');
+  if(spec.needsAudioImage && audios && !images)fail('Add a reference image to use audio references with this model.');
   if(spec.lowerResolutionVideoOnly&&videos&&!HD.includes(input.resolution||model.defaultResolution))
     fail('Use 480p or 720p for this model when adding a video reference.');
 }
