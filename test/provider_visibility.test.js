@@ -11,11 +11,13 @@ const secretFlags = new Map();
 const db = {
   query: async () => [[...saved].map(([setting_key, setting_value]) => ({ setting_key, setting_value, is_secret: secretFlags.get(setting_key)||0 }))],
   execute: async (sql, params) => {
+    if(sql.startsWith('UPDATE user_provider_access')){return [{affectedRows:1}];}
     if(sql.startsWith('DELETE FROM app_settings')){saved.delete(params[0]);secretFlags.delete(params[0]);return [{affectedRows:1}];}
     assert.match(sql, /INSERT INTO app_settings/);
     writes.push(params); saved.set(params[0], params[1]); secretFlags.set(params[0],params[2]); return [{ affectedRows: 1 }];
   },
 };
+db.getConnection=async()=>({...db,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}});
 require('../src/db.js').getPool = () => db;
 const { getProviderSettings, getAdminProviderSettings, updateProviderSettings } = require('../src/settings.js');
 
@@ -229,4 +231,38 @@ test('Huiqu dashboard saves encrypted credentials without returning them or read
     if(oldHuiqu===undefined)delete process.env.HUIQU_API_KEY;else process.env.HUIQU_API_KEY=oldHuiqu;
     saved.clear();secretFlags.clear();
   }
+});
+
+test('hidden providers require a new explicit user grant, not a legacy checked row',()=>{
+  const {storedProviderAccess,EXPLICIT_GRANT}=require('../src/provider_visibility');
+  for(const key of PROVIDERS.filter(k=>!['puream','huiqu'].includes(k))){
+    const hidden={[key]:false},shown={[key]:true};
+    assert.equal(visibleProviderAccess({[key]:storedProviderAccess(1)},hidden)[key],false);
+    assert.equal(visibleProviderAccess({[key]:storedProviderAccess(2)},hidden)[key],true);
+    assert.equal(visibleProviderAccess({[key]:EXPLICIT_GRANT},shown)[key],true);
+    assert.equal(visibleProviderAccess({[key]:storedProviderAccess(0)},shown)[key],false);
+  }
+  assert.equal(visibleProviderAccess({puream:2,huiqu:2},{puream:false,huiqu:false}).puream,false);
+});
+test('global uncheck resets private grants in the same transaction',async()=>{
+  const sqls=[];
+  const original=db.getConnection;
+  db.getConnection=async()=>({...db,beginTransaction:async()=>{sqls.push('begin');},
+    execute:async(sql,params)=>{sqls.push([sql,params]);return db.execute(sql,params);},
+    commit:async()=>{sqls.push('commit');},rollback:async()=>{},release(){}});
+  try{
+    await updateProviderSettings({providerModelVisibility:{eveapis:false}});
+    assert.equal(sqls[0],'begin');
+    assert.ok(sqls.some(s=>Array.isArray(s)&&s[0].includes('UPDATE user_provider_access SET enabled=1')&&s[1][0]==='eveapis'));
+    assert.equal(sqls.at(-1),'commit');
+  }finally{db.getConnection=original;}
+});
+test('already resolved customer grants are not filtered twice by the catalog',async()=>{
+  const source=fs.readFileSync(require.resolve('../server.js'),'utf8');
+  const start=source.indexOf('async function customerMediaCatalog(');
+  const end=source.indexOf('async function api888StudioCatalog(',start);
+  const ctx=vm.createContext({visibleProviderAccess,isRetiredModel:()=>false,isOmniBiuModel:()=>false,applyModelNames:(_,models)=>models,sourceMediaCatalog:async access=>({video:Object.keys(access).filter(k=>access[k]).map(id=>({id})),image:[]})});
+  vm.runInContext(source.slice(start,end),ctx);
+  const result=await ctx.customerMediaCatalog({eveapis:true},{providerModelVisibility:{eveapis:false}},{names:{},effective:true});
+  assert.equal(result.video[0].id,'eveapis');
 });

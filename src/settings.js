@@ -662,7 +662,21 @@ async function updateProviderSettings(input = {}) {
   if (input.clearVidanceePassword===true) await del('vidancee_password');
   else if (String(input.vidanceePassword||'')) await put('vidancee_password',input.vidanceePassword,true);
 
-  for (const [key, value] of visibilityUpdates) await put(key, value);
+  if(visibilityUpdates.length){
+    const db=getPool();
+    await ensureSettingsTable(db);
+    const conn=await db.getConnection();
+    try{
+      await conn.beginTransaction();
+      for(const [key,value] of [...visibilityUpdates].sort(([a],[b])=>a.localeCompare(b))){
+        // Writing the global row locks it before revoking individual grants.
+        await put(key,value,false,conn);
+        if(value==='false')
+          await conn.execute('UPDATE user_provider_access SET enabled=1 WHERE provider=? AND enabled=2',[key.slice(0,-'_models_visible'.length)]);
+      }
+      await conn.commit();
+    }catch(error){await conn.rollback();throw error;}finally{conn.release();}
+  }
   if ('allowProviderCharges' in input) await put('allow_provider_charges', input.allowProviderCharges ? 'true' : 'false');
   return getAdminProviderSettings();
 }

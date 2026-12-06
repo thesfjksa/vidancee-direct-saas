@@ -21,7 +21,7 @@ class EveApisQueue extends VercelQueue {
   }
 
   apiKey(settings) { return settings.eveapisApiKey||''; }
-  sourceEnabled(settings) { return settings.eveapisEnabled===true&&settings.providerModelVisibility?.eveapis!==false; }
+  sourceEnabled(settings) { return settings.eveapisEnabled===true; }
   timeoutFor() { return Infinity; }
   pollBatchSize() { return 2; }
   pollableSql() { return 'AND provider_job_id IS NOT NULL'; }
@@ -68,7 +68,7 @@ class EveApisQueue extends VercelQueue {
       throw new Error('The saved model route is unavailable.');
     const model=await this.getModel('eveapis',routeId,'video');
     const settings=await this.getSettings();
-    if(!settings.eveapisEnabled||settings.providerModelVisibility?.eveapis===false||
+    if(!settings.eveapisEnabled||
       settings.eveapisApiKey!==client.apiKey||!freshEveModel(model,client.apiKey)||
       model.providerModelId!==options.model?.providerModelId||model.eveapis.credential!==options.model?.eveapis?.credential)
       throw new Error('This model is unavailable. Please refresh and try again.');

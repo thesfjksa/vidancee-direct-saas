@@ -42,7 +42,7 @@
     try {
       const result = await api('/admin/provider-settings', { method: 'POST', body: JSON.stringify({ providerModelVisibility: { [key]: visible } }) });
       if (result.settings?.providerModelVisibility?.[key] !== visible) throw new Error('Model visibility could not be confirmed. Please refresh and try again.');
-      message.className = 'ok'; message.textContent = visible ? 'Models shown to customers.' : 'Models hidden from customers. Existing jobs continue.';
+      message.className = 'ok'; message.textContent = visible ? 'Models shown by default to customers.' : 'Models hidden from customers; private grants reset. Enable selected users under Sources. Existing jobs continue.';
     } catch (error) {
       save.disabled = false;
       message.className = 'err'; message.textContent = error.message;

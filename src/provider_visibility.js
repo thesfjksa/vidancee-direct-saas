@@ -20,8 +20,18 @@ function validateVisibilityPatch(value) {
   return Object.entries(value).map(([provider, visible]) => [visibilityKey(provider), String(visible)]);
 }
 
+// Existing TINYINT values: 0 = deny, 1 = inherit public visibility,
+ // 2 = explicit admin grant (including when globally hidden). Legacy rows
+ // with value 1 never silently become private-source grants.
+const EXPLICIT_GRANT = 2;
+function storedProviderAccess(value) {
+  return Number(value)===EXPLICIT_GRANT?EXPLICIT_GRANT:Boolean(Number(value));
+}
 function visibleProviderAccess(access, visibility = {}) {
-  return Object.fromEntries(Object.entries(access).map(([provider, enabled]) => [provider, !['puream','huiqu'].includes(provider) && Boolean(enabled) && visibility[provider] !== false]));
+  return Object.fromEntries(Object.entries(access).map(([provider, enabled]) => [
+    provider, !['puream','huiqu'].includes(provider) &&
+      (enabled===EXPLICIT_GRANT||(Boolean(enabled)&&visibility[provider]!==false))
+  ]));
 }
 
-module.exports = { PROVIDERS, visibilityKey, readModelVisibility, validateVisibilityPatch, visibleProviderAccess };
+module.exports = { PROVIDERS, visibilityKey, readModelVisibility, validateVisibilityPatch, visibleProviderAccess, storedProviderAccess, EXPLICIT_GRANT };

@@ -430,7 +430,7 @@ function adminAuthorized(req) {
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
 const {isEveModel,isEveFamily,groupEveCatalog,selectEveRoute,freshEveModel,eveQuote}=require('./src/eveapis_models');
 const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
-const { visibleProviderAccess } = require('./src/provider_visibility.js');
+const { visibleProviderAccess, storedProviderAccess, EXPLICIT_GRANT } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
 // per-model enable/availability checks remain separate and authoritative.
@@ -507,7 +507,7 @@ async function getUserProviderAccess(userId){
   );
   for(const row of rows){
     const key=String(row.provider||'');
-    if(CUSTOMER_PROVIDER_KEYS.includes(key))access[key]=Boolean(row.enabled);
+    if(CUSTOMER_PROVIDER_KEYS.includes(key))access[key]=storedProviderAccess(row.enabled);
   }
   return access;
 }
@@ -517,17 +517,30 @@ async function setUserProviderAccess(userId,providers){
   if(!users[0]){
     const error=new Error('User not found.');error.statusCode=404;throw error;
   }
-  const next=providers&&typeof providers==='object'?providers:{};
-  for(const key of CUSTOMER_PROVIDER_KEYS){
+  const next=providers&&typeof providers==='object'&&!Array.isArray(providers)?providers:{};
+  for(const [key,value] of Object.entries(next)){
+    if(!CUSTOMER_PROVIDER_KEYS.includes(key)||typeof value!=='boolean')
+      throw httpError(400,'Invalid source access setting.');
+  }
+  // Global visibility updates and individual grants serialize against the
+  // same setting row. A global uncheck revokes all prior private grants.
+  const conn=await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    for(const key of [...CUSTOMER_PROVIDER_KEYS].sort()){
     if(next[key]===undefined)continue;
-    await db.execute(
+    await conn.execute("INSERT IGNORE INTO app_settings (setting_key,setting_value,is_secret) VALUES (?, 'true', 0)",[key+'_models_visible']);
+    await conn.execute("SELECT setting_key FROM app_settings WHERE setting_key=? FOR UPDATE",[key+'_models_visible']);
+    await conn.execute(
       `INSERT INTO user_provider_access (user_id,provider,enabled)
        VALUES (?,?,?)
        ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),updated_at=UTC_TIMESTAMP()`,
-      [Number(userId),key,next[key]?1:0]
+      [Number(userId),key,next[key]?EXPLICIT_GRANT:0]
     );
-  }
-  return getUserProviderAccess(userId);
+    }
+    await conn.commit();
+  }catch(error){await conn.rollback();throw error;}finally{conn.release();}
+  return getVisibleUserProviderAccess(userId);
 }
 
 async function getVisibleUserProviderAccess(userId, settings = null) {
@@ -610,9 +623,9 @@ function applyModelNames(studio,models,names){
   });
 }
 
-async function customerMediaCatalog(access,adminSettings=null,{names=null}={}){
+async function customerMediaCatalog(access,adminSettings=null,{names=null,effective=false}={}){
   const settings=adminSettings||await getAdminProviderSettings();
-  const catalog=await sourceMediaCatalog(visibleProviderAccess(access,settings.providerModelVisibility),settings);
+  const catalog=await sourceMediaCatalog(effective?access:visibleProviderAccess(access,settings.providerModelVisibility),settings);
   const custom=names||await modelDisplayNames().catch(()=>({}));
   return {...catalog,
     video:applyModelNames('video',catalog.video,custom).filter(model=>!isRetiredModel(model)).map(model=>isOmniBiuModel(model.id)?{...model,label:model.label.replace(/omnibiu(?:\.com)?/gi,'').trim()||require('./src/omnibiu_catalog').modelFor(model.id).label}:model),
@@ -1420,7 +1433,7 @@ const connector=createConnector({
   getPool, sendJson, sendHtml, readJson, publicOrigin, requireDatabase, requireUser, adminAuthorized,
   userFromRequest:authModule.userFromRequest, sessionTokenHash:authModule.sessionTokenHash,
   logActivity, getSettingValue, setSettingValue, proxyMedia, serveVideoOutput,
-  catalog:async userId=>scalePrices(await customerMediaCatalog(await getVisibleUserProviderAccess(userId)),await userPriceRate(userId)),
+  catalog:async userId=>scalePrices(await customerMediaCatalog(await getVisibleUserProviderAccess(userId),null,{effective:true}),await userPriceRate(userId)),
   quote:customerQuote,
   submitVideo:(user,body)=>submitVideoGeneration(user,body),
   submitImage:(user,body)=>submitImageGeneration(user,body),
@@ -1431,7 +1444,7 @@ const connector=createConnector({
 // Public customer API uses the same account permissions, prices and queue as the studio.
 const customerApi=require('./src/customer_api.js').createCustomerApi({
   getPool,requireDatabase,requireUser,readJson,readGenerationRequest,sendJson,publicOrigin,
-  catalog:async userId=>scalePrices(await customerMediaCatalog(await getVisibleUserProviderAccess(userId)),await userPriceRate(userId)),
+  catalog:async userId=>scalePrices(await customerMediaCatalog(await getVisibleUserProviderAccess(userId),null,{effective:true}),await userPriceRate(userId)),
   quote:customerQuote,submitVideo:submitVideoGeneration,submitImage:submitImageGeneration,
   getVideo:getUserGeneration,getImage:getUserImageGeneration,listVideos:listUserGenerations,listImages:listUserImageGenerations,
   serveMedia:async(row,req,res)=>{
@@ -1741,7 +1754,7 @@ const server=http.createServer(async (req,res)=>{
       const access=await getVisibleUserProviderAccess(user.id);
       // Only return performance for the exact models currently visible to
       // this user. The integration is not customer-enabled in this draft.
-      const catalog=await customerMediaCatalog(access);
+      const catalog=await customerMediaCatalog(access,null,{effective:true});
       const ids=catalog.video.map(m=>m.id).filter(id=>id.startsWith('newmodel_'));
       const snapshot=await require('./src/omnibiu_performance').omniBiuPerformance(getPool(),{visibleIds:ids});
       return sendJson(res,200,snapshot);
@@ -1803,7 +1816,7 @@ const server=http.createServer(async (req,res)=>{
             ...publicPricing().filter(model=>CARTOON_MODELS.includes(model.id)&&h3Active)],names);
           cartoonEnabled=cartoonPricing.length>0;
 
-          const media=await customerMediaCatalog(customerProviderAccess,providerSettings,{names});
+          const media=await customerMediaCatalog(customerProviderAccess,providerSettings,{names,effective:true});
           videoPricing=media.video;
           imagePricing=media.image;
           // Customers on boosted pricing see every price at their rate.
@@ -3319,12 +3332,13 @@ const server=http.createServer(async (req,res)=>{
         for(const row of accessRows[0]||[]){
           const id=Number(row.user_id);
           if(!accessByUser.has(id))accessByUser.set(id,defaultCustomerProviderAccess());
-          accessByUser.get(id)[String(row.provider)]=Boolean(row.enabled);
+          if(CUSTOMER_PROVIDER_KEYS.includes(String(row.provider)))accessByUser.get(id)[String(row.provider)]=storedProviderAccess(row.enabled);
         }
+        const visibility=(await getProviderSettings()).providerModelVisibility;
         return sendJson(res,200,{ok:true,users:rows.map(row=>({
           ...userPayload(row),
           price_rate:customerRate(row),
-          provider_access:accessByUser.get(Number(row.id))||defaultCustomerProviderAccess(),
+          provider_access:visibleProviderAccess(accessByUser.get(Number(row.id))||defaultCustomerProviderAccess(),visibility),
         }))});
       }
 
@@ -3359,7 +3373,7 @@ const server=http.createServer(async (req,res)=>{
           if(r.status==='completed'){summary.completed+=n;summary.creditsSpent+=Number(r.credits);}
           else if(['failed','submit_error'].includes(r.status))summary.failed+=n;else summary.active+=n;}
         summary.creditsSpent=roundCredits(summary.creditsSpent);
-        return sendJson(res,200,{ok:true,user:{...userPayload(users[0]),provider_access:await getUserProviderAccess(userId)},summary,
+        return sendJson(res,200,{ok:true,user:{...userPayload(users[0]),provider_access:await getVisibleUserProviderAccess(userId)},summary,
           ledger:ledger.map(r=>({...r,amount:Number(r.amount)})),planRequests:requests,plans:adminPlanOptions()});
       }
 
