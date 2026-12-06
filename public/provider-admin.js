@@ -83,11 +83,12 @@
     matchingCards.forEach(card => { card.hidden = card.dataset.providerSource !== key; });
     document.querySelectorAll('[data-source-key]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.sourceKey === key)));
     el('providerSourceSelect').value = key;
-    el('providerSaveFooter').hidden = key === 'aivid';
+    el('providerSaveFooter').hidden = ['aivid','eveapis'].includes(key);
     if (key === 'longai') loadLongAiPrices();
     if (key === 'puream') loadPureamModels();
     if (key === 'openpix') loadOpenPixModels();
     if (key === 'omnibiu') loadOmniBiuSetup();
+    if (key === 'eveapis') loadEveapisSetup();
     if (key === 'huiqu') loadHuiquModels();
   };
   setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); if(el('providerSourceSelect')?.value==='omnibiu')loadOmniBiuPerformance(); } }, 10*60*1000);

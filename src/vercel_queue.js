@@ -64,14 +64,18 @@ class VercelQueue {
     // instead of showing "Processing" for ten minutes.
     if(this.tasks.size)await db.query(`UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE provider='${provider}'
       AND status IN ('submitting','processing') AND refunded_at IS NULL AND id IN (?)`,[[...this.tasks]]);
+    await this.recoverInterrupted(db);
+    if(this.client)await this.pollVideos(db,this.client);
+    if(this.sourceReady)await this.claim(db,this.maxInflight(current),this.client);
+  }
+  async recoverInterrupted(db) {
+    const provider=this.provider;
     // Recovery never repeats a paid start request. Resumable operations are
     // persisted before the first poll; ambiguous starts are refunded instead.
     const [stale]=await db.query(`SELECT id FROM generations WHERE provider='${provider}'
       AND refunded_at IS NULL AND ((status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))
       OR (media_type='image' AND status='processing' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
     for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null);
-    if(this.client)await this.pollVideos(db,this.client);
-    if(this.sourceReady)await this.claim(db,this.maxInflight(current),this.client);
   }
   // Queued jobs this source may start: active customer with access, and the
   // model still visible in Admin.
@@ -149,10 +153,11 @@ class VercelQueue {
     return this.videoTimeoutMs;
   }
   pollBatchSize(){return 12;}
+  pollableSql(){return "";}
   async pollVideos(db,client) {
     const limit=Math.min(this.pollBatchSize(),Math.max(0,12-this.pollTasks.size));if(!limit)return;
     const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND media_type='video'
-      AND status IN ('submitted','processing') AND refunded_at IS NULL ORDER BY updated_at ASC LIMIT ${limit}`);
+      AND status IN ('submitted','processing') AND refunded_at IS NULL ${this.pollableSql()} ORDER BY updated_at ASC LIMIT ${limit}`);
     for(const job of jobs) {
       if(this.tasks.has(job.id))continue;
       this.tasks.add(job.id);this.pollTasks.add(job.id);

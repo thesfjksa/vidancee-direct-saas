@@ -189,6 +189,19 @@ const modelFixtures=[
     await page.locator('#model').locator('..').locator('.custom-select-trigger').click();
     await page.locator('#modelPicker').getByRole('button',{name:/Recommended/}).click();
     assert.equal(await page.locator('#modelPicker .video-model-row:visible').count(),2);
+    modelFixtures.push(videoModel('final_seedance_2_5_a','Seedance 2.5 · Line A'),videoModel('final_wan_3_0','Wan 3.0'));
+    await page.goto(origin+'/app');
+    await trigger.click();
+    const finalGroup=picker.locator('details[data-group-label="final"]');
+    await finalGroup.locator('summary').click();
+    assert.equal(await finalGroup.getByRole('option').count(),2);
+    await finalGroup.getByRole('option',{name:/Wan 3.0/}).click();
+    assert.equal(await page.locator('#model').inputValue(),'final_wan_3_0');
+    await trigger.click();
+    await search.fill('Line A');
+    assert.equal(await finalGroup.getByRole('option').count(),1);
+    await finalGroup.getByRole('option',{name:/Seedance 2.5/}).click();
+    assert.equal(await page.locator('#model').inputValue(),'final_seedance_2_5_a');
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');
   } finally {

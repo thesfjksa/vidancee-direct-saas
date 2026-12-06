@@ -149,7 +149,7 @@ async function syncProviderModels(provider, discoveredModels, connection = null,
 
 const positiveNumber=value=>Number.isFinite(Number(value))&&Number(value)>0;
 // Sources whose models are priced locally from a USD catalog (quoteGateway).
-const PRICED_SOURCES=['vercel','argolink','higgsfield','sluice','vidancee','api888','falimg','longai','wxksai','puream','huiqu','openpix','omnibiu'];
+const PRICED_SOURCES=['vercel','argolink','higgsfield','sluice','vidancee','api888','falimg','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis'];
 const { customerModelId, storedModelId, customerModelLabel } = require('./dope_brand.js');
 const { customerNewModelId, storedNewModelId, customerNewLabel } = require('./new_brand.js');
 const { isRetiredModel } = require('./retired_models.js');
@@ -197,6 +197,7 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
     ...(row.provider==='api888'?{api888:options.api888||{}}:{}),
     ...(row.provider==='wxksai'?{wxksai:options.wxksai||{}}:{}),
     ...(row.provider==='puream'?{puream:options.puream||{}}:{}),
+    ...(row.provider==='eveapis'?{eveapis:options.eveapis||{}}:{}),
     ...(row.provider==='omnibiu'?{omnibiu:options.omnibiu||{}}:{}),
     ...(row.provider==='openpix'?{openpix:options.openpix||{}}:{}),
     ...(row.provider==='huiqu'?{huiqu:options.huiqu||{}}:{}),
@@ -496,6 +497,7 @@ function publicVideoModel(model) {
       billingRateCredits:api888RateCredits(model),
     }:{}),
     ...(secondPriced?{billingMode:'per_second'}:constantClipPrice?{billingMode:'per_request'}:{}),
+    ...(model.eveapis?{billingMode:model.eveapis.billing==='seconds'?'per_second':'per_request'}:{}),
     ...(model.omnibiu?{billingMode:model.omnibiu.unit==='second'?'per_second':'per_request'}:{}),
     ...(model.puream?{billingMode:Object.values(model.puream.tiers).every(t=>t.unit==='successful_video')?'per_request':Object.values(model.puream.tiers).every(t=>t.unit==='second')?'per_second':undefined}:{}),
     ...(isPricedSource(model.provider)?{modes:model.modes,defaultMode:model.defaultMode,supportsAudio:model.supportsAudio}:{}),

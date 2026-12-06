@@ -14,7 +14,7 @@ const {renderAdminPage}=require('../src/page_assets');
   const artifacts = 'artifacts/provider-admin-ui'; fs.mkdirSync(artifacts, { recursive: true });
   const errors = [], requests = [], writes = [];
   let api888Imports=0, longAiImport=null, pureamChecks=0, pureamImports=0, pureamEnabled=false;
-  let renderTest = null, paidRequests = 0;
+  let renderTest = null, paidRequests = 0, eveSetupWrite = null;
   let settingsReads=0, staleNavRequests=0;
   const renderProof = { expiresAt: Date.now() + 5 * 60 * 1000, signature: 'fixture-proof' };
   page.on('pageerror', error => errors.push(error.message));
@@ -38,6 +38,11 @@ const {renderAdminPage}=require('../src/page_assets');
     if (pathname === '/admin/aivid/status') return json({ configured: false, apiKeyConfigured: false, endpoint: 'https://production-sfo.browserless.io', ttlDays: 1, login: { state: 'idle' } });
     if (pathname === '/admin/provider-settings' && request.method()==='GET' && ++settingsReads===1) return route.fulfill({status:503,json:{ok:false,error:'Temporary settings outage'}});
     if (pathname === '/admin/provider-settings') return json({ settings: { argolink: { enabled: true, apiKeyConfigured: true }, longai: { enabled: false, apiKeyConfigured: true }, allowProviderCharges: false } });
+    if (pathname === '/admin/eveapis/setup') {
+      if (request.method()==='POST')eveSetupWrite=request.postDataJSON();
+      return json({configured:Boolean(eveSetupWrite),enabled:Boolean(eveSetupWrite?.enabled),
+        models:[{label:'Wan 3.0',ready:Boolean(eveSetupWrite),rates:eveSetupWrite?{'480p':2.5}:{},billing:'videos'}]});
+    }
     if (pathname === '/admin/longai/check') { assert.equal(request.method(), 'GET'); return json({ providerStatus: 401, elapsedMs: 125 }); }
     if (pathname === '/admin/longai/import') { assert.equal(request.method(), 'POST'); longAiImport = request.postDataJSON(); return json({ models: [] }); }
     if (pathname === '/admin/longai/video-tests') return json({
@@ -177,7 +182,17 @@ const {renderAdminPage}=require('../src/page_assets');
   await page.locator('#providerSourceSearch').fill('voice');
   assert.equal(await page.locator('[data-source-key]:visible').count(), 1);
   await page.locator('#providerSourceSearch').fill('');
-  assert.equal(await page.locator('[data-source-key]:visible').count(), 17);
+  assert.equal(await page.locator('[data-source-key]:visible').count(), 18);
+  await page.locator('[data-source-key="eveapis"]').click();
+  const eveCard=page.locator('[data-provider-source="eveapis"]');
+  await eveCard.getByText('Saved key: not configured').waitFor();
+  assert.equal(await eveCard.locator('#eveapisApiKey').getAttribute('type'),'password');
+  await eveCard.locator('#eveapisApiKey').fill('fixture-eve-key');
+  await eveCard.locator('#eveapisEnabled').check();
+  await eveCard.getByRole('button',{name:'Save and check catalog'}).click();
+  await eveCard.getByText('Wan 3.0 · 480p ¥2.5 per video').waitFor();
+  assert.deepEqual(eveSetupWrite,{apiKey:'fixture-eve-key',enabled:true,clearKey:false,refresh:true});
+  assert.equal(await eveCard.locator('#eveapisApiKey').inputValue(),'');
   assert.equal(await page.locator('[data-source-key="omnibiu"]').count(), 1);
   assert.equal(await page.locator('#modelsVisible-omnibiu').count(),1);
   assert.equal(await page.locator('#omnibiuApiKey').getAttribute('type'),'password');
