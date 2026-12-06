@@ -1,3 +1,17 @@
+# CMMTools project handoff
+
+## Production checkpoint · 6 December 2026
+
+Verified the public CMMTools catalog at `GET /api/config` after deployment. The catalog returned without errors, listed exactly three 888API videos and zero 888API image models, and showed **1080p (upscaled)** alongside 480p and 768p for MiniMax H3 Cinematic.
+
+| Release | Shipped | Verification |
+| --- | --- | --- |
+| 888API Mini Wool pricing and references | Matching fixed-price tier import and direct video/audio reference upload. [#337](https://github.com/thesfjksa/vidancee-direct-saas/pull/337), [#338](https://github.com/thesfjksa/vidancee-direct-saas/pull/338) | Mocked price, upload, request and refund paths passed. The reported earlier job's reference use remains unconfirmed. |
+| 888API catalog | Retained `w3-c1`, `seedance2.0mini-480p-wool`, and `sd2.5-720p-full`. [#339](https://github.com/thesfjksa/vidancee-direct-saas/pull/339) | Node and Admin browser CI passed. The three exact IDs were verified in the live public catalog. |
+| MiniMax H3 Cinematic | Added the combined vgenv render and fal 1080p upscale option. [#340](https://github.com/thesfjksa/vidancee-direct-saas/pull/340) | Node and Admin browser CI passed. The live public catalog showed 360.15 credits for the 5-second option at the default customer rate when checked. |
+
+The public catalog confirms the web deployment. Worker execution and output quality still need end-to-end verification with authorized paid jobs. The [888API runbook](API888.md) covers the active catalog and reference diagnostics. The [upscaler runbook](FAL_UPSCALER.md) covers Cinematic pricing and recovery.
+
 ## 5 December 2026 — shared video polling and recovery incident
 
 - Owner reports waiting/resume warnings across OpenPix and 888API, with some provider-side videos completing. Source confirms independent provider pollers share a default 10-connection MySQL pool; polls retain an advisory-lock connection and may request a write and settings connection. Added per-pool FIFO polling budget (two concurrent polls at default pool size), bounded queued polls, fresh-row timeout checks and warning writes inside the job lock. Submission concurrency and credit rules unchanged. Clear obsolete warnings on successful pending status; reconstruct a missing 888API operation only from the same saved valid task ID. Stage-specific status/download/storage diagnostics for both adapters. No new paid requests or blind replay; unknown OpenPix receipts still require authoritative settlement. Mock tests added; production cause, deployment and existing job recovery remain unverified pending live worker logs/health.
@@ -1037,7 +1051,7 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - The production audit returned the exact 480p Mini Wool SKU but its saved record remained unsupported. Confirmed the public default-group row uses a constant `tier("base",0.40)` billing expression which the flat-price importer previously rejected.
 - Accept the matching numeric constant tier for the existing Mini Wool SKUs only. Fetch live pricing for accounts that list only those SKUs, and show both in the exact-model audit with the saved setup reason.
-- Regression coverage verifies fixed price and native video/audio capabilities, rejects mismatched and variable expressions, and retains the default-group check. A successful deployment and authenticated catalog import are needed to verify customer visibility. No paid generation or live catalog mutation was performed during implementation.
+- Regression coverage verifies fixed price and native video/audio capabilities, rejects mismatched and variable expressions, and retains the default-group check. The 480p SKU later appeared in the live customer catalog after #339. The 720p SKU is outside the current CMMTools catalog. No paid generation was run.
 
 ## 6 December 2026 — 888API Mini Wool reference delivery
 
@@ -1049,10 +1063,10 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - CMMTools imports and offers only `w3-c1`, `seedance2.0mini-480p-wool`, and `sd2.5-720p-full` from 888API. Admin inventory, enable switches, Studio and new submissions respect those exact IDs. Existing generation history and submitted provider tasks are retained. The worker refunds an older queued job if its model can no longer be submitted.
 - Added the Wan 3.0 C1 contract from 888API’s public documentation and price table (1080p at 16:9, 5–30 seconds, image/video/audio references, ¥4 per request). The other two prices are ¥0.40 and ¥6.30 per request in the observed live default group. Import recognizes the provider’s verified matching constant-tier expressions for the three selected IDs.
-- The read-only audit reports selected IDs and counts other upstream IDs as excluded. Successful live import, account entitlement and existing provider/model/customer access still determine readiness. No paid generation or production database writes were made to verify this release. Production visibility depends on deployment and the worker’s catalog refresh.
+- The read-only audit reports selected IDs and counts other upstream IDs as excluded. Successful live import, account entitlement and existing provider/model/customer access still determine readiness. No paid generation or production database writes were made to verify this release. The live public catalog subsequently showed all three selected video models and zero 888API image models.
 
 ## 6 December 2026 — MiniMax H3 Cinematic 1080p export
 
 - Video Studio offers **1080p (upscaled)** for MiniMax H3 Cinematic when the account can use the configured Upscaler. It renders with vgenv at 768p and requests 1080p from the existing fal ByteDance upscaler. The customer reviews one combined credit quote. Long clips use vgenv’s live 768p quote and keep the original render-cost ceiling separate from upscale credits.
 - The worker keeps the upscale receipt on the original generation and resumes it after restart. An interrupted submission with no saved receipt is not re-sent. An unsuccessful upscale delivers the 768p render and returns the exact upscale portion of the reservation. Only a verified 1080p-class output is published as 1080p.
-- Mock tests cover the 768p payload, combined quote, accepted receipt recovery, output dimensions, and refund. No paid generation was run. Deploy both the web and worker revisions before taking live 1080p orders.
+- Mock tests cover the 768p payload, combined quote, accepted receipt recovery, output dimensions, and refund. The web deployment was verified in the live public catalog. The worker path has mocked coverage. A paid end-to-end render and active worker revision remain unverified.

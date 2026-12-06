@@ -1,12 +1,20 @@
 # Video upscaling and HD enhancement (fal.ai)
 
-Both features use the ByteDance Video Upscaler on fal.ai (`fal-ai/bytedance-upscaler/upscale/video`). WaveSpeed was removed.
+These features use the ByteDance Video Upscaler on fal.ai (`fal-ai/bytedance-upscaler/upscale/video`). WaveSpeed was removed.
 
 ## Setup
 
 Admin → Provider → **Upscaler + HD enhancement · fal.ai**: paste the fal API key, keep the switch on, set **Max inflight upscales** (default 3) and **Customer credits per USD** (default 6037.7), then **Save settings**. **Check saved key** confirms fal accepts the key (fal has no balance API). The key can also come from the `FAL_KEY` environment variable on first start. Customer access for the Upscaler tab: Users → Sources → **fal.ai**.
 
 fal price (per output second, at up to 30 fps): up to 1080p $0.0072, 2K $0.0144, 4K $0.0288. Part seconds count as a full second.
+
+## MiniMax H3 Cinematic 1080p (upscaled)
+
+In **Video Studio**, select **MiniMax H3 Cinematic** and **1080p (upscaled)**. The option requires active vgenv and fal access for the customer. One quote includes the vgenv 768p render and fal 1080p upscale. For 16–30 seconds, CMMTools checks vgenv’s live price and verifies the render price again before the paid vgenv request.
+
+Both stages run under the original generation ID. The worker saves fal’s receipt and checks it after restart. When an upscale fails or returns an undersized video, the original is delivered as 768p and the exact upscale portion of the charged credits is refunded. Activity records `cinematic_upscale.accepted`, `cinematic_upscale.completed` or `cinematic_upscale.fallback`. If submission is interrupted before the fal receipt is saved, recovery delivers the original without sending another paid upscale.
+
+The [production checkpoint](PROJECT_HANDOFF_2026-11-07.md#production-checkpoint--6-december-2026) records the live catalog check. The first authorized paid check should confirm the original vgenv task, saved fal receipt, final video dimensions and wallet ledger under the same CMMTools generation ID.
 
 ## HD enhancement in Video Studio (ArgoLink)
 
