@@ -2,7 +2,7 @@
 
 const {VercelQueue,savedOptions}=require('./vercel_queue');
 const {EveApisClient,taskId}=require('./provider/eveapis');
-const {REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload}=require('./eveapis_models');
+const {REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload,isEveFamily,eveFamilyContains}=require('./eveapis_models');
 const {refreshEveModels}=require('./eveapis_setup');
 const {getPool}=require('./db');
 const {stageVideo}=require('./staged_video');
@@ -63,11 +63,14 @@ class EveApisQueue extends VercelQueue {
 
   async submit(db,job,client) {
     const options=savedOptions(job);
-    const model=await this.getModel('eveapis',job.model,'video');
+    const routeId=isEveFamily(job.model)?options.model?.publicModelId:job.model;
+    if(isEveFamily(job.model)&&!eveFamilyContains(job.model,routeId))
+      throw new Error('The saved model route is unavailable.');
+    const model=await this.getModel('eveapis',routeId,'video');
     const settings=await this.getSettings();
     if(!settings.eveapisEnabled||settings.providerModelVisibility?.eveapis===false||
       settings.eveapisApiKey!==client.apiKey||!freshEveModel(model,client.apiKey)||
-      model.eveapis.credential!==options.model.eveapis?.credential)
+      model.providerModelId!==options.model?.providerModelId||model.eveapis.credential!==options.model?.eveapis?.credential)
       throw new Error('This model is unavailable. Please refresh and try again.');
     if(eveSourcePrice(model,options,options.referenceSeconds)!==Number(job.provider_cost))
       throw new Error('The model price changed. Please refresh and try again.');

@@ -428,7 +428,7 @@ function adminAuthorized(req) {
   return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminToken));
 }
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
-const {isEveModel,freshEveModel,eveQuote}=require('./src/eveapis_models');
+const {isEveModel,isEveFamily,groupEveCatalog,selectEveRoute,freshEveModel,eveQuote}=require('./src/eveapis_models');
 const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
 const { visibleProviderAccess } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
@@ -686,7 +686,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('eveapis',()=>publicProviderCatalog('eveapis',{
       transform:model=>freshEveModel(model,settings.eveapisApiKey)?model:{...model,resolutions:[]},
     }));
-    video.push(...catalog.video);
+    video.push(...groupEveCatalog(catalog.video));
   }
   if(access.omnibiu && providerSettings.omnibiu?.active){
     const settings=await getProviderSettings();
@@ -848,8 +848,8 @@ async function quoteModelForUser(userId,body){
     return {cost:getCost(String(body.model),Number(body.duration),body.resolution||null),isEstimate:false};
   }
   if(isEveModel(body.model)&&mediaType==='video'){
-    const model=await eveVideoModel(body.model,access);
-    return {cost:eveQuote(model,body,{forQuote:true}).cost,isEstimate:false};
+    const {quote}=await resolveEveVideo(body.model,access,body,{forQuote:true});
+    return {cost:quote.cost,isEstimate:false};
   }
   if(isOmniBiuModel(body.model)&&mediaType==='video'){
     if(!access.omnibiu||!providerSettings.omnibiu?.active)throw httpError(403,'This model is unavailable.');
@@ -1016,8 +1016,21 @@ async function eveVideoModel(id,access,settings=null){
   return model;
 }
 
+async function resolveEveVideo(id,access,body,{forQuote=false,settings=null}={}){
+  if(!isEveFamily(id)){
+    const model=await eveVideoModel(id,access,settings);
+    return {model,quote:eveQuote(model,body,{forQuote})};
+  }
+  const current=settings||await getProviderSettings();
+  if(!access.eveapis||!current.eveapisEnabled)throw httpError(403,'This model source is unavailable.');
+  const models=(await listProviderModels('eveapis',{mediaType:'video',enabledOnly:true,availableOnly:true}))
+    .filter(model=>freshEveModel(model,current.eveapisApiKey));
+  return selectEveRoute(id,models,body,{forQuote});
+}
+
 // The longest reference video (total, or per clip) a video model accepts.
 async function referenceVideoLimit(id){
+  if(isEveFamily(id))return {}; // Do not silently trim before selecting a compatible route.
   if(isH3Model(id))return {clipSeconds:H3_REFS.maxSeconds};
   const provider=isEveModel(id)?'eveapis':isOmniBiuModel(id)?'omnibiu':isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
   if(!provider)return {};
@@ -1030,7 +1043,7 @@ async function referenceVideoLimit(id){
 async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   const createVideo=(userId,input,options={})=>createGenerationForUser(userId,input,{...options,apiRequest});
   // Preview hints are for /api/model-cost only; a job is priced from its files.
-  if(body&&typeof body==='object'){delete body.previewVideoSeconds;delete body.previewHasReferences;}
+  if(body&&typeof body==='object'){delete body.previewVideoSeconds;delete body.previewHasReferences;delete body.previewEveReferences;}
   const providerSettings=await getProviderSettings();
   if (!providerSettings.allowProviderCharges) {
     throw httpError(503,'Generation submissions are currently paused.');
@@ -1086,8 +1099,7 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   }
 
   if(!cartoonOptions&&isEveModel(requestedModel)){
-    const model=await eveVideoModel(requestedModel,customerAccess,providerSettings);
-    const quote=eveQuote(model,body);
+    const {model,quote}=await resolveEveVideo(requestedModel,customerAccess,body,{settings:providerSettings});
     generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{
       provider:'eveapis',dynamicModel:true,defaultResolution:quote.resolution,
       referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,

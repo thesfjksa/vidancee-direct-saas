@@ -2057,13 +2057,14 @@ function isUpscaledVideoSelection(model){
 }
 
 function reviewedVideoPriceRequired(model){
-  return Boolean(model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
+  return Boolean(model?.eveFamily||model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
 }
 
 function reviewedVideoPriceKey(model){
   const resolution=$('resolutionControl').classList.contains('hide')?'':$('resolution').value;
   return JSON.stringify([model.id,Number($('duration').value),resolution,$('ratio').value,
-    isLongVideoSelection(model)&&Boolean(referenceItems.length||videoReferenceItems.length||audioReferenceItems.length)]);
+    isLongVideoSelection(model)&&Boolean(referenceItems.length||videoReferenceItems.length||audioReferenceItems.length),
+    model.eveFamily?[referenceItems.map(item=>item.role),videoReferenceItems.map(item=>item.seconds),audioReferenceItems.length]:null]);
 }
 
 function reviewedVideoPriceFor(model){
@@ -2182,6 +2183,7 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       generationMode:$('videoModeControl').classList.contains('hide')?'':$('videoGenerationMode').value,
       generateAudio:$('videoGenerateAudio').value==='true',
       ...(videoReferenceItems.length?{previewVideoSeconds:videoReferenceItems.map(item=>item.seconds)}:{}),
+      ...(model.eveFamily?{previewEveReferences:{imageRoles:referenceItems.map(item=>item.role),audioCount:audioReferenceItems.length}}:{}),
       ...(referenceItems.length||videoReferenceItems.length||audioReferenceItems.length?{previewHasReferences:true}:{}),
     },{longVideo});
     if(seq===videoCostRequestSeq){

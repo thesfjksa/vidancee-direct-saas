@@ -178,3 +178,22 @@ test('recommended cheaper EveAPIs routes use account-verified prices and route-s
   assert.equal(evePayload(s,options,[{...ref,role:'start_image'}]).first_frame_image,ref.url);
   assert.throws(()=>evePayload(ms,options,[{...ref,role:'start_image'}]),/Choose either/);
 });
+
+test('Final groups routes into six public aliases and selects a single compatible quoted route',()=>{
+  const {groupEveCatalog,selectEveRoute,isEveFamily,eveFamilyContains}=require('../src/eveapis_models');
+  const mk=(model)=>({id:model.publicModelId,label:model.label,capabilities:model.referenceCapabilities,
+    resolutions:model.resolutions.map(id=>({id,durations:model.durations.map(seconds=>({seconds}))})),
+    aspectRatios:model.aspectRatios,promptMaxChars:20000});
+  const grouped=groupEveCatalog(models.map(mk));
+  assert.deepEqual(grouped.map(m=>m.id),['final_family_seedance_2_5_flash','final_family_seedance_2_0_mini','final_family_wan']);
+  assert.equal(grouped.find(m=>m.id==='final_family_wan').routeCount,2);
+  assert.equal(isEveFamily('final_family_wan'),true);
+  assert.equal(eveFamilyContains('final_family_wan','final_seedance_2_0_mini'),false);
+  const fixed=selectEveRoute('final_family_wan',models,{duration:30,resolution:'480p'});
+  assert.equal(fixed.model.providerModelId,'wan-3.0');
+  const second=selectEveRoute('final_family_wan',models,{duration:5,resolution:'1080p',videos:[videoSeconds(3.1)]});
+  assert.equal(second.model.providerModelId,'wan3-second');
+  assert.equal(second.quote.sourceCny,3.15);
+  assert.equal(selectEveRoute('final_family_wan',models,{duration:5,resolution:'1080p',previewVideoSeconds:[3.1]},{forQuote:true}).quote.sourceCny,3.15);
+  assert.throws(()=>selectEveRoute('final_family_seedance_2_0_mini',models,{duration:5,resolution:'720p',previewVideoSeconds:[3]},{forQuote:true}),/No available route/);
+});

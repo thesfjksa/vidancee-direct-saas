@@ -39,7 +39,80 @@ const MODELS=[
   spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...WAN_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true}),
 ];
 const byPublicId=new Map(MODELS.map(model=>[model.publicId,model]));
-const isEveModel=id=>byPublicId.has(id);
+// A family is a CMMTools selection alias, never an EveAPIs provider ID.
+const FAMILIES=[
+  ['final_family_seedance_2_5','Seedance 2.5',id=>id.startsWith('final_seedance_2_5_')&&!id.startsWith('final_seedance_2_5_flash')],
+  ['final_family_seedance_2_5_flash','Seedance 2.5 Flash',id=>id.startsWith('final_seedance_2_5_flash')],
+  ['final_family_seedance_2_0','Seedance 2.0',id=>id==='final_seedance_2_0'||(id.startsWith('final_seedance_2_0_')&&!/^final_seedance_2_0_(fast|mini)/.test(id))],
+  ['final_family_seedance_2_0_fast','Seedance 2.0 Fast',id=>id.startsWith('final_seedance_2_0_fast')],
+  ['final_family_seedance_2_0_mini','Seedance 2.0 Mini',id=>id.startsWith('final_seedance_2_0_mini')],
+  ['final_family_wan','Wan',id=>id.startsWith('final_wan_')],
+];
+const familyById=new Map(FAMILIES.map(([id,label,matches])=>[id,{label,matches}]));
+const isEveFamily=id=>familyById.has(id);
+const isEveModel=id=>byPublicId.has(id)||isEveFamily(id);
+const eveFamilyContains=(family,route)=>byPublicId.has(route)&&Boolean(familyById.get(family)?.matches(route));
+
+function groupEveCatalog(routes) {
+  const union=values=>[...new Set(values)];
+  const max=values=>Math.max(0,...values.map(Number).filter(Number.isFinite));
+  return FAMILIES.flatMap(([id,label,matches])=>{
+    const rows=routes.filter(row=>matches(row.id));
+    if(!rows.length)return [];
+    const resolutions=union(rows.flatMap(row=>row.resolutions.map(r=>r.id))).map(r=>({
+      id:r,label:r,durations:union(rows.flatMap(row=>(row.resolutions.find(x=>x.id===r)?.durations||[]).map(d=>d.seconds)))
+        .sort((a,b)=>a-b).map(seconds=>({seconds,label:seconds+' sec',cost:null})),
+    }));
+    const durations=union(resolutions.flatMap(r=>r.durations.map(d=>d.seconds))).sort((a,b)=>a-b)
+      .map(seconds=>({seconds,label:seconds+' sec',cost:null}));
+    const capabilities={textOnly:rows.some(r=>r.capabilities.textOnly),totalMax:max(rows.map(r=>r.capabilities.totalMax))};
+    for(const kind of ['image','video','audio']){
+      const caps=rows.map(r=>r.capabilities[kind]).filter(c=>c?.supported);
+      capabilities[kind]={supported:caps.length>0,max:max(caps.map(c=>c.max)),min:0,
+        roles:union(caps.flatMap(c=>c.roles||[])),requiredRoles:[],
+        maxBytes:max(caps.map(c=>c.maxBytes)),formats:union(caps.flatMap(c=>c.formats||[])),
+        needsImage:caps.length>0&&caps.every(c=>c.needsImage===true)};
+    }
+    return [{id,label,dynamicCost:true,eveFamily:true,routeCount:rows.length,
+      defaultResolution:resolutions.some(r=>r.id==='720p')?'720p':resolutions[0].id,
+      defaultDuration:durations.some(d=>d.seconds===5)?5:durations[0].seconds,
+      resolutions,durations,aspectRatios:union(rows.flatMap(r=>r.aspectRatios)),
+      defaultAspectRatio:'16:9',promptMaxChars:max(rows.map(r=>r.promptMaxChars)),capabilities}];
+  });
+}
+
+function selectEveRoute(family,routes,input,{forQuote=false}={}) {
+  const candidates=[];
+  for(const model of routes){
+    if(!eveFamilyContains(family,model.publicModelId))continue;
+    try{
+      const spec=byPublicId.get(model.publicModelId);
+      const hint=forQuote&&input.previewEveReferences&&typeof input.previewEveReferences==='object'?input.previewEveReferences:null;
+      const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder||'[]'):input.referenceOrder||[];
+      const reused=typeof input.reuseImageIds==='string'?JSON.parse(input.reuseImageIds||'[]'):input.reuseImageIds||[];
+      const previewVideos=forQuote&&Array.isArray(input.previewVideoSeconds)?input.previewVideoSeconds:[];
+      const counts=[(input.images||[]).length+reused.length,(input.videos||[]).length,(input.audios||[]).length];
+      const roles=hint?hint.imageRoles:order.map(r=>r.role);
+      if(hint){
+        if(!Array.isArray(roles)||roles.length>100||!Number.isInteger(hint.audioCount)||hint.audioCount<0||hint.audioCount>100)fail('Invalid reference preview.');
+        counts[0]=Math.max(counts[0],roles.length);
+        counts[2]=Math.max(counts[2],hint.audioCount);
+      }
+      counts[1]=Math.max(counts[1],previewVideos.length);
+      if(counts.some((n,i)=>n>spec.counts[i])||counts.reduce((a,b)=>a+b,0)>(spec.totalMax||spec.counts.reduce((a,b)=>a+b,0)))continue;
+      const frameRoles=roles.filter(r=>r==='start_image'||r==='end_image');
+      if(roles.some(r=>r&&!model.referenceCapabilities.image.roles.includes(r)))continue;
+      if(frameRoles.length&&(!spec.frames||frameRoles.length!==counts[0]||counts[1]||counts[2]||!frameRoles.includes('start_image')||new Set(frameRoles).size!==frameRoles.length))continue;
+      if(spec.needsImage&&(counts[1]||counts[2])&&!counts[0])continue;
+      if(spec.lowerResolutionVideoOnly&&counts[1]&&!HD.includes(input.resolution||model.defaultResolution))continue;
+      const quote=eveQuote(model,input,{forQuote});
+      candidates.push({model,quote});
+    }catch(error){if(error.statusCode!==400&&!(error instanceof SyntaxError))throw error;}
+  }
+  candidates.sort((a,b)=>a.quote.sourceCny-b.quote.sourceCny||a.model.publicModelId.localeCompare(b.model.publicModelId));
+  if(!candidates.length)fail('No available route in this model family supports these settings and references.');
+  return candidates[0];
+}
 const keyFingerprint=key=>createHash('sha256').update(key).digest('hex');
 const PRICE_TTL_MS=20*60*1000;
 const REFRESH_MS=5*60*1000;
@@ -197,5 +270,5 @@ function evePayload(model,options,refs) {
   return payload;
 }
 
-module.exports={MODELS,REFRESH_MS,isEveModel,keyFingerprint,modelRows,freshEveModel,
+module.exports={MODELS,REFRESH_MS,isEveModel,isEveFamily,eveFamilyContains,groupEveCatalog,selectEveRoute,keyFingerprint,modelRows,freshEveModel,
   eveSourcePrice,eveQuote,eveModelUsd,evePayload};
