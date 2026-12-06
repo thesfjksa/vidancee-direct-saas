@@ -32,3 +32,14 @@ test('retire Origin Standard by ID without retiring Origin Fast or Beast',()=>{
   assert.equal(isRetiredModel('minimax_h3_origin'),false);
   assert.equal(isRetiredModel('minimax_beast'),false);
 });
+
+test('EveAPIs fixed-price Mini is not the retired CMM Mini despite matching upstream ID',()=>{
+  const eve={provider:'eveapis',publicModelId:'final_seedance_2_0_mini',
+    providerModelId:'seedance_2_0_mini',label:'Seedance 2.0 Mini'};
+  assert.equal(isRetiredModel(eve),false);
+  assert.equal(isRetiredModel('seedance_2_0_mini'),true);
+  assert.equal(isRetiredModel({...eve,provider:'vgenv'}),true);
+  assert.equal(isRetiredModel({...eve,publicModelId:'other_model'}),true);
+  assert.equal(isRetiredModel({...eve,label:'CMM Mini'}),true);
+  assert.equal(isRetiredModel('final_family_seedance_2_0_mini_fixed'),false);
+});

@@ -262,3 +262,18 @@ test('full Seedance 2.5 remains a per-second family without the MS route',()=>{
   const invalid={...live,data:live.data.map(row=>row.model_name===cc.providerModelId?{...row,billing_expr:row.billing_expr+'+u("input_seconds")'}:row)};
   assert.equal(modelRows({data:[{id:cc.providerModelId}]},invalid,KEY).length,0);
 });
+
+test('verified EveAPIs Mini survives the retired model filter and appears under Fixed Price',()=>{
+  const {isRetiredModel}=require('../src/retired_models');
+  const {publicVideoModel}=require('../src/provider_models');
+  const {groupEveCatalog,selectEveRoute}=require('../src/eveapis_models');
+  const mini=find('seedance_2_0_mini');
+  assert.equal(isRetiredModel(mini),false);
+  const grouped=groupEveCatalog(models.filter(m=>!isRetiredModel(m)).map(publicVideoModel),{splitBilling:true});
+  const fixed=grouped.find(m=>m.id==='final_family_seedance_2_0_mini_fixed');
+  assert.ok(fixed);
+  assert.equal(fixed.billingMode,'per_request');
+  for(const resolution of ['480p','720p'])
+    for(const duration of [4,15])
+      assert.equal(selectEveRoute(fixed.id,[mini],{duration,resolution}).quote.sourceCny,.5);
+});

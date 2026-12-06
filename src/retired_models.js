@@ -12,7 +12,12 @@ function isRetiredModel(model) {
   const names=typeof model==='string'?[model]:[
     model?.id,model?.publicModelId,model?.providerModelId,model?.label,model?.name,
   ];
+  // EveAPIs uses the same upstream ID as the retired native CMM Mini,
+  // but is a separate paid route. Exempt only the exact provider/route
+  // identity, not a bare legacy ID or any other provider's model.
+  const eveMini=model?.provider==='eveapis'&&model.publicModelId==='final_seedance_2_0_mini'&&
+    model.providerModelId==='seedance_2_0_mini';
   return names.some(v=>typeof v==='string' &&
-    (RETIRED_IDS.has(v.toLowerCase()) || CMM_MINI.test(v)));
+    ((RETIRED_IDS.has(v.toLowerCase())&&!(eveMini&&v==='seedance_2_0_mini')) || CMM_MINI.test(v)));
 }
 module.exports={isRetiredModel};
