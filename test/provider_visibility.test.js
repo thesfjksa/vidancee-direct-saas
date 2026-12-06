@@ -151,11 +151,13 @@ test('a cached model selection cannot obtain a new quote after its provider is h
     const start = source.indexOf('async function ' + name + '(');
     return source.slice(start, source.indexOf('\n}', start) + 2);
   };
-  let visible = false, priced = 0, longPriced = 0;
-  const settings = () => ({ providerModelVisibility: { vgenv: visible }, vgenv: { active: true } });
+  let visible = false, falVisible = false, priced = 0, longPriced = 0;
+  const settings = () => ({ providerModelVisibility: { vgenv: visible, fal: falVisible }, vgenv: { active: true },
+    fal: { active:true, customerCreditsPerUsd:6720 } });
   const context = { visibleProviderAccess, getProviderSettings: async () => settings(),
-    getAdminProviderSettings: async () => settings(), getUserProviderAccess: async () => ({ vgenv: true }),
-    isRetiredModel: () => false, DIRECT_VIDEO_MODELS: ['minimax_h3'],
+    getAdminProviderSettings: async () => settings(), getUserProviderAccess: async () => ({ vgenv: true, fal: true }),
+    isRetiredModel: () => false, DIRECT_VIDEO_MODELS: ['minimax_h3','minimax_h3_cinematic'],
+    ...require('../src/vgenv_cinematic.js'),
     directVideoSourceActive: (id, access, config) => access.vgenv && config.vgenv.active,
     httpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
     isLongH3Duration: require('../src/pricing.js').isLongH3Duration,
@@ -171,6 +173,10 @@ test('a cached model selection cannot obtain a new quote after its provider is h
   assert.equal((await context.quoteModelForUser(1, { model: 'minimax_h3', duration: 4 })).cost, 100);
   assert.equal((await context.quoteModelForUser(1,{model:'minimax_h3',duration:30})).cost,600);
   assert.equal(longPriced,1);
+  const upscaled = { model:'minimax_h3_cinematic', duration:5, resolution:'1080p', aspectRatio:'16:9' };
+  await assert.rejects(context.quoteModelForUser(1,upscaled),{statusCode:503});
+  falVisible = true;
+  assert.equal((await context.quoteModelForUser(1,upscaled)).cost,343);
 });
 
 test('Puream dashboard saves encrypted credentials without returning them or reading environment API keys',async()=>{
