@@ -82,13 +82,13 @@ test('video cards show the minimum user credit rate for per-second models',()=>{
     'Per second · Min 42.25 credits/sec · 5–15s · 720p');
   assert.equal(ctx.pickerCreditText({id:'api888_per_request',dynamicCost:true,billingMode:'per_request',billingRateCredits:360,
     durations:[{seconds:5},{seconds:30}],defaultResolution:'720p'}),
-    'Constant price · 360 credits · Up to 30s · 720p');
-  assert.equal(ctx.pickerCreditText({id:'minimax_h3',dynamicCost:false,
+    'Constant price · 360 credits/video · Up to 30s · 720p');
+  assert.equal(ctx.pickerCreditText({id:'minimax_h3',dynamicCost:false,billingMode:'per_second',
     resolutions:[{id:'480p',durations:[{seconds:4,cost:20},{seconds:10,cost:40}]}]}),
     'Per second · Min 4 credits/sec · From 20 credits · 4s · 480p');
   assert.equal(ctx.pickerCreditText({id:'flat',dynamicCost:false,
     durations:[{seconds:5,cost:60},{seconds:10,cost:60}]}),
-    'Constant price · 60 credits · Up to 10s · Default resolution');
+    'Constant price · 60 credits/video · Up to 10s · Default resolution');
   assert.equal(ctx.pickerCreditText({id:'dynamic',dynamicCost:true,durations:[{seconds:5,cost:null}]}),
     'Price · Checking credits…');
 });
@@ -122,8 +122,8 @@ test('Dope second-priced and generic gateway second-priced SKUs expose billing m
     pricing:{video_duration_prices:[{duration:5,cost:0.2},{duration:10,cost:0.2}]}};
   assert.equal(publicVideoModel(flatModel).billingMode,'per_request');
   // Different length-specific costs must never be called constant.
-  assert.equal(publicVideoModel({...flatModel,
-    pricing:{video_duration_prices:[{duration:5,cost:0.2},{duration:10,cost:0.4}]}}).billingMode,undefined);
+  const variable=publicVideoModel({...flatModel,pricing:{video_duration_prices:[{duration:5,cost:0.2},{duration:10,cost:0.4}]}});
+  assert.equal(variable.billingMode,undefined);assert.equal(variable.billingCategory,'per_video');
   assert.equal(publicVideoModel({...defaults,provider:'argolink',publicModelId:'argo_test',
     pricing:{video_duration_pricing:[{resolution:'720p',cost_per_second:0.07}]}}).billingMode,'per_second');
 });
@@ -162,7 +162,7 @@ test('Dope flat per-clip model shows constant price with maximum duration in cre
     resolutions:[{id:'720p',durations:Array.from({length:27},(_,i)=>({seconds:i+4}))}]};
   const result=await ctx.pickerQuote(model);
   assert.equal([result.badge,result.amount,result.detail].join(' · '),
-    'Constant price · 4,939.2 credits · Up to 30s · 720p');
+    'Constant price · 4,939.2 credits/video · Up to 30s · 720p');
   assert.deepEqual(requests.map(x=>x.duration),[4,30]);
   const markup=ctx.pickerCreditMarkup(result);
   assert.match(markup,/model-picker-price-badge constant/);
@@ -176,8 +176,8 @@ test('flat-price label is withheld when extreme durations have different costs',
   vm.runInContext(studio.slice(begin,end),ctx);
   const result=await ctx.pickerQuote({id:'variable',billingMode:'per_request',dynamicCost:true,
     defaultResolution:'1080p',durations:[{seconds:5},{seconds:10},{seconds:15}]});
-  assert.equal(result.badge,'Duration-based');
-  assert.equal(result.amount,'From 100 credits');
+  assert.equal(result.badge,'Per video · varies');
+  assert.equal(result.amount,'From 100 credits/video');
   assert.equal(result.detail,'5–15s · 1080p');
 });
 test('single-duration fixed-price model is labeled fixed, not multiple-duration constant',()=>{
@@ -187,7 +187,7 @@ test('single-duration fixed-price model is labeled fixed, not multiple-duration 
   vm.runInContext(studio.slice(begin,end),ctx);
   const label=ctx.pickerCreditText({id:'one_duration',dynamicCost:false,
     defaultResolution:'720p',durations:[{seconds:10,cost:2116.8}]});
-  assert.equal(label,'Fixed price · 2,116.8 credits · 10s · 720p');
+  assert.equal(label,'Fixed price · 2,116.8 credits/video · 10s · 720p');
 });
 
 test('redesigned video cards show credits first, billing type second and compact capability metadata',()=>{
@@ -466,4 +466,35 @@ test('model and favorite clicks still select the correct option after flattening
   assert.equal(favorites,1);assert.equal(changes,0);
   click(event('model'));
   assert.equal(select.selectedIndex,3);assert.equal(changes,1);assert.equal(closed,1);
+});
+
+test('billing filters use metadata rather than model names and combine with favorites',()=>{
+  const a=studio.indexOf('function filterCustomSelectOptions('),b=studio.indexOf('function modelPickerSource(',a);
+  const rows=['per_video','per_second','unknown'].map((billingCategory,i)=>({dataset:{billingCategory,recommended:String(i===0)},querySelector:()=>({getAttribute:()=>String(i!==2)})}));
+  const options=rows.map((row,i)=>({textContent:'Same family '+i,style:{},closest:()=>row}));
+  const wrap={dataset:{billingFilter:'per_second',favoritesOnly:'true'},querySelectorAll:s=>s==='.model-picker-new-group'?[]:options,querySelector:()=>null};
+  const ctx=vm.createContext({});vm.runInContext(studio.slice(a,b),ctx);ctx.filterCustomSelectOptions(wrap,'');
+  assert.deepEqual(rows.map(r=>r.hidden),[true,false,true]);
+  wrap.dataset.billingFilter='per_video';wrap.dataset.recommendedOnly='true';ctx.filterCustomSelectOptions(wrap,'');
+  assert.deepEqual(rows.map(r=>r.hidden),[false,true,true]);
+  wrap.dataset.billingFilter='all';wrap.dataset.favoritesOnly='false';wrap.dataset.recommendedOnly='false';ctx.filterCustomSelectOptions(wrap,'');
+  assert.deepEqual(rows.map(r=>r.hidden),[false,false,false]);
+});
+test('picker preferences are scoped to the signed-in account',()=>{
+  const a=studio.indexOf('function readVideoPickerPreferences('),b=studio.indexOf('function syncVideoPickerPreferences(',a);
+  const ctx=vm.createContext({});vm.runInContext(studio.slice(a,b),ctx);
+  const store={getItem:k=>k.endsWith('.1')?'{"billing":"per_second","sort":"highest"}':null};
+  assert.equal(JSON.stringify(ctx.readVideoPickerPreferences('1',store)),'{"billing":"per_second","sort":"highest"}');
+  assert.equal(JSON.stringify(ctx.readVideoPickerPreferences('2',store)),'{"billing":"all","sort":"recommended"}');
+});
+test('price sorting uses comparable clip credits for All and credits/sec for metered, with missing last',()=>{
+  const a=studio.indexOf('function pickerCreditNumber('),b=studio.indexOf('function modelPickerTags(',a);
+  const models=[{id:'one',billingMode:'per_second',billingRateCredits:8,durations:[{seconds:10}]},{id:'two',billingMode:'per_request',billingRateCredits:70,durations:[{seconds:5}]},{id:'three',billingMode:'per_second',billingRateCredits:4,durations:[{seconds:25}]},{id:'unknown',dynamicCost:true}];
+  const ctx=vm.createContext({modelPickerSource:(_,i)=>models[i]});vm.runInContext(studio.slice(a,b),ctx);
+  const row=i=>({dataset:{index:String(i)},matches:s=>s.includes('.video-model-row')});
+  const root={children:models.map((_,i)=>row(i)),insertBefore(node,before){this.children.splice(this.children.indexOf(node),1);this.children.splice(this.children.indexOf(before),0,node);}};
+  ctx.sortVideoPickerPrices(root,'cheapest','all');assert.deepEqual(root.children.map(r=>+r.dataset.index),[1,0,2,3]);
+  ctx.sortVideoPickerPrices(root,'highest','all');assert.deepEqual(root.children.map(r=>+r.dataset.index),[2,0,1,3]);
+  root.children.find(r=>r.dataset.index==='1').hidden=true;
+  ctx.sortVideoPickerPrices(root,'cheapest','per_second');assert.deepEqual(root.children.slice(0,2).map(r=>+r.dataset.index),[2,0]);
 });

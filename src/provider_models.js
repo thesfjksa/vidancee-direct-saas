@@ -501,6 +501,12 @@ function publicVideoModel(model) {
     ...(model.omnibiu?{billingMode:model.omnibiu.unit==='second'?'per_second':'per_request'}:{}),
     ...(model.puream?{billingMode:Object.values(model.puream.tiers).every(t=>t.unit==='successful_video')?'per_request':Object.values(model.puream.tiers).every(t=>t.unit==='second')?'per_second':undefined}:{}),
     ...(isPricedSource(model.provider)?{modes:model.modes,defaultMode:model.defaultMode,supportsAudio:model.supportsAudio}:{}),
+    // A duration-specific clip price is still per video, not a per-second rate.
+    billingCategory:model.provider==='api888'?(model.api888?.billing==='second'?'per_second':model.api888?.billing?'per_video':'unknown'):
+      model.eveapis?(model.eveapis.billing==='seconds'?'per_second':model.eveapis.billing==='videos'?'per_video':'unknown'):
+      model.omnibiu?(model.omnibiu.unit==='second'?'per_second':model.omnibiu.unit?'per_video':'unknown'):
+      model.puream?(Object.values(model.puream.tiers).length&&Object.values(model.puream.tiers).every(t=>t.unit==='second')?'per_second':Object.values(model.puream.tiers).length&&Object.values(model.puream.tiers).every(t=>t.unit==='successful_video')?'per_video':'unknown'):
+      secondPriced?'per_second':clipTiers.length&&clipTiers.every(t=>Number(t.cost)>0)?'per_video':'unknown',
   };
 }
 

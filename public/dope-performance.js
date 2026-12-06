@@ -42,6 +42,9 @@
 
   function sortOptions(root) {
     if (!root) return;
+    // Price ordering is customer-selected and must survive performance refresh.
+    const picker=root.closest?.('#modelPicker');
+    if(picker&&['cheapest','highest'].includes(picker.closest('.custom-select')?.dataset.priceSort))return;
     const children = [...root.children];
     // Keep section headers/disclosures in place and rank options only within
     // their original list. A New model metric must never pull a card out of New.

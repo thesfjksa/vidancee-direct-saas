@@ -9,10 +9,10 @@
 <title>CMM Tools — Creation Studio</title>
 <link rel="preload" href="/assets/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
-<link rel="stylesheet" href="/studio.css?v=cmm-23">
+<link rel="stylesheet" href="/studio.css?v=cmm-24">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
-<script src="/dope-performance.js?v=9"></script>
+<script src="/dope-performance.js?v=10"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1"></head>
 <body>
 
@@ -803,6 +803,8 @@ function syncVideoFavoriteButtons(){
     filter.querySelector('[data-favorite-count]').textContent=String([...wrap.querySelectorAll('.video-model-favorite')].filter(b=>videoFavorites.has(b.dataset.modelId)).length);
     filter.setAttribute('aria-pressed',String(wrap.dataset.favoritesOnly==='true'));
   }
+  const all=wrap.querySelector('.model-all-filter');
+  if(all)all.setAttribute('aria-pressed',String(wrap.dataset.favoritesOnly!=='true'&&wrap.dataset.recommendedOnly!=='true'));
   const recommended=wrap.querySelector('.model-recommended-filter');
   if(recommended){
     recommended.querySelector('[data-recommended-count]').textContent=String(wrap.querySelectorAll('.video-model-row[data-recommended="true"]').length);
@@ -811,6 +813,7 @@ function syncVideoFavoriteButtons(){
   const status=wrap.querySelector('.model-favorites-status');
   if(status)status.textContent=videoFavoritesError||(!videoFavoritesReady?'Loading favorites…':'');
   filterCustomSelectOptions(wrap,wrap.querySelector('.custom-select-search input')?.value||'');
+  if(wrap.classList.contains('open')&&['cheapest','highest'].includes(wrap.dataset.priceSort)){applyVideoPickerSort(wrap);watchPickerQuotes();}
 }
 async function loadVideoFavorites(){
   const owner=String(me?.id||'');
@@ -1043,12 +1046,44 @@ function ratioPickerOptionHtml(o,i,selected){
     '<span class="ratio-picker-label">'+escapeHtml(o.textContent)+'</span><span class="ratio-picker-description">'+orientation+'</span></button>';
 }
 
+function readVideoPickerPreferences(owner,storage){
+  const defaults={billing:'all',sort:'recommended'};
+  if(!owner)return defaults;
+  try{
+    const value=JSON.parse(storage.getItem('cmm.video-picker.v1.'+owner)||'{}');
+    return {billing:['all','per_video','per_second'].includes(value.billing)?value.billing:defaults.billing,
+      sort:['recommended','cheapest','highest'].includes(value.sort)?value.sort:defaults.sort};
+  }catch{return defaults;}
+}
+function syncVideoPickerPreferences(wrap){
+  const owner=String(me?.id||'');
+  if(wrap.dataset.pickerOwner!==owner){
+    let prefs={billing:'all',sort:'recommended'};
+    try{prefs=readVideoPickerPreferences(owner,localStorage);}catch{}
+    wrap.dataset.pickerOwner=owner;
+    wrap.dataset.billingFilter=prefs.billing;
+    wrap.dataset.priceSort=prefs.sort;
+    wrap.dataset.favoritesOnly='false';wrap.dataset.recommendedOnly='false';
+  }
+  for(const button of wrap.querySelectorAll('[data-picker-billing]'))
+    button.setAttribute('aria-pressed',String(button.dataset.pickerBilling===(wrap.dataset.billingFilter||'all')));
+  const sort=wrap.querySelector('.model-picker-sort');
+  if(sort)sort.value=wrap.dataset.priceSort||'recommended';
+  const hint=wrap.querySelector('.model-picker-sort-note');
+  if(hint)hint.textContent=(wrap.dataset.priceSort||'recommended')==='recommended'?'':wrap.dataset.billingFilter==='per_second'?'Sorted by estimated credits/sec; unpriced models last.':'Sorted by estimated starting credits/video; unpriced models last.';
+}
+function saveVideoPickerPreferences(wrap){
+  const owner=String(me?.id||'');
+  if(!owner)return;
+  try{localStorage.setItem('cmm.video-picker.v1.'+owner,JSON.stringify({billing:wrap.dataset.billingFilter||'all',sort:wrap.dataset.priceSort||'recommended'}));}catch{}
+}
 function filterCustomSelectOptions(wrap,query){
   if(!wrap)return;
   const q=String(query||'').trim().toLowerCase();
   const favoritesOnly=wrap.dataset?.favoritesOnly==='true';
   const recommendedOnly=wrap.dataset?.recommendedOnly==='true';
-  const filtering=Boolean(q)||favoritesOnly||recommendedOnly;
+  const billing=wrap.dataset?.billingFilter||'all';
+  const filtering=Boolean(q)||favoritesOnly||recommendedOnly||billing!=='all';
   let visible=0;
   const groups=[...wrap.querySelectorAll('.model-picker-new-group')];
   const matches=new Map(groups.map(group=>[group,0]));
@@ -1063,7 +1098,7 @@ function filterCustomSelectOptions(wrap,query){
     const group=groups.find(g=>g.contains(option));
     const row=option.closest?.('.video-model-row');
     const favorite=row?.querySelector('.video-model-favorite')?.getAttribute('aria-pressed')==='true';
-    const match=(!favoritesOnly||favorite)&&(!recommendedOnly||row?.dataset?.recommended==='true')&&(!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'').toLowerCase().includes(q)));
+    const match=(billing==='all'||row?.dataset?.billingCategory===billing)&&(!favoritesOnly||favorite)&&(!recommendedOnly||row?.dataset?.recommended==='true')&&(!q||option.textContent.toLowerCase().includes(q)||(group&&(group.dataset.groupLabel||'').toLowerCase().includes(q)));
     option.style.display=match?'':'none';
     if(row)row.hidden=!match;
     if(match){visible++;if(group)matches.set(group,matches.get(group)+1);}
@@ -1079,7 +1114,7 @@ function filterCustomSelectOptions(wrap,query){
     empty.classList.toggle('show',visible===0);
     if(favoritesOnly)empty.textContent=q?'No favorite models match your search':'No available favorites yet. Star a model under All models.';
     else if(recommendedOnly)empty.textContent=q?'No recommended models match your search':'No recommended models are available for your account.';
-    else empty.textContent='No models found';
+    else empty.textContent=billing==='all'?'No models found':'No models match this billing type and search.';
   }
 }
 
@@ -1093,6 +1128,11 @@ function modelPickerSource(id,index){
 
 
 function pickerCreditNumber(n){return Number(n).toLocaleString('en-US',{maximumFractionDigits:2});}
+function pickerBillingCategory(model){
+  if(['per_second','per_video','unknown'].includes(model?.billingCategory))return model.billingCategory;
+  return model?.billingMode==='per_second'?'per_second':model?.billingMode==='per_request'?'per_video':'unknown';
+}
+
 const pickerCreditCache=new Map(),pickerQuoteQueue=[];
 let pickerQuoteActive=0,pickerQuoteEpoch=0,pickerQuoteObserver=null;
 function pickerCreditRows(m){
@@ -1114,45 +1154,45 @@ function pickerSecondsLabel(seconds){
   if(seconds.length===1)return seconds[0]+'s';
   return seconds[0]+'–'+seconds[seconds.length-1]+'s';
 }
-function pickerSummary(badge,amount,detail=''){
-  return {badge,amount,detail};
+function pickerSummary(badge,amount,detail='',startCost=null,unitPrice=null){
+  return {badge,amount,detail,startCost,unitPrice};
 }
 function pickerCreditSummary(m){
   if(!m)return pickerSummary('Price','Unavailable');
   const resolution=pickerResolution(m);
   const seconds=pickerSupportedSeconds(m,resolution);
-  const max=seconds.at(-1);
-  const context=resolution?resolution:'Default resolution';
-  const rate=Number(m.billingRateCredits);
-  if(m.billingMode==='per_second'&&rate>0)
-    return pickerSummary('Per second','Min '+pickerCreditNumber(rate)+' credits/sec',pickerSecondsLabel(seconds)+' · '+context);
-  if(m.billingMode==='per_request'&&rate>0)
-    return pickerSummary(seconds.length>1?'Constant price':'Fixed price',
-      pickerCreditNumber(rate)+' credits',(max&&seconds.length>1?'Up to '+max+'s':pickerSecondsLabel(seconds))+' · '+context);
+  const max=seconds.at(-1),context=resolution||'Default resolution';
+  const rate=Number(m.billingRateCredits),category=pickerBillingCategory(m);
+  if(category==='per_second'&&rate>0){
+    const shortest=Math.min(...(m.resolutions?.length?m.resolutions.flatMap(r=>pickerSupportedSeconds(m,r.id)):seconds));
+    return pickerSummary('Per second','Min '+pickerCreditNumber(rate)+' credits/sec',pickerSecondsLabel(seconds)+' · '+context,Number.isFinite(shortest)?rate*shortest:null,rate);
+  }
+  if(category==='per_video'&&rate>0)
+    return pickerSummary(seconds.length>1?'Constant price':'Fixed price',pickerCreditNumber(rate)+' credits/video',
+      (max&&seconds.length>1?'Up to '+max+'s':pickerSecondsLabel(seconds))+' · '+context,rate,rate);
   const prices=pickerCreditRows(m);
   if(!m.dynamicCost&&prices.length){
     const cheapest=prices.reduce((a,b)=>b.cost<a.cost?b:a);
     const sameRes=prices.filter(row=>row.resolution===cheapest.resolution);
     const flatAtResolution=sameRes.length>1&&sameRes.every(row=>Math.abs(row.cost-cheapest.cost)<0.001);
     const details=cheapest.resolution||context;
-    if(/^minimax_(?:h3(?:_|$)|beast$)/.test(m.id||'')){
+    if(category==='per_second'){
       const priced=prices.filter(row=>row.seconds>0);
-      const minRate=priced.reduce((a,b)=>b.cost/b.seconds<a.cost/a.seconds?b:a);
-      return pickerSummary('Per second','Min '+pickerCreditNumber(minRate.cost/minRate.seconds)+' credits/sec',
-        'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.seconds+'s · '+details);
+      if(priced.length){
+        const minRate=priced.reduce((a,b)=>b.cost/b.seconds<a.cost/a.seconds?b:a);
+        return pickerSummary('Per second','Min '+pickerCreditNumber(minRate.cost/minRate.seconds)+' credits/sec',
+          'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.seconds+'s · '+details,cheapest.cost,minRate.cost/minRate.seconds);
+      }
     }
-    if(flatAtResolution){
-      const top=Math.max(...sameRes.map(row=>row.seconds));
-      return pickerSummary('Constant price',pickerCreditNumber(cheapest.cost)+' credits',
-        'Up to '+top+'s · '+details);
-    }
-    if(sameRes.length===1)
-      return pickerSummary('Fixed price',pickerCreditNumber(cheapest.cost)+' credits',
-        cheapest.seconds+'s · '+details);
-    return pickerSummary('Duration-based','From '+pickerCreditNumber(cheapest.cost)+' credits',
-      pickerSecondsLabel(sameRes.map(row=>row.seconds).sort((a,b)=>a-b))+' · '+details);
+    const unit=category==='per_video'||flatAtResolution||sameRes.length===1?' credits/video':' credits';
+    if(flatAtResolution)return pickerSummary('Constant price',pickerCreditNumber(cheapest.cost)+unit,
+      'Up to '+Math.max(...sameRes.map(row=>row.seconds))+'s · '+details,cheapest.cost,cheapest.cost);
+    if(sameRes.length===1)return pickerSummary('Fixed price',pickerCreditNumber(cheapest.cost)+unit,
+      cheapest.seconds+'s · '+details,cheapest.cost,cheapest.cost);
+    return pickerSummary(category==='per_video'?'Per video · varies':'Duration-based','From '+pickerCreditNumber(cheapest.cost)+unit,
+      pickerSecondsLabel(sameRes.map(row=>row.seconds).sort((a,b)=>a-b))+' · '+details,cheapest.cost,category==='per_video'?cheapest.cost:null);
   }
-  return pickerCreditCache.get(m.id)?.summary||pickerSummary('Price','Checking credits…');
+  return pickerCreditCache.get(m.id)?.summary||pickerSummary(category==='per_second'?'Per second':category==='per_video'?'Per video':'Price','Checking credits…');
 }
 function pickerCreditText(m){
   const info=pickerCreditSummary(m);
@@ -1193,7 +1233,8 @@ function pickerQuoteBody(m){
 async function pickerQuote(m){
   const body=pickerQuoteBody(m);
   const displayResolution=body.resolution||'Default resolution';
-  if(m.billingMode==='per_second'){
+  const category=pickerBillingCategory(m);
+  if(category==='per_second'){
     // Compare the shortest clip for each resolution; server quotes already
     // include the signed-in customer's markup. Do not divide a flat clip cost.
     const resolutions=m.resolutions?.length?m.resolutions:[{id:body.resolution,durations:m.durations}];
@@ -1207,36 +1248,81 @@ async function pickerQuote(m){
         if(Number(cost)>0)candidates.push({rate:Number(cost)/duration,cost:Number(cost),duration,resolution:resolution.id});
       }catch{}
     }
-    if(!candidates.length)return pickerSummary('Price','Price unavailable');
+    if(!candidates.length)return pickerSummary('Per second','Price unavailable');
     const cheapest=candidates.reduce((a,b)=>b.rate<a.rate?b:a);
     return pickerSummary('Per second','Min '+pickerCreditNumber(cheapest.rate)+' credits/sec',
-      'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.duration+'s · '+(cheapest.resolution||displayResolution));
+      'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.duration+'s · '+(cheapest.resolution||displayResolution),Math.min(...candidates.map(c=>c.cost)),cheapest.rate);
+  }
+  if(category==='per_video'){
+    const resolutions=m.resolutions?.length?m.resolutions:[{id:body.resolution,durations:m.durations}];
+    const candidates=[];
+    for(const res of resolutions){
+      const seconds=pickerSupportedSeconds(m,res.id);
+      const first=seconds[0]||body.duration,last=seconds.at(-1)||first;
+      if(!(first>0))continue;
+      try{
+        const a=Number((await fetchQuote({...body,resolution:res.id||'',duration:first})).cost);
+        if(!(a>0))continue;
+        let b=a;
+        if(last>first)b=Number((await fetchQuote({...body,resolution:res.id||'',duration:last})).cost);
+        if(!(b>0))continue;
+        candidates.push({cost:Math.min(a,b),first,last,flat:Math.abs(a-b)<0.001,resolution:res.id||displayResolution});
+      }catch{}
+    }
+    if(!candidates.length)return pickerSummary('Per video','Price unavailable');
+    const best=candidates.reduce((a,b)=>b.cost<a.cost?b:a);
+    // Per-video metadata does not imply a constant price for all durations.
+    const flat=m.billingMode==='per_request'&&best.flat;
+    const badge=flat?(best.first===best.last?'Fixed price':'Constant price'):'Per video · varies';
+    const different=candidates.some(x=>Math.abs(x.cost-best.cost)>0.001);
+    const detail=flat&&best.last>best.first?'Up to '+best.last+'s':pickerSecondsLabel(best.first===best.last?[best.first]:[best.first,best.last]);
+    return pickerSummary(badge,(!flat||different?'From ':'')+pickerCreditNumber(best.cost)+' credits/video',
+      detail+' · '+best.resolution,best.cost,best.cost);
   }
   try{
     const first=await fetchQuote(body);
     if(!(Number(first.cost)>0))return pickerSummary('Price','Price unavailable');
-    const seconds=pickerSupportedSeconds(m,body.resolution);
-    const max=seconds.at(-1);
-    if(m.billingMode==='per_request'){
-      if(max>body.duration){
-        // Confirm that the maximum-length clip has the same price before
-        // promising a constant cost across the whole supported range.
-        const last=await fetchQuote({...body,duration:max});
-        if(!(Number(last.cost)>0))return pickerSummary('Price','Price unavailable');
-        if(Math.abs(Number(first.cost)-Number(last.cost))<0.001)
-          return pickerSummary('Constant price',pickerCreditNumber(first.cost)+' credits',
-            'Up to '+max+'s · '+displayResolution);
-        return pickerSummary('Duration-based','From '+pickerCreditNumber(Math.min(first.cost,last.cost))+' credits',
-          pickerSecondsLabel(seconds)+' · '+displayResolution);
-      }
-      return pickerSummary('Fixed price',pickerCreditNumber(first.cost)+' credits',
-        pickerSecondsLabel(seconds)+' · '+displayResolution);
-    }
-    // For models without a verified flat-price contract, a single quote
-    // must not be represented as an unchanging price for all durations.
     return pickerSummary('Sample price',pickerCreditNumber(first.cost)+' credits',
-      (body.duration>0?body.duration+'s · ':'')+displayResolution);
+      (body.duration>0?body.duration+'s · ':'')+displayResolution,Number(first.cost),null);
   }catch{return pickerSummary('Price','Price unavailable');}
+}
+function pickerPriceSortValue(model,billing){
+  const summary=pickerCreditSummary(model);
+  const value=billing==='per_second'?summary.unitPrice:summary.startCost;
+  return typeof value==='number'&&Number.isFinite(value)&&value>0?value:null;
+}
+function sortVideoPickerPrices(root,mode,billing){
+  if(!root||!['cheapest','highest'].includes(mode))return;
+  const compare=(a,b)=>{
+    if(a.price==null||b.price==null)return a.price==null?(b.price==null?a.order-b.order:1):-1;
+    return (mode==='highest'?b.price-a.price:a.price-b.price)||a.order-b.order;
+  };
+  const rank=(node,order)=>{
+    if(node.matches('.video-model-row')){
+      const model=modelPickerSource('model',Number(node.dataset.index));
+      return {node,order:Number(node.dataset.index),price:node.hidden?null:pickerPriceSortValue(model,billing)};
+    }
+    if(node.matches('.model-picker-new-group')){
+      const nested=node.querySelector('.model-picker-group-options');
+      sortVideoPickerPrices(nested,mode,billing);
+      const prices=[...nested.querySelectorAll('.video-model-row')].filter(row=>!row.hidden)
+        .map(row=>pickerPriceSortValue(modelPickerSource('model',Number(row.dataset.index)),billing)).filter(v=>v!=null);
+      return {node,order,price:prices.length?(mode==='highest'?Math.max(...prices):Math.min(...prices)):null};
+    }
+    return null;
+  };
+  const children=[...root.children];
+  const entries=children.map(rank).filter(Boolean).sort(compare);
+  const slots=children.map((node,i)=>node.matches('.video-model-row,.model-picker-new-group')?i:-1).filter(i=>i>=0);
+  for(let i=0;i<entries.length;i++)if(root.children[slots[i]]!==entries[i].node)
+    root.insertBefore(entries[i].node,root.children[slots[i]]);
+}
+function applyVideoPickerSort(wrap){
+  const root=wrap?.querySelector('.model-picker-options');
+  if(!root)return;
+  const mode=wrap.dataset.priceSort||'recommended';
+  if(mode==='recommended')globalThis.sortDopePerformanceOptions?.(root);
+  else sortVideoPickerPrices(root,mode,wrap.dataset.billingFilter||'all');
 }
 function pumpPickerQuotes(){
   while(pickerQuoteActive<3&&pickerQuoteQueue.length){
@@ -1251,6 +1337,8 @@ function pumpPickerQuotes(){
         const price=button.querySelector('.model-picker-price');
         if(price)price.innerHTML=pickerCreditMarkup(summary,task.model);
       });
+      const wrap=$('model')?.closest('.custom-select');
+      if(wrap&&wrap.dataset.priceSort!=='recommended')applyVideoPickerSort(wrap);
     }).finally(()=>{pickerQuoteActive--;pumpPickerQuotes();});
   }
 }
@@ -1261,11 +1349,16 @@ function watchPickerQuotes(){
   const request=button=>{
     const m=(config?.pricing||[])[Number(button.dataset.index)];
     if(!m||!m.dynamicCost||pickerCreditCache.has(m.id))return;
-    if(['per_request','per_second'].includes(m.billingMode)&&Number(m.billingRateCredits)>0)return;
+    if(pickerBillingCategory(m)!=='unknown'&&Number(m.billingRateCredits)>0)return;
     pickerCreditCache.set(m.id,{pending:true});
     pickerQuoteQueue.push({model:m,epoch:pickerQuoteEpoch});
     pumpPickerQuotes();
   };
+  const wrap=$('model')?.closest('.custom-select');
+  if(wrap&&['cheapest','highest'].includes(wrap.dataset.priceSort)){
+    root.querySelectorAll('.video-model-row:not([hidden]) .custom-select-option').forEach(request);
+    return;
+  }
   if(typeof IntersectionObserver!=='function'){
     root.querySelectorAll('.custom-select-option').forEach(request);return;
   }
@@ -1318,8 +1411,8 @@ function modelPickerOptionHtml(id,o,i,selected){
   if(id!=='model')return option;
   const modelId=String(o.value||modelPickerSource(id,i)?.id||'');
   const recommended=Array.isArray(config?.recommendedModels)&&config.recommendedModels.includes(modelId);
-  const billingTab=modelPickerSource(id,i)?.billingTab||'';
-  return '<div class="video-model-row" data-billing-tab="'+escapeHtml(billingTab)+'" data-recommended="'+recommended+'" data-index="'+i+'">'+option+
+  const billing=pickerBillingCategory(modelPickerSource(id,i));
+  return '<div class="video-model-row" data-billing-category="'+escapeHtml(billing)+'" data-recommended="'+recommended+'" data-index="'+i+'">'+option+
     '<button type="button" class="video-model-favorite" data-model-id="'+escapeHtml(modelId)+'" data-model-label="'+escapeHtml(o.textContent)+'" aria-pressed="false" aria-label="Add favorite: '+escapeHtml(o.textContent)+'" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg></button></div>';
 }
 
@@ -1392,11 +1485,26 @@ function ensureCustomSelect(id){
           filters.innerHTML='<button type="button" class="model-all-filter" aria-pressed="true">All models</button><button type="button" class="model-favorites-filter" aria-pressed="false">★ Favorites <span data-favorite-count>0</span></button><button type="button" class="model-recommended-filter" aria-pressed="false">Recommended <span data-recommended-count>0</span></button><span class="model-favorites-status" role="status"></span>';
           menu.appendChild(filters);
           const setFilter=mode=>{
-            wrap.dataset.favoritesOnly=String(mode==='favorites');
-            wrap.dataset.recommendedOnly=String(mode==='recommended');
-            filters.querySelector('.model-all-filter').setAttribute('aria-pressed',String(mode==='all'));
-            syncVideoFavoriteButtons();
+            if(mode==='all'){wrap.dataset.favoritesOnly='false';wrap.dataset.recommendedOnly='false';}
+            else if(mode==='favorites')wrap.dataset.favoritesOnly=String(wrap.dataset.favoritesOnly!=='true');
+            else if(mode==='recommended')wrap.dataset.recommendedOnly=String(wrap.dataset.recommendedOnly!=='true');
+            syncVideoFavoriteButtons();applyVideoPickerSort(wrap);watchPickerQuotes();
           };
+          const billing=document.createElement('div');
+          billing.className='model-picker-billing-bar';
+          billing.innerHTML='<div class="model-picker-billing-buttons" role="group" aria-label="Billing type"><button type="button" data-picker-billing="all" aria-pressed="true">All billing</button><button type="button" data-picker-billing="per_video" aria-pressed="false">Per video</button><button type="button" data-picker-billing="per_second" aria-pressed="false">Per second</button></div><label class="model-picker-sort-label">Sort <select class="model-picker-sort" aria-label="Sort video models"><option value="recommended">Default / performance</option><option value="cheapest">Cheapest first</option><option value="highest">Highest price first</option></select></label><span class="model-picker-sort-note" role="status"></span>';
+          menu.appendChild(billing);
+          const refresh=()=>{
+            syncVideoPickerPreferences(wrap);saveVideoPickerPreferences(wrap);
+            filterCustomSelectOptions(wrap,search.querySelector('input').value);
+            applyVideoPickerSort(wrap);watchPickerQuotes();
+          };
+          billing.querySelectorAll('[data-picker-billing]').forEach(button=>button.addEventListener('click',()=>{
+            wrap.dataset.billingFilter=button.dataset.pickerBilling;refresh();
+          }));
+          billing.querySelector('.model-picker-sort').addEventListener('change',event=>{
+            wrap.dataset.priceSort=event.target.value;refresh();
+          });
           filters.querySelector('.model-all-filter').addEventListener('click',()=>setFilter('all'));
           filters.querySelector('.model-favorites-filter').addEventListener('click',()=>setFilter('favorites'));
           filters.querySelector('.model-recommended-filter').addEventListener('click',()=>setFilter('recommended'));
@@ -1424,6 +1532,7 @@ function ensureCustomSelect(id){
         });
         input.addEventListener('input',()=>{
           filterCustomSelectOptions(wrap,input.value);
+          if(id==='model'){applyVideoPickerSort(wrap);watchPickerQuotes();}
           positionCustomSelect(wrap);
         });
       }
@@ -1448,6 +1557,7 @@ function ensureCustomSelect(id){
         if(!willOpen && menu.open)menu.close();
       }
       if(willOpen){
+        if(id==='model'){syncVideoPickerPreferences(wrap);filterCustomSelectOptions(wrap,'');applyVideoPickerSort(wrap);}
         if(id==='model')watchPickerQuotes();
         if(id==='model'){void loadVideoFavorites();syncVideoFavoriteButtons();}
         const optionsRoot=menu.querySelector('.model-picker-options,.ratio-picker-options');
@@ -1546,12 +1656,14 @@ function rebuildCustomSelect(id){
   const optionsHtml=minimaxGroup+mainOptions.join('');
   if(empty)empty.insertAdjacentHTML('beforebegin',optionsHtml);
   else optionsRoot.insertAdjacentHTML('beforeend',optionsHtml);
-  if(id==='model'||id==='imageModel')globalThis.sortDopePerformanceOptions?.(optionsRoot);
+  if(id==='model'&&wrap.dataset){syncVideoPickerPreferences(wrap);applyVideoPickerSort(wrap);}
+  else if(id==='model'||id==='imageModel')globalThis.sortDopePerformanceOptions?.(optionsRoot);
   if(searchWrap){
     const input=searchWrap.querySelector('input');
     if(input){input.value='';filterCustomSelectOptions(wrap,'')}
   }
   if(id==='model'&&typeof syncVideoFavoriteButtons==='function')syncVideoFavoriteButtons();
+  if(id==='model'&&wrap.dataset)applyVideoPickerSort(wrap);
   const single=select.options.length<=1&&!(id==='model'&&select.options.length===1);
   wrap.classList.toggle('single-option',single);
   const trigger=wrap.querySelector('.custom-select-trigger');

@@ -571,6 +571,7 @@ function directVideoSourceActive(id,access,providerSettings){
 function directVideoModels(access,providerSettings){
   return publicPricing().filter(m=>DIRECT_VIDEO_MODELS.includes(m.id)&&m.durations.length&&directVideoSourceActive(m.id,access,providerSettings)).map(m=>({
     ...cinematicVideoView(m,cinematicUpscaleAvailable(access,providerSettings.fal)?providerSettings.fal.customerCreditsPerUsd:0),
+    billingMode:'per_second',billingCategory:'per_second',
     label:m.label+' · up to '+Math.max(...m.durations.map(d=>d.seconds))+' s',
     defaultDuration:m.durations[0].seconds,
     aspectRatios:ASPECT_RATIOS,defaultAspectRatio:'9:16',
