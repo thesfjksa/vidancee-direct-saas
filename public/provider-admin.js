@@ -23,14 +23,50 @@
     if (retry) retry.hidden = state !== 'failed';
     window.refreshProviderDirectory();
   };
+  let savedVisibility={};
+  window.markGlobalModelVisibilityDirty=()=>{
+    const save=el('saveGlobalModelVisibility');
+    if(save)save.disabled=!Object.keys(sources).some(key=>{
+      const input=el('globalModelsVisible-'+key);
+      return input&&!input.disabled&&typeof savedVisibility[key]==='boolean'&&input.checked!==savedVisibility[key];
+    });
+  };
+  window.saveGlobalModelVisibility=async()=>{
+    const save=el('saveGlobalModelVisibility'),message=el('globalModelVisibilityMsg');
+    if(!save||save.disabled)return;
+    const patch={};
+    for(const key of Object.keys(sources)){
+      const input=el('globalModelsVisible-'+key);
+      if(input&&!input.disabled&&typeof savedVisibility[key]==='boolean'&&input.checked!==savedVisibility[key])patch[key]=input.checked;
+    }
+    if(!Object.keys(patch).length)return;
+    save.disabled=true;message.className='muted';message.textContent='Saving…';
+    const inputs=Object.keys(sources).map(key=>el('globalModelsVisible-'+key)).filter(Boolean);
+    inputs.forEach(input=>input.disabled=true);
+    try{
+      const result=await api('/admin/provider-settings',{method:'POST',body:JSON.stringify({providerModelVisibility:patch})});
+      const visibility=result.settings?.providerModelVisibility;
+      if(Object.entries(patch).some(([key,value])=>visibility?.[key]!==value))throw new Error('Could not confirm visibility changes.');
+      window.loadProviderModelVisibility({...savedVisibility,...visibility});
+      message.className='ok';message.textContent='Default visibility saved. Newly hidden sources require individual grants.';
+    }catch(error){
+      inputs.forEach(input=>input.disabled=false);
+      message.className='err';message.textContent=error.message;
+      window.markGlobalModelVisibilityDirty();
+    }
+  };
   window.loadProviderModelVisibility = visibility => {
+    savedVisibility={...visibility};
     Object.keys(sources).forEach(key => {
       const input = el('modelsVisible-' + key), save = el('saveModelsVisible-' + key);
       if (!input || !save) return;
       input.disabled = typeof visibility?.[key] !== 'boolean';
       input.checked = visibility?.[key] !== false;
       save.disabled = true;
+      const global=el('globalModelsVisible-'+key);
+      if(global){global.disabled=input.disabled;global.checked=input.checked;}
     });
+    window.markGlobalModelVisibilityDirty();
   };
   window.saveProviderModelVisibility = async key => {
     if (!Object.hasOwn(sources, key)) return;
@@ -42,6 +78,10 @@
     try {
       const result = await api('/admin/provider-settings', { method: 'POST', body: JSON.stringify({ providerModelVisibility: { [key]: visible } }) });
       if (result.settings?.providerModelVisibility?.[key] !== visible) throw new Error('Model visibility could not be confirmed. Please refresh and try again.');
+      savedVisibility[key]=visible;
+      const global=el('globalModelsVisible-'+key);
+      if(global){global.checked=visible;global.disabled=false;}
+      window.markGlobalModelVisibilityDirty();
       message.className = 'ok'; message.textContent = visible ? 'Models shown by default to customers.' : 'Models hidden from customers; private grants reset. Enable selected users under Sources. Existing jobs continue.';
     } catch (error) {
       save.disabled = false;

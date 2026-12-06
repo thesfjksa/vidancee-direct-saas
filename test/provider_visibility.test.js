@@ -266,3 +266,33 @@ test('already resolved customer grants are not filtered twice by the catalog',as
   const result=await ctx.customerMediaCatalog({eveapis:true},{providerModelVisibility:{eveapis:false}},{names:{},effective:true});
   assert.equal(result.video[0].id,'eveapis');
 });
+
+test('global visibility overview includes every provider and saves only changed boxes',async()=>{
+  const html=fs.readFileSync(require.resolve('../public/admin.html'),'utf8');
+  for(const key of PROVIDERS)assert.ok(html.includes('id="globalModelsVisible-'+key+'"'),key);
+  const elements=new Map();
+  const el=id=>{if(!elements.has(id))elements.set(id,{checked:true,disabled:true,className:'',textContent:''});return elements.get(id);};
+  const cards=PROVIDERS.map(providerSource=>({dataset:{providerSource}}));
+  const visibility=Object.fromEntries(PROVIDERS.map(k=>[k,true]));
+  let sent;
+  const ctx=vm.createContext({window:{},setInterval(){},document:{getElementById:el,querySelectorAll:s=>s==='[data-provider-source]'?cards:[]},
+    api:async(_path,opts)=>{sent=JSON.parse(opts.body).providerModelVisibility;return {settings:{providerModelVisibility:{...visibility,...sent}}};}});
+  vm.runInContext(fs.readFileSync(require.resolve('../public/provider-admin.js'),'utf8'),ctx);
+  ctx.window.loadProviderModelVisibility(visibility);
+  el('globalModelsVisible-eveapis').checked=false;
+  ctx.window.markGlobalModelVisibilityDirty();
+  assert.equal(el('saveGlobalModelVisibility').disabled,false);
+  await ctx.window.saveGlobalModelVisibility();
+  assert.equal(JSON.stringify(sent),JSON.stringify({eveapis:false}));
+  assert.equal(el('modelsVisible-eveapis').checked,false);
+  assert.equal(el('saveGlobalModelVisibility').disabled,true);
+});
+test('queued private grants are accepted and Final families claim their saved concrete routes',()=>{
+  const {VercelQueue}=require('../src/vercel_queue');
+  const sql=VercelQueue.prototype.queuedSql.call({provider:'eveapis'});
+  assert.match(sql,/JSON_EXTRACT/);
+  assert.match(sql,/model\.publicModelId/);
+  assert.match(sql,/COALESCE\(a.enabled,1\)>0/);
+  const {UpscaleQueue}=require('../src/upscale_queue');
+  assert.match(UpscaleQueue.prototype.queuedSql.call({}),/COALESCE\(a.enabled,1\)>0/);
+});

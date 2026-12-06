@@ -81,9 +81,11 @@ class VercelQueue {
   // model still visible in Admin.
   queuedSql() {
     const provider=this.provider;
+    // Final family jobs save the concrete provider route in generation_options.
+    const route=provider==='eveapis'?"CASE WHEN LEFT(g.model,13)='final_family_' THEN JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(g.generation_options) THEN g.generation_options ELSE '{}' END,'$.model.publicModelId')) ELSE g.model END":'g.model';
     return `SELECT g.* FROM generations g
         JOIN users u ON u.id=g.user_id AND u.status='active'
-        JOIN provider_models m ON m.public_model_id=g.model AND m.provider='${provider}' AND m.media_type=g.media_type AND m.enabled=1 AND m.available=1
+        JOIN provider_models m ON m.public_model_id=${route} AND m.provider='${provider}' AND m.media_type=g.media_type AND m.enabled=1 AND m.available=1
         LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='${provider}'
         WHERE g.provider='${provider}' AND g.status='queued' AND COALESCE(a.enabled,1)>0
         ORDER BY g.queue_priority DESC,g.created_at ASC LIMIT 20`;

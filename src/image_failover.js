@@ -62,7 +62,8 @@ function jobLabel(job) {
 async function moveImageJobToArgo(db, job, settings) {
   if (job.media_type !== 'image' || !FIRST_SOURCES.includes(job.provider) || !argoActive(settings)) return false;
   const [accessRows] = await db.execute("SELECT enabled FROM user_provider_access WHERE user_id=? AND provider='argolink'", [job.user_id]);
-  if (accessRows[0] && !Number(accessRows[0].enabled)) return false;
+  const {visibleProviderAccess,storedProviderAccess}=require('./provider_visibility');
+  if(!visibleProviderAccess({argolink:accessRows[0]?storedProviderAccess(accessRows[0].enabled):true},settings.providerModelVisibility).argolink)return false;
   const model = await argoEquivalent(jobLabel(job));
   if (!model) return false;
   let saved = {};

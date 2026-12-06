@@ -27,7 +27,7 @@ class UpscaleQueue extends VercelQueue {
     return `SELECT g.* FROM generations g
       JOIN users u ON u.id=g.user_id AND u.status='active'
       LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='fal'
-      WHERE g.provider='fal' AND g.media_type='video' AND g.status='queued' AND COALESCE(a.enabled,1)=1
+      WHERE g.provider='fal' AND g.media_type='video' AND g.status='queued' AND COALESCE(a.enabled,1)>0
       ORDER BY g.queue_priority DESC,g.created_at ASC LIMIT 20`;
   }
 
