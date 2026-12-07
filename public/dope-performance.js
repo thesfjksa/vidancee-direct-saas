@@ -18,7 +18,7 @@
     const latencyMs = metrics.p95LatencyMs ?? metrics.averageLatencyMs;
     const warnings = [];
     if (Number.isFinite(latencyMs) && latencyMs > 600000)
-      warnings.push('<span class="model-picker-warning model-picker-warning-slow">Taking longer</span>');
+      warnings.push('<span class="model-picker-warning model-picker-warning-slow">taking longer</span>');
     if (Number.isFinite(metrics.successRate) && metrics.successRate < 60)
       warnings.push('<span class="model-picker-warning model-picker-warning-turbulence">Having Turbulence</span>');
     return warnings.join('');
