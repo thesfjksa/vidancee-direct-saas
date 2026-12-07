@@ -15,6 +15,22 @@ function videoReceipt(result) {
   return ids.size===1?[...ids][0]:null;
 }
 
+// Convert provider error text to a small set of diagnostic categories. The
+// original response may contain signed URLs or user content; never retain it.
+function requestRejectionReason(payload) {
+  const fields=[payload,payload?.error,payload?.data,payload?.data?.error,payload?.error?.data];
+  const text=fields.flatMap(value=>typeof value==='string'?[value]:
+    value&&typeof value==='object'?[value.code,value.message,value.detail,value.reason,value.param]:[])
+    .filter(value=>typeof value==='string').join(' ').slice(0,16000);
+  if(/file extension|unsupported (?:upload )?media type|不支持的文件类型|文件扩展名/i.test(text))return 'reference_media_type';
+  if(/(?:reference|entity|素材|实体)[^\n]{0,80}(?:not found|does not exist|out of range|不存在|越界)|(?:invalid|unknown|missing) (?:reference|entity)/i.test(text))return 'reference_missing';
+  if(/(?:download|fetch|read)[^\n]{0,80}(?:failed|unreachable|timed out)|(?:failed|unable) to (?:download|fetch|read)|下载失败|无法下载/i.test(text))return 'reference_fetch_failed';
+  if(/(?:prompt|提示词|提示语)[^\n]{0,80}(?:too long|length limit|exceeds|过长|超长|超过)/i.test(text))return 'prompt_length';
+  if(/(?:content policy|content moderation|safety policy|sensitive content|内容审核|内容违规)/i.test(text))return 'content_policy';
+  if(/(?:unsupported|invalid) (?:duration|seconds|resolution|aspect.ratio)|(?:时长|分辨率|宽高比)[^\n]{0,30}(?:不支持|无效)/i.test(text))return 'invalid_settings';
+  return null;
+}
+
 class EveApisClient {
   constructor({apiKey,fetchImpl=fetch,openVideo=openPublicVideo}) {
     if(typeof apiKey!=='string'||!apiKey||/\s/.test(apiKey))
@@ -53,7 +69,7 @@ class EveApisClient {
       const paymentRejected=Boolean(idempotencyKey&&!remoteTaskId&&!ambiguousReceipt&&[400,402,403,422].includes(providerStatus)&&
         backendPaymentFailure({providerStatus,providerResponse:payload}));
       throw Object.assign(new Error('Video service HTTP '+providerStatus),
-        {providerStatus,providerRequestId,providerCode,remoteTaskId,paymentRejected,ambiguousReceipt});
+        {providerStatus,providerRequestId,providerCode,remoteTaskId,paymentRejected,ambiguousReceipt,rejectionReason:requestRejectionReason(payload)});
     }
     return response;
   }
