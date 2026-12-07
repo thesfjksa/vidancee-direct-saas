@@ -1217,7 +1217,7 @@ function pickerCreditSummary(m){
       if(priced.length){
         const minRate=priced.map(row=>({...row,duration:row.seconds,rate:row.cost/row.seconds})).sort(pickerMinRate)[0];
         return pickerSummary('Per second','Min '+pickerCreditNumber(minRate.rate)+' credits/sec',
-          'From '+pickerCreditNumber(minRate.cost)+' credits · '+minRate.seconds+'s · '+(minRate.resolution||context),cheapest.cost,minRate.rate);
+          'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.seconds+'s · '+(cheapest.resolution||context),cheapest.cost,minRate.rate);
       }
     }
     const unit=category==='per_video'||flatAtResolution||sameRes.length===1?' credits/video':' credits';
