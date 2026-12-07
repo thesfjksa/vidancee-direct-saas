@@ -1,10 +1,17 @@
 'use strict';
 
 const {openPublicVideo}=require('../remote_image');
+const {readBounded}=require('./vercel');
+const {backendPaymentFailure}=require('../provider_errors');
 const {modelRows}=require('../eveapis_models');
 
 const ORIGIN='https://api.eveapis.com';
 const taskId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,191}$/.test(value)?value:null;
+
+function videoReceipt(result) {
+  const ids=new Set([result?.id,result?.task_id,result?.data?.id,result?.data?.task_id].map(taskId).filter(Boolean));
+  return ids.size===1?[...ids][0]:null;
+}
 
 class EveApisClient {
   constructor({apiKey,fetchImpl=fetch,openVideo=openPublicVideo}) {
@@ -15,20 +22,31 @@ class EveApisClient {
     this.openVideo=openVideo;
   }
 
-  async request(path,{body,authorized=true,download=false}={}) {
+  async request(path,{body,authorized=true,download=false,idempotencyKey}={}) {
     const response=await this.fetch(ORIGIN+path,{
       method:body===undefined?'GET':'POST',
       redirect:download?'manual':'error',
       signal:AbortSignal.timeout(download||body!==undefined?120000:20000),
       headers:{...(authorized?{Authorization:'Bearer '+this.apiKey}:{}),
-        ...(body!==undefined?{'Content-Type':'application/json'}:{})},
+        ...(body!==undefined?{'Content-Type':'application/json'}:{}),
+        ...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{})},
       ...(body!==undefined?{body:JSON.stringify(body)}:{}),
     });
     if(download&&[301,302,303,307,308].includes(response.status))return response;
     if(!response.ok) {
-      await response.body?.cancel().catch(()=>{});
       const providerStatus=response.status;
-      throw Object.assign(new Error('Video service HTTP '+providerStatus),{providerStatus});
+      const providerRequestId=taskId(response.headers.get('x-oneapi-request-id')||response.headers.get('x-request-id')||response.headers.get('x-new-api-request-id'));
+      let payload=null;
+      if(idempotencyKey){
+        try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
+      }else await response.body?.cancel().catch(()=>{});
+      const remoteTaskId=videoReceipt({task_id:payload?.task_id,
+        data:{task_id:payload?.data?.task_id||payload?.error?.data?.task_id}});
+      const providerCode=taskId(payload?.error?.code||payload?.code);
+      const paymentRejected=Boolean(idempotencyKey&&!remoteTaskId&&[400,402,403,422].includes(providerStatus)&&
+        backendPaymentFailure({providerStatus,providerResponse:payload}));
+      throw Object.assign(new Error('Video service HTTP '+providerStatus),
+        {providerStatus,providerRequestId,providerCode,remoteTaskId,paymentRejected});
     }
     return response;
   }
@@ -47,7 +65,20 @@ class EveApisClient {
         chunks.push(Buffer.from(value));
       }
       return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch(error){
+      error.receiptStage='response_body';
+      error.providerRequestId=taskId(response.headers.get('x-oneapi-request-id')||response.headers.get('x-request-id')||response.headers.get('x-new-api-request-id'));
+      throw error;
     } finally { await reader.cancel().catch(()=>{}); }
+  }
+
+  async tokenQuota() {
+    const result=await this.json('/api/usage/token/');
+    if(result?.code!==true||result.data?.unit!=='points')throw new Error('The video service returned an unexpected quota response.');
+    const data=result.data;
+    const amount=value=>typeof value==='number'&&Number.isFinite(value)?value:null;
+    return {keyAvailable:amount(data.total_available),keyUsed:amount(data.total_used),unlimitedKey:data.unlimited_quota===true,
+      accountAvailable:amount(data.user_quota?.total_available)};
   }
 
   async catalog() {
@@ -58,7 +89,10 @@ class EveApisClient {
     return modelRows(account,pricing,this.apiKey);
   }
 
-  submit(payload) { return this.json('/v1/videos',{body:payload}); }
+  submit(payload,idempotencyKey) {
+    if(idempotencyKey&&(!taskId(idempotencyKey)||idempotencyKey.length>128))throw new Error('Invalid video request identifier.');
+    return this.json('/v1/videos',{body:payload,idempotencyKey});
+  }
 
   status(id) { return this.json('/v1/videos/'+this.taskPath(id)); }
 
@@ -88,4 +122,4 @@ class EveApisClient {
   }
 }
 
-module.exports={EveApisClient,taskId};
+module.exports={EveApisClient,taskId,videoReceipt};

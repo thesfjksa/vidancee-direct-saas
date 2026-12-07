@@ -137,7 +137,7 @@ test('queue recovery refunds interrupted starts without submitting and resumes e
 test('a slow image request does not block queue polls; compare-and-swap claims prevent duplicate submission',async()=>{
   const row={id:'slow-image',model:'public-model',media_type:'image',prompt:'flower',generation_options:JSON.stringify({model:model('bfl/flux-kontext-pro'),aspectRatio:'1:1'})};
   const writes=[];let finish,started=0,claimUpdates=0;
-  const conn={async query(sql){if(sql.includes('GET_LOCK'))return [[{acquired:1}]];if(sql.includes('COUNT'))return [[{total:0}]];if(sql.includes('SELECT g.*')){assert.ok(sql.includes('COALESCE(a.enabled,1)=1'));assert.ok(sql.includes('m.enabled=1'));return [[row]];}return [[]];},
+  const conn={async query(sql){if(sql.includes('GET_LOCK'))return [[{acquired:1}]];if(sql.includes('COUNT'))return [[{total:0}]];if(sql.includes('SELECT g.*')){assert.ok(sql.includes('COALESCE(a.enabled,1)>0'));assert.ok(sql.includes('m.enabled=1'));return [[row]];}return [[]];},
     async execute(){claimUpdates++;return [{affectedRows:claimUpdates===1?1:0}];},release(){}};
   const db={getConnection:async()=>conn,execute:async(sql,args)=>{writes.push({sql,args});return [[]];}};
   const queue=new VercelQueue({getModel:async()=>({ready:true})});

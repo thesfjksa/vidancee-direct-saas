@@ -369,6 +369,8 @@
   <p><label><input id="eveapisEnabled" type="checkbox"> Enable eligible models in the final submenu</label></p>
   <p><label><input id="clearEveapisKey" type="checkbox"> Clear saved credential and disable models</label></p>
   <button class="secondary" type="button" onclick="saveEveapisSetup(this)">Save and check catalog</button>
+  <button class="secondary" type="button" onclick="checkEveapisQuota(this)">Check saved key quota</button>
+  <div id="eveapisQuotaMessage" role="status"></div>
   <div id="eveapisActionMsg" role="status"></div>
   <ul id="eveapisModelSummary"></ul>
 </div>
@@ -673,6 +675,17 @@
     </section>
     <h3>Uploaded inputs</h3>
     <div id="gdInputs" class="gd-inputs"></div>
+    <section id="gdEveRecovery" class="hide" style="margin-top:14px">
+      <h3>EveAPIs submission review</h3>
+      <p id="gdEveReceipt" class="muted"></p>
+      <label for="gdEveTask">Original task ID from the EveAPIs task log</label>
+      <input id="gdEveTask" type="text" maxlength="191" autocomplete="off">
+      <div class="modal-actions">
+        <button type="button" id="gdEveRecover" class="secondary" onclick="eveRecoveryFromDetail('recover')">Recover Original Task</button>
+        <button type="button" id="gdEveRefund" class="secondary" onclick="eveRecoveryFromDetail('reconcile')">Reconcile &amp; Refund</button>
+      </div>
+      <p id="gdEveMessage" role="status"></p>
+    </section>
     <section id="gdOpenpixRecovery" class="hide" style="margin-top:14px">
       <h3>OpenPix generation recovery</h3>
       <p class="muted">Check the original receipt first. Recover only the verified original task, or refund after the provider confirms final settlement with no accepted task and no outstanding charge.</p>
@@ -1001,6 +1014,10 @@ async function openGenDetail(id){
   $('gdPrompt').textContent=g.prompt||'(no prompt)';
   $('gdPromptCount').textContent='· '+num((g.prompt||'').length)+' characters';
   $('gdOptions').textContent=JSON.stringify({mode:g.mode,status:g.status,provider:g.provider,provider_job_id:g.provider_job_id,credits:g.credits_cost,...(g.generation_options||{})},null,2);
+  $('gdEveRecovery').classList.toggle('hide',!g.eveapisRecovery);
+  $('gdEveReceipt').textContent=g.eveapisRecovery?[g.eveapisRecovery.model,g.eveapisRecovery.requestId].filter(Boolean).join(' · '):'';
+  $('gdEveTask').value='';$('gdEveMessage').textContent='';
+  $('gdEveRecover').disabled=false;$('gdEveRefund').disabled=false;
   $('gdOpenpixRecovery').classList.toggle('hide',!g.openpixRecovery);
   $('gdOpenpixCheck').disabled=false;$('gdOpenpixRecover').disabled=true;$('gdOpenpixRefund').disabled=true;
   $('gdOpenpixMessage').textContent='';
@@ -1022,6 +1039,37 @@ async function openGenDetail(id){
       return '<figure>'+media+'<figcaption class="muted">'+esc((f.role||f.kind).replace(/_/g,' '))+' · <a href="'+esc(f.url)+'" target="_blank" rel="noopener">'+esc(f.filename||'file')+'</a></figcaption></figure>';
     }).join(''):'<div class="muted">No files were uploaded (text only).</div>';}
   catch(e){if(gdCurrent===g)$('gdInputs').innerHTML='<div class="err">'+esc(e.message)+'</div>'}
+}
+async function eveRecoveryFromDetail(action){
+  const g=gdCurrent;if(!g?.eveapisRecovery)return;
+  const taskId=$('gdEveTask').value.trim(),message=$('gdEveMessage');
+  const body={};
+  if(action==='recover'){
+    if(!taskId){message.textContent='Enter the original EveAPIs task ID.';return;}
+    if(!confirm('Verify the original task ID, model and submission time in the EveAPIs log. Link the original task?'))return;
+    Object.assign(body,{taskId,confirmedOriginalTask:true});
+  }else{
+    if(!confirm('Confirm final EveAPIs settlement for '+g.id+' shows no accepted task, no pending reservation and no outstanding charge. Refund '+g.credits_cost+' credits?'))return;
+    Object.assign(body,{confirmedNoAcceptedTask:true,confirmedNoCharge:true,confirmedFinalSettlement:true});
+  }
+  const buttons=['gdEveRecover','gdEveRefund'].map($);
+  buttons.forEach(button=>button.disabled=true);
+  message.textContent='Checking original submission…';
+  try{
+    const result=await api('/admin/eveapis/generations/'+encodeURIComponent(g.id)+'/'+action,{method:'POST',body:JSON.stringify(body)});
+    if(gdCurrent!==g)return;
+    g.eveapisRecovery=null;
+    if(result.reconciled){
+      g.status='submit_error';message.textContent=result.creditsRefunded+' credits refunded.';
+      $('gdError').textContent='Admin reconciled submission. Credits were refunded.';
+      $('gdError').classList.remove('hide');
+    }else{
+      g.provider_job_id=result.taskId;message.textContent='Original task linked. The worker will check for delivery.';
+      $('gdError').classList.add('hide');
+    }
+    await Promise.all([loadGenerations(),loadOverview()]);
+  }catch(error){if(gdCurrent===g)message.textContent=error.message;}
+  finally{if(gdCurrent===g&&g.eveapisRecovery)buttons.forEach(button=>button.disabled=false);}
 }
 async function openpixRecoveryFromDetail(action){
   const g=gdCurrent;if(!g?.openpixRecovery)return;
@@ -1651,6 +1699,16 @@ function renderEveapisSetup(setup){
 async function loadEveapisSetup(){
   try { renderEveapisSetup(await api('/admin/eveapis/setup')); }
   catch(error){$('eveapisActionMsg').textContent=error.message;}
+}
+async function checkEveapisQuota(button){
+  const message=$('eveapisQuotaMessage');button.disabled=true;
+  message.textContent='Checking saved key…';
+  try{
+    const quota=await api('/admin/eveapis/quota');
+    const key=quota.unlimitedKey?'Unlimited API key quota':quota.keyAvailable===null?'API key quota unavailable':'API key remaining ¥'+num(quota.keyAvailable);
+    message.textContent=[key,quota.accountAvailable===null?'Account balance unavailable to this key':'Account available ¥'+num(quota.accountAvailable)].join(' · ');
+  }catch(error){message.textContent=error.message;}
+  finally{button.disabled=false;}
 }
 async function saveEveapisSetup(button){
   button.disabled=true;

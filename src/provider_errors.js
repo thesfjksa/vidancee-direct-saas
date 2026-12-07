@@ -5,7 +5,7 @@
 // original text for the admin.
 const BACKEND_PAYMENT_FAILURE = 'Generation failed due to Backend payment failure, please contact admin';
 const VGENV_BALANCE_REJECTION = 'Insufficient balance. Please recharge before generating.';
-const BALANCE_CODE = /^(?:insufficient_(?:balance|credits|funds)|balance_insufficient|credits_exhausted|out_of_credits|payment_required)$/i;
+const BALANCE_CODE = /^(?:insufficient_(?:balance|credits|funds|quota)|balance_insufficient|credits_exhausted|out_of_credits|payment_required)$/i;
 const BALANCE_MESSAGE = /\b(?:insufficient|not enough|no remaining|out of|no more) (?:account |available |api )?(?:balance|credits|funds)\b|\b(?:balance|credits) (?:is |are )?(?:insufficient|exhausted|depleted|too low|zero)\b|\bpayment required\b|余额不足|额度不足|积分不足|余额已耗尽/i;
 
 // Call this only with a provider response from an actual generation request.
@@ -77,4 +77,4 @@ function customerError(text) {
   return MAINTENANCE + '.' + (/refunded/i.test(text) ? ' Credits were refunded.' : '');
 }
 
-module.exports = { failureMessage, modelUnavailable, customerError, MAINTENANCE, backendFailureMessage, BACKEND_PAYMENT_FAILURE, VGENV_BALANCE_REJECTION };
+module.exports = { backendPaymentFailure, failureMessage, modelUnavailable, customerError, MAINTENANCE, backendFailureMessage, BACKEND_PAYMENT_FAILURE, VGENV_BALANCE_REJECTION };

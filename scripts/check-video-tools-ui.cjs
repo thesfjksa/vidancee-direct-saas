@@ -17,7 +17,7 @@ const videoModel=(id,label,puream=false)=>({
   capabilities:{image:{supported:true,max:3,roles:['image_references']},video:{supported:puream,max:puream?5:0,roles:['video_references'],formats:['mp4']},audio:{supported:false,max:0}}
 });
 const modelFixtures=[
-  videoModel('minimax_h3','MiniMax H3'),
+  videoModel('video_picker_fixture','Studio fixture'),
   videoModel('new_sd25_abcdef123456','Seedance 2.5 · Fixture',true),
   videoModel('dope_seedance_2_0_mini_720p','Dope Seedance'),
   videoModel('new_wan3_abcdef654321','Wan 3.0 · Fixture',true),
@@ -134,7 +134,7 @@ const modelFixtures=[
     assert.equal(await picker.locator('.video-model-row:visible').count(),1);
     assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'Dope Seedance');
     await picker.getByRole('button',{name:'All models'}).click();
-    const star=picker.locator('.video-model-favorite[data-model-id="minimax_h3"]');
+    const star=picker.locator('.video-model-favorite[data-model-id="video_picker_fixture"]');
     const assertIntegratedStar=async()=>{
       assert(await star.evaluate(button=>{
         const row=button.closest('.video-model-row'),option=row.querySelector('.custom-select-option');
@@ -146,12 +146,12 @@ const modelFixtures=[
     await assertIntegratedStar();
     const selectedBefore=await page.locator('#model').inputValue();
     await star.click();
-    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
+    await picker.locator('.video-model-favorite[data-model-id="video_picker_fixture"][aria-pressed="true"]').waitFor();
     assert.equal(await page.locator('#model').inputValue(),selectedBefore);
     assert(await picker.isVisible());
     await picker.getByRole('button',{name:/Favorites/}).click();
     assert.equal(await picker.locator('.video-model-row:visible').count(),1);
-    assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'MiniMax H3');
+    assert.equal(await picker.locator('.video-model-row:visible .model-picker-name').textContent(),'Studio fixture');
     await search.fill('Dope');
     assert(await picker.locator('.custom-select-empty').isVisible());
     await search.fill('');
@@ -160,11 +160,11 @@ const modelFixtures=[
     await picker.getByRole('button',{name:'All models'}).click();
     assert.equal(await picker.locator('.video-model-row:visible').count(),2);
     await star.click();
-    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
+    await picker.locator('.video-model-favorite[data-model-id="video_picker_fixture"][aria-pressed="true"]').waitFor();
     await page.reload();
     await page.locator('[data-section="create"]').click();
     await trigger.click();
-    await picker.locator('.video-model-favorite[data-model-id="minimax_h3"][aria-pressed="true"]').waitFor();
+    await picker.locator('.video-model-favorite[data-model-id="video_picker_fixture"][aria-pressed="true"]').waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await picker.locator('.model-picker-new-group').count(),0);
     assert(await page.evaluate(()=>document.querySelector('#modelPicker .model-picker-options').scrollWidth<=document.querySelector('#modelPicker .model-picker-options').clientWidth),'Flat model list fits on mobile');
@@ -176,13 +176,13 @@ const modelFixtures=[
     await page.locator('#tokenInput').fill('fixture-admin');
     await page.getByRole('button',{name:'Open dashboard'}).click();
     await page.getByRole('button',{name:'Recommended Models',exact:true}).click();
-    const adminRow=page.locator('[data-recommend-id="minimax_h3"]');
+    const adminRow=page.locator('[data-recommend-id="video_picker_fixture"]');
     await adminRow.waitFor();
     assert.equal(await adminRow.getAttribute('aria-pressed'),'false');
     await adminRow.click();
     await page.locator('#recommendSave').click();
     await page.locator('#recommendStatus').getByText(/Saved/).waitFor();
-    assert.deepEqual(recommended.sort(),['dope_seedance_2_0_mini_720p','minimax_h3'].sort());
+    assert.deepEqual(recommended.sort(),['dope_seedance_2_0_mini_720p','video_picker_fixture'].sort());
     await page.locator('#recommendOnly').click();
     assert.equal(await page.locator('.admin-recommend-row:visible').count(),2);
     await page.goto(origin+'/app');
@@ -192,15 +192,13 @@ const modelFixtures=[
     modelFixtures.push(videoModel('final_seedance_2_5_a','Seedance 2.5 · Line A'),videoModel('final_wan_3_0','Wan 3.0'));
     await page.goto(origin+'/app');
     await trigger.click();
-    const finalGroup=picker.locator('details[data-group-label="final"]');
-    await finalGroup.locator('summary').click();
-    assert.equal(await finalGroup.getByRole('option').count(),2);
-    await finalGroup.getByRole('option',{name:/Wan 3.0/}).click();
+    assert.equal(await picker.locator('details[data-group-label="final"]').count(),0);
+    await picker.getByRole('option',{name:/Wan 3.0/}).click();
     assert.equal(await page.locator('#model').inputValue(),'final_wan_3_0');
     await trigger.click();
     await search.fill('Line A');
-    assert.equal(await finalGroup.getByRole('option').count(),1);
-    await finalGroup.getByRole('option',{name:/Seedance 2.5/}).click();
+    assert.equal(await picker.locator('.custom-select-option:visible').count(),1);
+    await picker.getByRole('option',{name:/Seedance 2.5/}).click();
     assert.equal(await page.locator('#model').inputValue(),'final_seedance_2_5_a');
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');

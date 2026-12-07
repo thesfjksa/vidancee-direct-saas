@@ -78,6 +78,7 @@ test('the EveAPIs client limits bearer auth to its own gateway',async()=>{
     calls.push([url,opts]);
     if(url.endsWith('/api/pricing'))return Response.json(pricing);
     if(url.endsWith('/v1/models'))return Response.json(account);
+    if(url.endsWith('/api/usage/token/'))return Response.json({code:true,data:{unit:'points',total_available:2.5,total_used:14.7,user_quota:{total_available:17.2}}});
     if(url.endsWith('/content'))return Response.redirect('https://storage.example/video.mp4',302);
     return Response.json({id:'task_123',status:'queued'});
   };
@@ -87,11 +88,13 @@ test('the EveAPIs client limits bearer auth to its own gateway',async()=>{
     return {body:'stream'};
   }});
   assert.equal((await client.catalog()).length,4);
-  await client.submit({model:'wan-3.0'});
+  assert.deepEqual(await client.tokenQuota(),{keyAvailable:2.5,keyUsed:14.7,unlimitedKey:false,accountAvailable:17.2});
+  await client.submit({model:'wan-3.0'},'job-fixture');
   await client.status('task_123');
   assert.deepEqual(await client.content('task_123',1024),{body:'stream'});
   assert.equal(calls.find(([url])=>url.endsWith('/api/pricing'))[1].headers.Authorization,undefined);
   assert.deepEqual(calls.filter(([,opts])=>opts.method==='POST').map(([url,opts])=>[url,opts.redirect]),[['https://api.eveapis.com/v1/videos','error']]);
+  assert.equal(calls.find(([,opts])=>opts.method==='POST')[1].headers['Idempotency-Key'],'job-fixture');
   assert.throws(()=>client.status('../other'),/Invalid video task/);
 });
 
@@ -109,10 +112,11 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
   });
   queue.references=async()=>[];
   queue.complete=async()=>events.push('completed');
-  const client={apiKey:KEY,submit:async payload=>{
+  const client={apiKey:KEY,submit:async (payload,idempotencyKey)=>{
+    assert.equal(idempotencyKey,job.id);
     assert.equal(payload.model,'wan-3.0');
     assert.match(writes[0].sql,/SET provider_operation/);
-    return {id:'task_123'};
+    return {data:{task_id:'task_123'}};
   },status:async id=>({id,status:'completed'}),content:async id=>{
     assert.equal(id,'task_123');
     return {body:'video-stream',contentLength:null};
@@ -128,9 +132,72 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
   await queue.submit(db,job,{...client,submit:async()=>{ambiguousPosts++;throw new Error('reset');}});
   assert.equal(ambiguousPosts,1);
   assert.equal(writes.at(-1).params[0],null);
-  assert.match(writes.at(-1).params[1],/original video submission/);
+  assert.match(writes.at(-1).params[1],/original video submission/i);
   assert.equal(refunded.length,1);
   await assert.rejects(queue.pollJob(db,{...client,status:async()=>({id:'another-task',status:'completed'})},accepted),/did not match/);
+});
+
+test('EveAPIs refunds an HTTP 402 rejection without leaving a submitted job',async()=>{
+  const model=find('wan-3.0'),options=eveQuote(model,{duration:4,resolution:'480p'});
+  const job={id:'job',model:model.publicModelId,media_type:'video',prompt:'A sunrise',
+    generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
+  const writes=[],refunds=[];
+  const queue=new EveApisQueue({getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY}),
+    getModel:async()=>model,refund:async(...args)=>{refunds.push(args);return true;}});
+  queue.references=async()=>[];
+  const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({error:{code:'insufficient_quota'}},{status:402})});
+  await queue.submit({execute:async(sql)=>{writes.push(sql);return [{affectedRows:1}];}},job,client);
+  assert.equal(writes.length,1);
+  assert.equal(refunds.length,1);
+  assert.match(refunds[0][2],/Backend payment failure.*Credits were refunded/);
+  assert.equal(refunds[0][3],0);
+  assert.equal(refunds[0][4].when({status:'submitted',provider_job_id:'already-linked'}),false);
+});
+
+test('old EveAPIs holds with a logged 402 release credits without touching linked tasks',async()=>{
+  const sql=[],refunded=[];
+  const queue=new EveApisQueue({refund:async(id)=>{refunded.push(id);return true;}});
+  const db={execute:async(statement)=>{
+    sql.push(statement);
+    if(statement.includes('activity_log'))return [[{id:'held'},{id:'linked'}]];
+    return [[]];
+  }};
+  queue.exclusive=async(db,job,fn)=>fn({...job,provider_operation:'{}',provider_job_id:job.id==='linked'?'task':null});
+  await queue.recoverInterrupted(db);
+  assert.deepEqual(refunded,['held']);
+  assert.match(sql.at(-1),/submission.unconfirmed/);
+  assert.match(sql.at(-1),/='402'/);
+});
+
+test('EveAPIs admin recovery checks the original key and task before attaching a legacy receipt',async()=>{
+  const {manageEveRecovery}=require('../src/eveapis_recovery');
+  const {keyFingerprint}=require('../src/eveapis_models');
+  const job={id:'job',provider:'eveapis',media_type:'video',status:'submitted',duration:30,resolution:'720p',credits_cost:5241.6,
+    provider_operation:JSON.stringify({model:'seedance-2-5-request-line-a',credential:keyFingerprint(KEY)})};
+  let conflicting=false,linked=false;
+  const db={getConnection:async()=>({
+    query:async()=>[[{acquired:1}]],
+    execute:async sql=>{
+      if(sql.startsWith('SELECT *'))return [[job]];
+      if(sql.includes('id<>?'))return [conflicting?[{id:'another'}]:[]];
+      linked=true;return [{affectedRows:1}];
+    },
+    release(){},
+  })};
+  const input={taskId:'task-original',confirmedOriginalTask:true};
+  const client={apiKey:KEY,status:async id=>({id,model:'seedance-2-5-request-line-a',status:'completed',seconds:30,resolution:'720P'})};
+  await assert.rejects(manageEveRecovery(db,job.id,'recover',input,{client:{...client,apiKey:'other'}}),/original EveAPIs key/);
+  conflicting=true;
+  await assert.rejects(manageEveRecovery(db,job.id,'recover',input,{client}),/already linked/);
+  assert.equal(linked,false);
+  conflicting=false;
+  assert.equal((await manageEveRecovery(db,job.id,'recover',input,{client})).collectionQueued,true);
+  let refunds=0;
+  const refund=async(id,state,msg,cost,{when})=>{refunds++;assert.equal(when({...job,provider_job_id:'task-original'}),false);return true;};
+  await assert.rejects(manageEveRecovery(db,job.id,'reconcile',{confirmedNoCharge:true},{refund}),/final settlement/);
+  const reconciled=await manageEveRecovery(db,job.id,'reconcile',{confirmedNoAcceptedTask:true,confirmedNoCharge:true,confirmedFinalSettlement:true},{refund});
+  assert.equal(reconciled.creditsRefunded,5241.6);
+  assert.equal(refunds,1);
 });
 
 test('recommended cheaper EveAPIs routes use account-verified prices and route-specific references',()=>{

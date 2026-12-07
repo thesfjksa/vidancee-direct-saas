@@ -126,8 +126,21 @@ test('OpenPix capacity grows toward configured ceiling and honors upstream throt
  queue.throttled({providerStatus:429});assert.equal(queue.concurrency,5);
  queue.cooldownUntil=0;queue.nextIncreaseAt=0;queue.accepted();assert.equal(queue.maxInflight(),6);
  const cap=new OpenPixQueue({maxConcurrency:10});cap.accepted();assert.equal(cap.maxInflight(),10);
- assert.equal(cap.pollBatchSize(),3);cap.tasks.add('busy');assert.equal(cap.pollBatchSize(),2);
+ assert.equal(cap.pollBatchSize(),3);
+ for(const id of ['submit1','submit2','submit3'])cap.tasks.add(id);
+ assert.equal(cap.pollBatchSize(),3);cap.pollTasks.add('poll');assert.equal(cap.pollBatchSize(),2);
 });
+test('OpenPix distinguishes a payment rejection from a response with an original task',async()=>{
+ const make=(body,status)=>new OpenPixClient({},{fetchImpl:async()=>Response.json(body,{status})});
+ const request='/v2/videos/requests/receipt';
+ await assert.rejects(make({error:{code:'insufficient_quota'}},402).request(request,'test',{}),e=>e.paymentRejected===true);
+ await assert.rejects(make({state:'unconfirmed',remote_id:'task-original'},402).request(request,'test',{}),
+   e=>e.paymentRejected===false&&e.remoteTaskId==='task-original');
+ const queue=new (require('../src/openpix_queue').OpenPixQueue)({refund:async(id,status,message)=>assert.match(message,/Backend payment failure/)});
+ await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'rejected',error:{code:'insufficient_quota'}})},
+   {id:'job',provider_operation:JSON.stringify({requestId:'receipt'})});
+});
+
 test('OpenPix retains task ID from ambiguous 409 and Retry-After on 429',async()=>{
  const conflict=new OpenPixClient({},{fetchImpl:async()=>new Response(JSON.stringify({error:{data:{task_id:'original-task'}}}),{status:409})});
  await assert.rejects(conflict.request('/v2/videos/requests/receipt','test',{}),e=>e.remoteTaskId==='original-task'&&e.providerStatus===409);

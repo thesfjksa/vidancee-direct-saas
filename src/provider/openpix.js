@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
+const {backendPaymentFailure}=require('../provider_errors');
 const fingerprint=key=>createHash('sha256').update(key).digest('hex');
 const safeId=id=>{if(!/^[a-zA-Z0-9_-]{1,191}$/.test(String(id)))throw Error('Invalid task ID');return id;};
 // Recognize explicit prompt-length errors only; never expose raw provider text or secrets.
@@ -13,21 +14,29 @@ function promptLengthError(payload){
   const message=parts.join(' ').slice(0,16000);
   return /(?:prompt|提示词|提示語|提示语)[\s_:-]*(?:too[_\s-]*long|length[_\s-]*(?:exceeded|limit|error)|max[_\s-]*(?:length|chars|characters)|超过|超出|过长|過長)|(?:prompt|提示词|提示語|提示语)[^\n]{0,120}(?:too long|exceeds?[^\n]{0,45}(?:length|limit|characters|tokens)|(?:maximum|at most|no more than|less than|up to)[^\n]{0,40}(?:characters|tokens|chars)|(?:长度|字数)[^\n]{0,25}(?:超|限制)|(?:超过|超出)[^\n]{0,30}(?:长度|字数|字符))|(?:maximum|exceed|too long|length limit)[^\n]{0,100}(?:prompt|提示词)/i.test(message);
 }
-function remoteTask(payload){return payload?.remote_id||payload?.data?.remote_id||payload?.task_id||payload?.data?.task_id||payload?.error?.data?.task_id||payload?.error?.data?.remote_id;}
+function remoteTask(payload){
+  const candidates=[payload?.remote_id,payload?.data?.remote_id,payload?.task_id,payload?.data?.task_id,
+    payload?.error?.data?.task_id,payload?.error?.data?.remote_id];
+  return candidates.find(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(id))||null;
+}
 class OpenPixClient{
   constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
       let payload;
-      if(body&&[400,409,422,429,502,503,504].includes(response.status)){
+      if(body&&[400,402,403,409,422,429,502,503,504].includes(response.status)){
         try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
       }else await response.body?.cancel?.();
       const retryHeader=response.headers.get('retry-after'),seconds=Number(retryHeader);
       const retryAfterMs=retryHeader?(Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retryHeader)-Date.now())||0):0;
       const rawTask=remoteTask(payload),remoteTaskId=typeof rawTask==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(rawTask)?rawTask:null;
+      const state=payload?.state||payload?.data?.state;
+      const paymentRejected=Boolean(body&&!remoteTaskId&&[400,402,403,422].includes(response.status)&&
+        !['accepted','unconfirmed','dispatching','unknown'].includes(state)&&
+        backendPaymentFailure({providerStatus:response.status,providerResponse:payload}));
       const rejectedPrompt=[400,422].includes(response.status)&&!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
-      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId});
+      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId,paymentRejected});
     }
     return response;
   }

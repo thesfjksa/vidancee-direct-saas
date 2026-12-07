@@ -5,7 +5,7 @@ const {getProviderSettings}=require('./settings.js');
 const {getProviderModelByPublicId}=require('./provider_models.js');
 const {VercelGatewayClient}=require('./provider/vercel.js');
 const {providerAssetUrl}=require('./provider/assets.js');
-const { backendFailureMessage } = require('./provider_errors.js');
+const { backendFailureMessage, BACKEND_PAYMENT_FAILURE } = require('./provider_errors.js');
 const {refundGeneration}=require('./generations.js');
 const {saveVideoOutput}=require('./video_outputs.js');
 const {looksOutOfCredits}=require('./cartoon.js');
@@ -76,6 +76,46 @@ class VercelQueue {
       AND refunded_at IS NULL AND ((status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))
       OR (media_type='image' AND status='processing' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
     for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null);
+  }
+  async recoverVideoSubmissions(db, message, {includeQueued=false}={}) {
+    const stale="status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE)";
+    const resume=includeQueued?"(status='queued' OR ("+stale+"))":stale;
+    // Rows with a durable dispatch marker may already be billable. Resume
+    // receipt checks without ever sending a replacement request.
+    await db.execute(`UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP(),
+      error_message=IF(NULLIF(provider_job_id,'') IS NULL,?,NULL)
+      WHERE provider=? AND media_type='video' AND refunded_at IS NULL AND provider_operation IS NOT NULL
+      AND ${resume}`,[message,this.provider]);
+    const [unsent]=await db.execute(`SELECT id FROM generations WHERE provider=? AND media_type='video'
+      AND refunded_at IS NULL AND provider_operation IS NULL AND provider_job_id IS NULL AND ${stale} LIMIT 20`,[this.provider]);
+    for(const {id} of unsent){
+      if(this.tasks.has(id))continue;
+      await this.refund(id,'submit_error','Generation was interrupted. Credits were refunded.',null,
+        {when:row=>row.status==='submitting'&&!row.refunded_at&&!row.provider_operation&&!row.provider_job_id});
+    }
+  }
+  async refundRejectedPayment(job,httpStatus,details={}) {
+    const refunded=await this.refund(job.id,'failed',BACKEND_PAYMENT_FAILURE+'. Credits were refunded.',0,
+      {when:row=>!row.refunded_at&&!row.provider_job_id&&['submitting','submitted','processing'].includes(row.status)});
+    if(refunded)this.log(job,'submission.payment_rejected','Backend payment rejected the original video request.',
+      {httpStatus,...details},'warn');
+    return refunded;
+  }
+  async saveVideoReceipt(db,job,taskId,waitingMessage) {
+    for(let attempt=0;attempt<3;attempt++){
+      try {
+        return await db.execute(`UPDATE generations SET status='submitted',
+          provider_job_id=COALESCE(?,provider_job_id),started_at=COALESCE(started_at,UTC_TIMESTAMP()),
+          updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND provider=?
+          AND status='submitting' AND refunded_at IS NULL`,[taskId,taskId?null:waitingMessage,job.id,this.provider]);
+      } catch(error) {
+        if(attempt===2)this.log(job,'submission.receipt_save_failed','The original task receipt could not be saved.',
+          {taskId,...errorDetails(error)},'error');
+      }
+    }
+  }
+  pollFailureMessage() {
+    return 'Waiting for the video service. Your generation will resume automatically.';
   }
   // Queued jobs this source may start: active customer with access, and the
   // model still visible in Admin.
@@ -175,7 +215,7 @@ class VercelQueue {
           // Set the warning under the same per-job lock; a successful poll
           // on another worker cannot race with an obsolete warning write.
           await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",
-            ['Waiting for the video service. Your generation will resume automatically.',fresh.id]).catch(()=>{});
+            [this.pollFailureMessage(fresh,error),fresh.id]).catch(()=>{});
         }
       })).catch(error=>this.recordPollError(job,error))
         .finally(()=>{this.tasks.delete(job.id);this.pollTasks.delete(job.id);});
@@ -238,5 +278,15 @@ class VercelQueue {
   }
 }
 
-module.exports={VercelQueue,savedOptions};
+function videoSubmissionDiagnostic(error) {
+  if(!error)return {stage:'missing_task_id'};
+  const code=error.cause?.code||error.code||error.name;
+  const safeCode=typeof code==='string'&&/^[a-zA-Z0-9_-]{1,60}$/.test(code)?code:null;
+  return {
+    stage:error.providerStatus?'provider_response':error.receiptStage||'provider_transport',
+    httpStatus:error.providerStatus||null,errorCode:safeCode,
+  };
+}
+
+module.exports={VercelQueue,savedOptions,videoSubmissionDiagnostic};
 

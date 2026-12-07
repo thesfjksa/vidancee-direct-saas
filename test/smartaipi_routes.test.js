@@ -11,6 +11,7 @@ test('real HTTP routes enforce source controls, encrypted settings, billing and 
   const values = new Map(); const jobs = new Map(); const outputs = new Map(); const access = new Map(); const transactions = []; const references = [];
   async function execute(sql, args = []) {
     if (sql.startsWith('CREATE')) return [[], []];
+    if (sql.startsWith('INSERT IGNORE INTO app_settings')) return [{affectedRows:0}];
     if (sql.includes('INSERT INTO app_settings')) { values.set(args[0], { setting_key: args[0], setting_value: args[1], is_secret: args[2] }); return [{ affectedRows: 1 }]; }
     if (sql.includes('DELETE FROM app_settings')) { values.delete(args[0]); return [{ affectedRows: 1 }]; }
     if (sql.includes('SELECT setting_key')) return [[...values.values()]];
