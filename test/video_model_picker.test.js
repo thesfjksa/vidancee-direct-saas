@@ -85,7 +85,7 @@ test('video cards show the minimum user credit rate for per-second models',()=>{
     'Constant price · 360 credits/video · Up to 30s · 720p');
   assert.equal(ctx.pickerCreditText({id:'minimax_h3',dynamicCost:false,billingMode:'per_second',
     resolutions:[{id:'480p',durations:[{seconds:4,cost:20},{seconds:10,cost:40}]}]}),
-    'Per second · Min 4 credits/sec · From 40 credits · 10s · 480p');
+    'Per second · Min 4 credits/sec · From 20 credits · 4s · 480p');
   assert.equal(ctx.pickerCreditText({id:'flat',dynamicCost:false,
     durations:[{seconds:5,cost:60},{seconds:10,cost:60}]}),
     'Constant price · 60 credits/video · Up to 10s · Default resolution');
