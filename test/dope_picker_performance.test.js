@@ -38,7 +38,7 @@ test('picker sorts successful models by latency without changing their native in
       finish[url] = models => resolve({ ok: true, json: async () => ({ models, stale: false }) });
     }),
   });
-  assert.match(window.dopePerformanceMarkup('dope_mini', true), /Loading/);
+  assert.doesNotMatch(window.dopePerformanceMarkup('dope_mini', true), /Loading|performance-heading|model-picker-metric/);
   finish['/api/dope-performance']({
     dope_zero: { successRate: 0, averageLatencyMs: 500 },
     dope_ready: { successRate: 99, averageLatencyMs: 888000 },
@@ -46,14 +46,16 @@ test('picker sorts successful models by latency without changing their native in
   });
   await new Promise(setImmediate);
   assert.deepEqual(root.children, [fastest, ready, zero, mini, noStats, api888, empty]);
-  assert.match(zero.metric.innerHTML, /0\.00%.*1s/);
-  assert.match(mini.metric.innerHTML, /No data/);
+  assert.match(zero.metric.innerHTML, /Having Turbulence/);
+  assert.match(ready.metric.innerHTML, /taking longer/);
+  assert.equal(fastest.metric.innerHTML, '');
+  assert.equal(mini.metric.innerHTML, '');
   assert.match(window.dopePerformanceMarkup('wxksai_zero'), /0\.00% success/);
-  assert.match(window.modelPerformanceMarkup('api888_clip', true), /Loading/);
+  assert.doesNotMatch(window.modelPerformanceMarkup('api888_clip', true), /Loading/);
   finish['/api/api888-performance']({ api888_clip: { successRate: 93, averageLatencyMs: 600 } });
   await new Promise(setImmediate);
   assert.deepEqual(root.children, [api888, fastest, ready, zero, mini, noStats, empty]);
-  assert.match(api888.metric.innerHTML, /93\.00%.*1s/);
+  assert.equal(api888.metric.innerHTML, '');
   timers[0]();
   finish['/api/dope-performance']({
     dope_mini: { successRate: 99, averageLatencyMs: 1200 },
@@ -61,4 +63,30 @@ test('picker sorts successful models by latency without changing their native in
   });
   await new Promise(setImmediate);
   assert.deepEqual(root.children, [api888, mini, fastest, zero, ready, noStats, empty]);
+});
+
+test('model selector warnings use strict thresholds, preserve unknowns and show both warnings together',async()=>{
+  const finish={};
+  const window={};
+  const document={querySelector:()=>null,querySelectorAll:()=>[]};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/dope-performance.js'),'utf8'),{
+    window,document,clearTimeout(){},setTimeout(){},
+    fetch:url=>new Promise(resolve=>{finish[url]=models=>resolve({ok:true,json:async()=>({models,stale:false})});}),
+  });
+  window.modelPerformanceMarkup('latest_slow',true);
+  finish['/api/latest-performance']({
+    latest_slow:{successRate:59.99,p95LatencyMs:600001,averageLatencyMs:1},
+    latest_boundary:{successRate:60,p95LatencyMs:600000},
+    latest_unknown:{successRate:null,p95LatencyMs:null},
+    latest_zero:{successRate:0,p95LatencyMs:0},
+    latest_fast:{successRate:100,p95LatencyMs:599999},
+  });
+  await new Promise(setImmediate);
+  const markup=id=>window.modelPerformanceMarkup('latest_'+id,true);
+  assert.match(markup('slow'),/taking longer.*Having Turbulence/);
+  for(const id of ['boundary','unknown','fast','missing'])assert.doesNotMatch(markup(id),/taking longer|Having Turbulence/);
+  assert.match(markup('zero'),/Having Turbulence/);
+  assert.doesNotMatch(markup('zero'),/taking longer/);
+  for(const id of ['slow','boundary','unknown','zero','fast','missing'])assert.doesNotMatch(markup(id),/P95|Success|%|Loading|No data|performance-heading/);
+  assert.match(window.modelPerformanceMarkup('latest_slow'),/59\.99% success/);
 });
