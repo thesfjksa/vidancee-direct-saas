@@ -678,8 +678,7 @@ async function deleteUserGeneration(userId, generationId, { verify } = {}) {
       error.statusCode = 409;
       throw error;
     }
-    if (row.status === 'submit_error' && !row.refunded_at &&
-        serializeGeneration(row).generation_options.studio === 'video-tools') {
+    if (row.status === 'submit_error' && !row.refunded_at) {
       throw Object.assign(new Error('This unconfirmed video submission needs review before it can be deleted.'), { statusCode: 409 });
     }
 

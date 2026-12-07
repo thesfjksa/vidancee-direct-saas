@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 const { isLongH3Duration, H3_LONG_MAX_SECONDS } = require('../pricing.js');
 const LONG_VIDEOS = '/v3/long-videos';
 
@@ -65,12 +66,14 @@ class VgenvClient {
     if (!response.ok) {
       const message =
         payload?.error?.message ||
-        payload?.error ||
         payload?.message ||
+        payload?.error ||
         ('vgenv HTTP ' + response.status);
-      const error = new Error(String(message));
+      const error = new Error(Array.isArray(message) ? message.join('; ') : typeof message === 'object' ? JSON.stringify(message) : String(message));
       error.statusCode = response.status;
-      if (typeof payload?.error?.code === 'string') error.code = payload.error.code;
+      const code = payload?.error?.code || payload?.code;
+      if (typeof code === 'string') error.code = code;
+      error.providerMessage = error.message;
       const retryAfter = Number(response.headers.get('retry-after'));
       if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = retryAfter;
       throw error;
@@ -186,17 +189,34 @@ class VgenvClient {
         'Idempotency-Key': String(idempotencyKey || ('mehroz-' + crypto.randomUUID())),
       },
       body: JSON.stringify(body),
-      ...(videoEdit || long ? { signal: AbortSignal.timeout(60000) } : {}),
+      signal: AbortSignal.timeout(60000),
     };
     let payload;
     try {
-      payload = long ? await this.request(LONG_VIDEOS, options) : v3 ? await this.request('/v3/videos', options) : await this.videoRequest('/videos', options);
+      const submit = opts => long ? this.request(LONG_VIDEOS, opts) : v3 ? this.request('/v3/videos', opts) : this.videoRequest('/videos', opts);
+      try {
+        payload = await submit(options);
+      } catch (firstError) {
+        const status = Number(firstError.statusCode);
+        // Vgenv documents idempotent creation and backoff on 429/503.
+        // Retry only an explicitly throttled or unavailable request, with
+        // the exact same payload/key; longer Retry-After stays with recovery.
+        if (![429,503].includes(status) || firstError.retryAfter > 2) throw firstError;
+        await delay(Math.max(250, (firstError.retryAfter || 0) * 1000));
+        try {
+          payload = await submit({ ...options, signal: AbortSignal.timeout(60000) });
+        } catch (retryError) {
+          if (status === 503) retryError.previousSubmissionUncertain = true;
+          throw retryError;
+        }
+      }
       if (!payload?.id) throw new Error('vgenv returned no video ID.');
     } catch (error) {
-      if ((videoEdit || long) && (!error.statusCode || error.statusCode < 400 ||
-          error.statusCode >= 500 || [408,409].includes(error.statusCode))) {
+      if (error.previousSubmissionUncertain || !error.statusCode || error.statusCode < 400 ||
+          error.statusCode >= 500 || [408,409].includes(error.statusCode)) {
         if (videoEdit) error.videoEditSubmissionUncertain = true;
-        if (long) error.longVideoSubmissionUncertain = true;
+        else if (long) error.longVideoSubmissionUncertain = true;
+        else error.videoSubmissionUncertain = true;
       }
       throw error;
     }
