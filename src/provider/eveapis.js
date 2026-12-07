@@ -42,13 +42,18 @@ class EveApisClient {
       if(idempotencyKey){
         try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
       }else await response.body?.cancel().catch(()=>{});
-      const remoteTaskId=videoReceipt({task_id:payload?.task_id,
-        data:{task_id:payload?.data?.task_id||payload?.error?.data?.task_id}});
+      const errorTaskIds=new Set([
+        payload?.task_id,payload?.data?.task_id,payload?.error?.data?.task_id,
+        payload?.object==='video'?payload.id:null,payload?.data?.object==='video'?payload.data.id:null,
+      ].map(taskId).filter(Boolean));
+      const remoteTaskId=errorTaskIds.size===1?[...errorTaskIds][0]:null;
+      const state=payload?.state||payload?.data?.state||payload?.status||payload?.data?.status;
+      const ambiguousReceipt=errorTaskIds.size>1||['accepted','unconfirmed','dispatching','unknown','queued','in_progress'].includes(state);
       const providerCode=taskId(payload?.error?.code||payload?.code);
-      const paymentRejected=Boolean(idempotencyKey&&!remoteTaskId&&[400,402,403,422].includes(providerStatus)&&
+      const paymentRejected=Boolean(idempotencyKey&&!remoteTaskId&&!ambiguousReceipt&&[400,402,403,422].includes(providerStatus)&&
         backendPaymentFailure({providerStatus,providerResponse:payload}));
       throw Object.assign(new Error('Video service HTTP '+providerStatus),
-        {providerStatus,providerRequestId,providerCode,remoteTaskId,paymentRejected});
+        {providerStatus,providerRequestId,providerCode,remoteTaskId,paymentRejected,ambiguousReceipt});
     }
     return response;
   }

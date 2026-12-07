@@ -12,6 +12,9 @@ const {looksOutOfCredits}=require('./cartoon.js');
 const {logActivity,errorDetails}=require('./activity_log.js');
 const {runVideoPoll}=require('./video_poll_budget.js');
 
+const VIDEO_SUBMISSION_REVIEW='submission_review';
+const VIDEO_SUBMISSION_REVIEW_MESSAGE='The original video submission needs review. Contact support with this generation ID.';
+
 function savedOptions(job) {
   let options;
   try {options=JSON.parse(job.generation_options||'{}');} catch {}
@@ -77,15 +80,15 @@ class VercelQueue {
       OR (media_type='image' AND status='processing' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
     for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null);
   }
-  async recoverVideoSubmissions(db, message, {includeQueued=false,staleMinutes=3}={}) {
+  async recoverVideoSubmissions(db, message, {includeQueued=false,staleMinutes=3,review=false}={}) {
     const stale="status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? MINUTE)";
     const resume=includeQueued?"(status='queued' OR ("+stale+"))":stale;
     // Rows with a durable dispatch marker may already be billable. Resume
     // receipt checks without ever sending a replacement request.
-    await db.execute(`UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP(),
+    await db.execute(`UPDATE generations SET status=IF(NULLIF(provider_job_id,'') IS NULL,?,'submitted'),updated_at=UTC_TIMESTAMP(),
       error_message=IF(NULLIF(provider_job_id,'') IS NULL,?,NULL)
       WHERE provider=? AND media_type='video' AND refunded_at IS NULL AND provider_operation IS NOT NULL
-      AND ${resume}`,[message,this.provider,staleMinutes]);
+      AND ${resume}`,[review?VIDEO_SUBMISSION_REVIEW:'submitted',message,this.provider,staleMinutes]);
     const [unsent]=await db.execute(`SELECT id FROM generations WHERE provider=? AND media_type='video'
       AND refunded_at IS NULL AND provider_operation IS NULL AND provider_job_id IS NULL AND ${stale} LIMIT 20`,[this.provider,staleMinutes]);
     for(const {id} of unsent){
@@ -94,25 +97,62 @@ class VercelQueue {
         {when:row=>row.status==='submitting'&&!row.refunded_at&&!row.provider_operation&&!row.provider_job_id});
     }
   }
+  async reviewMissingVideoReceipts(db) {
+    const [result]=await db.execute(`UPDATE generations SET status='submission_review',error_message=?,updated_at=UTC_TIMESTAMP()
+      WHERE provider=? AND media_type='video' AND status IN ('submitted','processing')
+      AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL
+      AND COALESCE(started_at,submitted_at,created_at)<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)
+      ORDER BY created_at LIMIT 20`,[VIDEO_SUBMISSION_REVIEW_MESSAGE,this.provider]);
+    if(result.affectedRows)this.log(null,'submission.review_required','Video submissions moved to Admin review after the receipt window closed.',{count:result.affectedRows},'warn');
+  }
+  async recoverVideoRejections(db) {
+    if(Date.now()<(this.nextRejectionRecovery||0))return;
+    this.nextRejectionRecovery=Date.now()+60000;
+    const [jobs]=await db.execute(`SELECT id FROM generations WHERE provider=? AND media_type='video'
+      AND status='submission_review' AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL
+      AND JSON_EXTRACT(IF(JSON_VALID(provider_operation),provider_operation,'{}'),'$.submissionRejection') IS NOT NULL
+      ORDER BY updated_at LIMIT 20`,[this.provider]);
+    for(const job of jobs)await this.exclusive(db,job,async fresh=>{
+      const operation=JSON.parse(fresh.provider_operation||'{}');
+      await this.settleVideoRejection(fresh,operation.submissionRejection);
+    }).catch(error=>this.recordPollError(job,error));
+  }
+  async settleVideoRejection(job,rejection) {
+    if(rejection?.kind==='payment')return this.refundRejectedPayment(job,rejection.httpStatus,rejection.details);
+    const message=rejection?.kind==='prompt'
+      ? require('./provider/openpix').PROMPT_LENGTH_MESSAGE
+      : 'The video service rejected the request. Credits were refunded.';
+    if(!['prompt','request'].includes(rejection?.kind))return false;
+    return this.refund(job.id,'failed',message,0,{when:canRefundVideoRejection});
+  }
   async refundRejectedPayment(job,httpStatus,details={}) {
     const refunded=await this.refund(job.id,'failed',BACKEND_PAYMENT_FAILURE+'. Credits were refunded.',0,
-      {when:row=>!row.refunded_at&&!row.provider_job_id&&['submitting','submitted','processing'].includes(row.status)});
+      {when:canRefundVideoRejection});
     if(refunded)this.log(job,'submission.payment_rejected','Backend payment rejected the original video request.',
       {httpStatus,...details},'warn');
     return refunded;
   }
-  async saveVideoReceipt(db,job,taskId,waitingMessage) {
+  async saveVideoReceipt(db,job,taskId,waitingMessage,{review=false,operation=null,rejection=null}={}) {
+    const reviewRequired=!taskId&&(review||rejection);
+    const status=reviewRequired?VIDEO_SUBMISSION_REVIEW:'submitted';
+    const message=taskId?null:reviewRequired?VIDEO_SUBMISSION_REVIEW_MESSAGE:waitingMessage;
+    const savedOperation=rejection?JSON.stringify({...operation,submissionRejection:rejection}):null;
     for(let attempt=0;attempt<3;attempt++){
       try {
-        return await db.execute(`UPDATE generations SET status='submitted',
-          provider_job_id=COALESCE(?,provider_job_id),started_at=COALESCE(started_at,UTC_TIMESTAMP()),
-          updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND provider=?
-          AND status='submitting' AND refunded_at IS NULL`,[taskId,taskId?null:waitingMessage,job.id,this.provider]);
+        const [result]=await db.execute(`UPDATE generations SET provider_job_id=?,error_message=?,status=?,
+          provider_operation=COALESCE(?,provider_operation),started_at=COALESCE(started_at,UTC_TIMESTAMP()),
+          updated_at=UTC_TIMESTAMP() WHERE id=? AND provider=? AND NULLIF(provider_job_id,'') IS NULL
+          AND (status='submitting' OR (? AND status IN ('submitted','processing','submission_review'))) AND refunded_at IS NULL`,
+          [taskId,message,status,savedOperation,job.id,this.provider,Boolean(taskId||rejection)]);
+        if(result.affectedRows&&reviewRequired&&!rejection)
+          this.log(job,'submission.review_required',VIDEO_SUBMISSION_REVIEW_MESSAGE,null,'warn');
+        break;
       } catch(error) {
         if(attempt===2)this.log(job,'submission.receipt_save_failed','The original task receipt could not be saved.',
           {taskId,...errorDetails(error)},'error');
       }
     }
+    if(rejection)await this.settleVideoRejection(job,rejection).catch(error=>this.recordPollError(job,error));
   }
   pollFailureMessage() {
     return 'Waiting for the video service. Your generation will resume automatically.';
@@ -195,11 +235,13 @@ class VercelQueue {
     return this.videoTimeoutMs;
   }
   pollBatchSize(){return 12;}
+  pollStatusesSql(){return "status IN ('submitted','processing')";}
+  isPollableStatus(status){return ['submitted','processing'].includes(status);}
   pollableSql(){return "";}
   async pollVideos(db,client) {
     const limit=Math.min(this.pollBatchSize(),Math.max(0,12-this.pollTasks.size));if(!limit)return;
     const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND media_type='video'
-      AND status IN ('submitted','processing') AND refunded_at IS NULL ${this.pollableSql()} ORDER BY updated_at ASC LIMIT ${limit}`);
+      AND ${this.pollStatusesSql()} AND refunded_at IS NULL ${this.pollableSql()} ORDER BY updated_at ASC LIMIT ${limit}`);
     for(const job of jobs) {
       if(this.tasks.has(job.id))continue;
       this.tasks.add(job.id);this.pollTasks.add(job.id);
@@ -214,8 +256,8 @@ class VercelQueue {
           this.recordPollError(fresh,error);
           // Set the warning under the same per-job lock; a successful poll
           // on another worker cannot race with an obsolete warning write.
-          await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",
-            [this.pollFailureMessage(fresh,error),fresh.id]).catch(()=>{});
+          await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status=? AND refunded_at IS NULL",
+            [this.pollFailureMessage(fresh,error),fresh.id,fresh.status]).catch(()=>{});
         }
       })).catch(error=>this.recordPollError(job,error))
         .finally(()=>{this.tasks.delete(job.id);this.pollTasks.delete(job.id);});
@@ -236,7 +278,7 @@ class VercelQueue {
       const [[row]]=await conn.query('SELECT GET_LOCK(?,0) AS acquired',[name]);
       locked=Number(row?.acquired)===1;if(!locked)return;
       const [[fresh]]=await conn.query('SELECT * FROM generations WHERE id=?',[job.id]);
-      if(!fresh||fresh.refunded_at||!['submitted','processing'].includes(fresh.status))return;
+      if(!fresh||fresh.refunded_at||!this.isPollableStatus(fresh.status))return;
       return await fn(fresh);
     } finally {
       if(locked)await conn.query('SELECT RELEASE_LOCK(?)',[name]).catch(()=>{});
@@ -278,6 +320,10 @@ class VercelQueue {
   }
 }
 
+function canRefundVideoRejection(row) {
+  return !row.refunded_at&&!row.provider_job_id&&['submitting','submitted','processing',VIDEO_SUBMISSION_REVIEW].includes(row.status);
+}
+
 function videoSubmissionDiagnostic(error) {
   if(!error)return {stage:'missing_task_id'};
   const code=error.cause?.code||error.code||error.name;
@@ -288,5 +334,5 @@ function videoSubmissionDiagnostic(error) {
   };
 }
 
-module.exports={VercelQueue,savedOptions,videoSubmissionDiagnostic};
+module.exports={VercelQueue,savedOptions,videoSubmissionDiagnostic,VIDEO_SUBMISSION_REVIEW,VIDEO_SUBMISSION_REVIEW_MESSAGE};
 

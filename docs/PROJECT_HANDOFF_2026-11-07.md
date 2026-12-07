@@ -1,5 +1,12 @@
 # CMMTools project handoff
 
+## 7 December 2026 — prevent stranded EveAPIs and OpenPix video submissions
+
+- After the receipt fix went live, Admin confirmed both affected Seedance jobs failed with 5,241.6 credits refunded each. The original worker event recorded 402. The saved key later reported unlimited quota and an account balance of ¥27.20. The available evidence does not identify the past payment rejection's cause.
+- Store confirmed submission rejections before refunding, so the worker can retry the credit transaction after a database error or restart. A returned original task ID takes precedence over the HTTP error, and can still be saved after stale-worker recovery moves the row. Automatic refunds use a fresh row and the existing wallet transaction.
+- EveAPIs requests without a task ID go directly to **Needs review**. OpenPix checks the original receipt for five minutes before moving unresolved jobs to review, then continues slower receipt lookups. Reviewed jobs release active queue capacity, keep their Admin recovery controls, and show the generation ID to the customer. Ambiguous dispatches are never replayed or refunded automatically based on age alone. [EveAPIs video docs](https://api.eveapis.com/docs/published/video-generation-api) · [OpenPix receipt docs](https://openpix.cc/docs/video-v2.html)
+- Regression coverage checks failed wallet writes, duplicate-refund protection, conflicting 402 receipts and late OpenPix task IDs. Deploy both Hostinger processes, then verify the **Needs review** filter and worker health revision 7. No paid generation submitted.
+
 ## 7 December 2026 — EveAPIs and OpenPix submission receipts
 
 - The owner supplied a worker event for generation `0a46edf8-06ec-4808-b656-6b06c77c1b3b` showing HTTP 402. EveAPIs previously treated this payment rejection as an unconfirmed submission, which left the customer credit reservation held and the provider job ID blank. A payment rejection without a returned task now refunds through the wallet ledger and shows the backend payment error. Older EveAPIs rows with a matching worker 402 event and no linked task are checked and reconciled by the worker. The owner reports ¥17.20 in the account wallet. The underlying payment reason still needs the provider response code or request log. Admin → Provider → EveAPIs now checks the saved API key quota and the account balance when the key has permission to query it.

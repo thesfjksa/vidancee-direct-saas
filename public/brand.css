@@ -78,6 +78,7 @@ a { color: var(--accent); }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .85; }
 .badge.completed { background: var(--ok-bg); color: var(--success); }
 .badge.failed, .badge.submit_error { background: var(--danger-bg); color: var(--danger); }
+.badge.submission_review { background: #fff4d8; color: var(--warning); }
 .badge.processing, .badge.submitted, .badge.submitting, .badge.queued { background: var(--info-bg); color: #00687a; }
 .msg { min-height: 18px; margin-top: 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .section { display: none; }

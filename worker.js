@@ -82,12 +82,12 @@ process.on('SIGINT',()=>shutdown('SIGINT'));
 // so a fresh worker is not stopped while it holds a job.
 healthServer=http.createServer((req,res)=>{
   if(req.url==='/health' || req.url==='/live' || req.url==='/'){
-    const body=JSON.stringify(!worker?{ok:true,service:'mehroz-ai-worker',pid:process.pid,uptimeSeconds:Math.round(process.uptime()),revision:6,starting:true}:{
+    const body=JSON.stringify(!worker?{ok:true,service:'mehroz-ai-worker',pid:process.pid,uptimeSeconds:Math.round(process.uptime()),revision:7,starting:true}:{
       ok:true,
       service:'mehroz-ai-worker',
       pid:process.pid,
       uptimeSeconds:Math.round(process.uptime()),
-      revision:6,
+      revision:7,
       gatewayPolling:worker.vercelQueue.health(),
       api888Polling:worker.api888Queue.health(),
       falImagePolling:worker.falImageQueue.health(),
