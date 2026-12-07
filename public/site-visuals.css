@@ -249,3 +249,13 @@ body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){backgr
 #shell .plan-card.plan-contact a.plan-action:hover{background:#fff;color:#004574}
 #shell .topnav .upgrade-btn:hover{background:linear-gradient(155deg,#edffff,#a9f1f2,#7ed7df)}
 @media(max-width:480px){body:has(.hero-panel) .hero-copy{padding:20px 16px 42px}body:has(.hero-panel) .hero-panel{min-height:550px}}
+
+/* Frost the focal glass surfaces, not every thumbnail or table row. */
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+ #adminApp #overview>.grid>.card,#auth .auth-card,#loginBox{-webkit-backdrop-filter:blur(12px) saturate(125%);backdrop-filter:blur(12px) saturate(125%)}
+}
+@media(prefers-contrast:more){
+ #shell :is(.creator,.card,.job,.vt-panel),#adminApp :is(.card,.stat-tile,.gen-card),#auth .auth-card,#loginBox{background:#fff;border-color:#8298a5}
+ #adminApp #overview>.grid>.card:first-child{background:#004574;border-color:#004574}
+ body:has(.hero-panel) .hero-copy{background:#0a2133}
+}
