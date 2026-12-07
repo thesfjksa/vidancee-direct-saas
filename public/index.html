@@ -1833,7 +1833,7 @@ function capabilitySummary(model,mediaType){
   if(caps.image.supported){
     const max=caps.image.max||1;
     const fixed=caps.image.roles.includes('start_image')||caps.image.roles.includes('end_image');
-    parts.push((fixed?'frame/image':'image')+' refs: '+max);
+    parts.push((fixed?'frame/image':'image')+' refs: '+(caps.image.min>0?caps.image.min+'–'+max:'up to '+max));
   }
   if(caps.video.supported)parts.push('video refs: '+(caps.video.max||1));
   if(caps.audio.supported)parts.push('audio refs: '+(caps.audio.max||1));
@@ -3679,7 +3679,8 @@ async function createGeneration(){
   b.disabled=true;
   m.className='msg muted';
   m.textContent='Submitting generation...';
-  const sent={selection:videoSubmissionSelection(),prompt:$('prompt').value,refs:[...referenceItems],videos:[...videoReferenceItems],audios:[...audioReferenceItems]};
+  const sent={selection:videoSubmissionSelection(),prompt:$('prompt').value};
+  let accepted=false;
   try{
     validateClientReferenceSelection();
     const prompt=await prepareGenerationPrompt('video',m);
@@ -3735,19 +3736,18 @@ async function createGeneration(){
     });
     me=d.user;syncUser();
     showReferenceNotices(d.generation?.reference_notices);
-    // Clear only what was sent; keep anything typed or added meanwhile.
+    // Keep references and settings for subsequent scenes. Only clear the submitted prompt.
     if($('prompt').value===sent.prompt){$('prompt').value='';updatePromptCounts();}
-    if(sameItems(referenceItems,sent.refs))clearReferenceItems();
-    if(sameItems(videoReferenceItems,sent.videos))clearVideoReferenceItems();
-    if(sameItems(audioReferenceItems,sent.audios))clearAudioReferenceItems();
     m.className='msg ok';
     m.textContent=d.generation?.awaiting_delivery?'Video request sent. The finished video will appear here.':'Generation queued.';
-    await Promise.all([loadGenerations(),loadDashboard(),loadCredits()]);
+    accepted=true;
   }catch(e){
     m.className='msg err';
     m.textContent=e.message;
     if(/price changed/i.test(e.message)){reviewedVideoQuote=null;quoteCache.clear();updateCost();}
   }finally{videoSubmissionInFlight=false;syncVideoGenerateButton();b.removeAttribute('aria-busy')}
+  // Once acknowledged, the next submission must not wait for gallery/credit refreshes.
+  if(accepted)await Promise.allSettled([loadGenerations(),loadDashboard(),loadCredits()]);
 }
 
 function aspectValue(ratio){

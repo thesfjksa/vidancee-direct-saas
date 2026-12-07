@@ -528,3 +528,42 @@ test('Kling Flash catalog drives eleven-second-only UI and disables Generate wit
   ctx.syncVideoGenerateButton();
   assert.equal(fields.generateBtn.disabled,true);
 });
+
+
+test('video submission unlocks after acknowledgement even while refresh is pending, keeping scene references',async()=>{
+  const fields=Object.fromEntries(['generateBtn','genMsg','prompt','model','duration','resolution','ratio','videoGenerationMode','videoGenerateAudio','resolutionControl','videoModeControl'].map(id=>[id,{value:'',disabled:false,setAttribute(){},removeAttribute(){},classList:{contains:()=>false}}]));
+  fields.prompt.value='Scene one';
+  const ref={key:'fresh-1',kind:'fresh',role:'image_references',file:{},filename:'character.jpg'};
+  const refs=[ref],posted=[];
+  let releaseRefresh,ackFirst;
+  const refresh=new Promise(resolve=>{releaseRefresh=resolve;});
+  const acknowledged=new Promise(resolve=>{ackFirst=resolve;});
+  class FakeForm { constructor(){this.entries=[];} append(...args){this.entries.push(args);} }
+  const ctx=vm.createContext({$:id=>fields[id],FormData:FakeForm,referenceItems:refs,videoReferenceItems:[],audioReferenceItems:[],reusedReferenceGenerationId:null,
+    currentVideoModel:()=>({id:'kling'}),reviewedVideoPriceFor:()=>null,reviewedVideoPriceRequired:()=>false,
+    validateClientReferenceSelection(){},prepareGenerationPrompt:async()=>fields.prompt.value,
+    uploadReferencesDirect:async()=>null,postFormWithProgress:async(_url,form)=>{posted.push(form.entries);return {user:{},generation:{id:posted.length,status:'processing'}};},
+    syncUser(){},showReferenceNotices(){},updatePromptCounts(){},me:null,
+    syncVideoGenerateButton(){fields.generateBtn.disabled=vm.runInContext('videoSubmissionInFlight',ctx)||!refs.length;},
+    loadGenerations(){ackFirst();return refresh;},loadDashboard:()=>refresh,loadCredits:()=>refresh});
+  const start=studio.indexOf('let videoSubmissionInFlight=false'),end=studio.indexOf('function aspectValue(',start);
+  vm.runInContext(studio.slice(start,end),ctx);
+  const first=ctx.createGeneration();
+  assert.equal(fields.generateBtn.disabled,true);
+  await ctx.createGeneration(); // double click during the first submission must not charge again
+  await acknowledged;
+  assert.equal(fields.generateBtn.disabled,false);
+  assert.equal(fields.prompt.value,'');
+  assert.equal(refs[0],ref);
+  assert.equal(posted.length,1);
+  fields.prompt.value='Scene two';
+  const second=ctx.createGeneration();
+  // Both jobs may be acknowledged before the first gallery refresh finishes.
+  for(let i=0;i<20&&posted.length<2;i++)await Promise.resolve();
+  assert.equal(posted.length,2);
+  assert.equal(posted[1].find(([key])=>key==='prompt')[1],'Scene two');
+  assert.equal(posted[1].find(([key])=>key==='images')[1],ref.file);
+  releaseRefresh();
+  await Promise.all([first,second]);
+  assert.equal(fields.generateBtn.disabled,false);
+});
