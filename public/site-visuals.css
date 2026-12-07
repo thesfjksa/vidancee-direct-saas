@@ -259,3 +259,67 @@ body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){backgr
  #adminApp #overview>.grid>.card:first-child{background:#004574;border-color:#004574}
  body:has(.hero-panel) .hero-copy{background:#0a2133}
 }
+
+/* Fast glass: use opaque, pre-colored gradients on scrolling surfaces rather than
+   sampling the moving gallery underneath. Preserve the glass rim and brand colors. */
+#shell{
+ --glass-canvas:linear-gradient(125deg,#d9eaf1,#eef5f7 48%,#d5ebe9);
+ --glass-light:linear-gradient(145deg,#fcfeff,#edf5f7);
+ --glass-button-light:linear-gradient(155deg,#fff,#e5f1f5);
+ --glass-shadow:inset 0 1px 0 #fff,0 2px 8px #123d5410;
+ background:var(--glass-canvas)
+}
+body:has(#shell){background:#e9f2f5}
+#shell .topnav{background:linear-gradient(115deg,#122e40,#102536 72%,#193b49);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 2px 6px #09243724}
+#shell :is(.creator,.card,.job,.vt-panel,.empty){box-shadow:var(--glass-shadow)}
+#shell .creator-head{background:linear-gradient(125deg,#e8f5f8,#f8fcfd)}
+#shell .creator-footer{background:linear-gradient(145deg,#e0f0f5,#f5fafb)}
+#shell .job{transition:border-color .12s ease}
+#shell .job:hover{transform:none;box-shadow:var(--glass-shadow)}
+#shell .job-media img{transition:none}
+#shell .job:hover .job-media img{transform:none}
+#shell .job-placeholder:has(.spinner){animation:none;background:#eaf1f5}
+#shell .section.active{animation:none}
+#shell .job-action{box-shadow:inset 0 1px 0 #fff}
+#shell .job-action.delete{box-shadow:none}
+@supports (content-visibility:auto){
+ #shell .gallery>.job{content-visibility:auto;contain-intrinsic-size:auto 340px}
+}
+/* Admin glass also avoids live blur across scrolling tables and repeated KPI cards. */
+#adminApp{--glass-light:linear-gradient(145deg,#fcfeff,#edf5f7);--glass-shadow:inset 0 1px 0 #fff,0 2px 8px #123d5410}
+#adminApp .tabs{background:#edf5f8;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--glass-shadow)}
+#adminApp #overview>.grid>.card{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* Dark surfaces: explicit foregrounds on child labels override inherited muted tokens.
+   Never apply white text globally: light popovers, inputs and tables retain dark ink. */
+#shell .topnav{color:#f5fcff}
+#shell .main-nav button,#shell .main-nav button svg,#shell .main-nav>a.extension-download,#shell .main-nav>a.extension-download:visited,#shell .main-nav>a.extension-download svg{color:#e1eff5}
+#shell .main-nav button.active,#shell .main-nav button.active span{color:#fff}
+#shell .main-nav button.active svg{color:#c2ffff}
+#shell .credit-pill{background:linear-gradient(145deg,#244f63,#19394d);color:#effbff;border-color:#6c9bab}
+#shell .credit-pill strong{color:#fff;font-weight:750;font-size:14px;letter-spacing:.01em}
+#shell .credit-pill span{color:#e0f1f7;font-weight:600}
+#shell .credit-pill svg{color:#b6f7f5}
+#shell .credit-pill:hover,#shell .credit-pill.active{background:linear-gradient(145deg,#2d5a70,#204255);border-color:#a6e9eb}
+#shell .credit-pill.active{box-shadow:inset 0 1px 0 #e0ffff48,0 0 0 2px #a6e9eb55}
+#shell .avatar{color:#fff}
+#shell .upgrade-btn,#shell .upgrade-btn:hover{color:#082b37}
+#shell :is(.generate,.vt-generate){color:#fff;background:linear-gradient(155deg,#17678b,#0c5076 48%,#004574)}
+#shell :is(.generate,.vt-generate):hover:not(:disabled){background:linear-gradient(155deg,#1f7296,#115b80 48%,#075080)}
+#shell .plan-card.plan-contact :is(.plan-name,.plan-price,.plan-desc,.plan-features li,.plan-credits,.muted,.plan-period){color:#f1faff}
+#shell .plan-card.plan-contact .plan-action,#shell .plan-card.plan-contact .plan-action:hover{color:#004574;background:#f5fcff}
+#shell .vt-hero :is(h1,p,.muted){color:#f3fbff}
+#shell .vt-hero h1 span{color:#9ef0ef}
+#auth .auth-visual :is(h1,p,.kicker,.muted){color:#effaff}
+#auth .auth-visual :is(em,.studio-eyebrow){color:#b8ffff}
+#adminApp>.top :is(.brand,.muted){color:#effaff}
+#adminApp>.top button.secondary{color:#fff;background:linear-gradient(145deg,#345d72,#25485c)}
+#adminApp #overview>.grid>.card:first-child :is(.muted,.n){color:#fff}
+#adminApp .tabs button.active{color:#fff;background:linear-gradient(155deg,#17678b,#0c5076 48%,#004574)}
+#adminApp :is(.drawer-tabs button.active,.seg button.active,.chip.active){color:#fff}
+body:has(.hero-panel) .hero-copy :is(h1,p,.hero-meta){color:#effaff}
+body:has(.hero-panel) .hero-copy .eyebrow{color:#b8ffff}
+body:has(.hero-panel) :is(.feature-body p,.utility p,.model-link span:not(.arrow),.steps span,.clip-name){color:#d7e9f1}
+body:has(.hero-panel) .clip-dialog-head h2{color:#fff}
+body:has(.page-hero .cmm-hero-content) .plan.contact :is(.desc,li,.credits,.muted){color:#f1faff}
+body:has(.page-hero .cmm-hero-content) .plan.contact .btn{color:#004574}
+@media(max-width:680px){#shell .credit-pill strong{font-size:12px}}
