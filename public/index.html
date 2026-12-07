@@ -1926,7 +1926,7 @@ function renderVideoReferenceControls(modelChanged=false){
     required=required||imageCap.min>0||imageCap.requiredRoles.length>0;
     const framesOnly=imageCap.roles.every(r=>['start_image','end_image'].includes(r));
     kinds.push(framesOnly?(imageCap.roles.includes('end_image')?'start/end frames':'a start frame'):'images');
-    parts.push((framesOnly?(imageCap.roles.includes('end_image')?'Frames':'Start frame'):'Images')+': up to '+max+' (JPEG, PNG, WebP)');
+    parts.push((framesOnly?(imageCap.roles.includes('end_image')?'Frames':'Start frame'):'Images')+': '+(imageCap.min>0?imageCap.min+'–'+max:'up to '+max)+' (JPEG, PNG'+(!imageCap.formats.length||imageCap.formats.includes('webp')?', WebP':'')+')');
   }
   if(videoCap.supported){
     const max=videoCap.max||1;
