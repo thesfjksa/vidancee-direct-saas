@@ -936,7 +936,7 @@ class GenerationWorker {
       }
       const fallback = (videoEditOptions(job) || isLongH3Duration(job.duration)) && [409, 502].includes(error.statusCode) &&
         error.message.endsWith('Credits were refunded.') ? error.message : undefined;
-      await refundGeneration(job.id, 'submit_error', submissionFailureMessage(error, 'video', fallback), null);
+      await refundGeneration(job.id, 'submit_error', submissionFailureMessage(error, 'video', fallback), null, {diagnostic:errorDetails(error)});
     }
   }
 }

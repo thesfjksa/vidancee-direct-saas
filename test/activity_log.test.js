@@ -40,3 +40,30 @@ test('the support key is stored only as a hash and compared safely', () => {
   assert.equal(log.supportKeyMatches(key, ''), false);
   assert.equal(log.maskEmail('tonya@example.com'), 'to***@example.com');
 });
+
+test('missing provider failures are reconstructed from generation records', async () => {
+  const calls=[];
+  const db={query:async (sql,args)=>{
+    calls.push({sql,args});
+    if(calls.length===1)return [[]];
+    return [[{id:'generation-1',user_id:7,provider:'vgenv',model:'minimax_h3_origin',status:'submit_error',duration:10,resolution:'480p',provider_job_id:null,error_message:'Generation could not be submitted. Credits were refunded.',refunded_at:'2026-12-08',failed_at:new Date('2026-12-08T00:00:00Z'),provider_operation:JSON.stringify({submissionFailure:{code:'UNSUPPORTED',recoveryStage:'video.quote'}})}]];
+  }};
+  const rows=await log.listActivity(db,{generationId:'generation-1',level:'error',provider:'vgenv'});
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].event,'job.failure_record_recovered');
+  assert.equal(rows[0].details.providerJobId,null);
+  assert.equal(rows[0].details.diagnostic.code,'UNSUPPORTED');
+  assert.deepEqual(calls[1].args,['vgenv','generation-1']);
+  assert.match(calls[1].sql,/NOT EXISTS/);
+});
+test('recovered entries do not interfere with numeric cursor pagination', async () => {
+  let calls=0;
+  const db={query:async()=>{calls++;return [[]];}};
+  assert.deepEqual(await log.listActivity(db,{beforeId:123}),[]);
+  assert.equal(calls,1);
+});
+test('diagnostics redact bearer credentials and remain valid JSON when truncated', () => {
+  assert.equal(log.redact('Authorization: Bearer abc123'), 'Authorization: Bearer ***');
+  const large=Array.from({length:20},()=> 'x'.repeat(3000));
+  assert.equal(JSON.parse(log.serializeDetails(large)).truncated,true);
+});

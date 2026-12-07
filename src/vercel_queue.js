@@ -192,7 +192,7 @@ class VercelQueue {
       // an unavailable model cannot terminate the worker or strand the wallet.
       Promise.resolve().then(()=>this.submit(db,job,client))
         .catch(async error=>{this.log(job,'job.submit_failed',error.message,errorDetails(error),'error');
-          try{await this.refund(job.id,'failed',backendFailureMessage(error, this.submitFailureMessage(error,job)),null);}
+          try{await this.refund(job.id,'failed',backendFailureMessage(error, this.submitFailureMessage(error,job)),null,{diagnostic:errorDetails(error)});}
           catch{console.error(this.provider+' generation refund will be retried by recovery:',job.id);}})
         .finally(()=>this.tasks.delete(job.id));
     }

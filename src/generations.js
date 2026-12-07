@@ -5,7 +5,7 @@ const { customerModelId } = require('./dope_brand.js');
 const { customerNewModelId } = require('./new_brand.js');
 const crypto = require('node:crypto');
 const { getPool } = require('./db.js');
-const { logActivity } = require('./activity_log.js');
+const { logActivity, serializeDetails } = require('./activity_log.js');
 const { getPlanProfile } = require('./plans.js');
 const { getCost, validateAspectRatio, normalizeResolution, isH3Model } = require('./pricing.js');
 const { roundCredits, roundYuanCredits, applyPriceRate, priceRate } = require('./billing.js');
@@ -757,7 +757,7 @@ async function deleteUserGeneration(userId, generationId, { verify } = {}) {
   return true;
 }
 
-async function refundGeneration(generationId, status, message, providerCost = null, {when} = {}) {
+async function refundGeneration(generationId, status, message, providerCost = null, {when, diagnostic} = {}) {
   const db = getPool();
   const conn = await db.getConnection();
   try {
@@ -780,6 +780,15 @@ async function refundGeneration(generationId, status, message, providerCost = nu
       // Stored without provider names: every page that shows it is then safe.
       [status, hideVendors(message) || null, providerCost, generationId],
     );
+
+    // Keep a redacted diagnostic in the same transaction as the refund.
+    // It survives even when Activity's separate database insert is lost.
+    if (diagnostic) {
+      let operation={};
+      try { const parsed=JSON.parse(row.provider_operation||'{}'); if(parsed && typeof parsed==='object' && !Array.isArray(parsed)) operation=parsed; } catch {}
+      operation.submissionFailure=JSON.parse(serializeDetails(diagnostic));
+      await conn.execute('UPDATE generations SET provider_operation=? WHERE id=?',[JSON.stringify(operation),generationId]);
+    }
 
     if (!row.refunded_at) {
       const amount = Number(row.credits_cost);
