@@ -187,7 +187,7 @@ const {
   saveGoogleDriveOAuthCredentials,
   deleteSettingValue,
 } = require('./src/settings.js');
-const { verifyAssetSignature, verifyOutputSignature } = require('./src/provider/assets.js');
+const { verifyAssetSignature, verifyOutputSignature, providerMediaExtension } = require('./src/provider/assets.js');
 const { createUpscaleJob, publicUpscalerConfig, quoteForCustomer } = require('./src/upscaler.js');
 const { VercelGatewayClient } = require('./src/provider/vercel.js');
 const { ArgoLinkClient } = require('./src/provider/argolink.js');
@@ -1661,7 +1661,7 @@ const server=http.createServer(async (req,res)=>{
       return proxyMedia(req,res,row,'video');
     }
 
-    const providerMediaMatch=routePath.match(/^\/provider-media\/([0-9a-f-]{36})\/(\d+)$/i);
+    const providerMediaMatch=routePath.match(/^\/provider-media\/([0-9a-f-]{36})\/(\d+)(?:\.([a-z0-9]+))?$/i);
     if((req.method==='GET'||req.method==='HEAD')&&providerMediaMatch){
       requireDatabase();
       const id=providerMediaMatch[1],position=Number(providerMediaMatch[2]);
@@ -1673,6 +1673,7 @@ const server=http.createServer(async (req,res)=>{
       const [[media]]=await getPool().execute('SELECT mime_type,media_data FROM generation_media WHERE generation_id=? AND position_index=? LIMIT 1',[id,position]);
       if(media)await require('./src/object_storage.js').hydrateBlobs(media,'media_data');
       if(!media)return sendJson(res,404,{ok:false,error:'Provider asset not found.'});
+      if(providerMediaMatch[3]&&providerMediaMatch[3].toLowerCase()!==providerMediaExtension(media.mime_type))return sendJson(res,404,{ok:false,error:'Provider asset type does not match.'});
       res.writeHead(200,{'content-type':media.mime_type,'content-length':media.media_data.length,'cache-control':'private, max-age=300','x-content-type-options':'nosniff'});
       return res.end(req.method==='HEAD'?undefined:media.media_data);
     }
