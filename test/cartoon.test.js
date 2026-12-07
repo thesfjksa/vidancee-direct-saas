@@ -87,7 +87,7 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   const ok = await post({ prompt: 'A dragon learns to fly', model: 'minimax_h3_cinematic', duration: 10, resolution: '768p', aspectRatio: '9:16', cartoonStyle: 'clay' });
   assert.equal(ok.status, 201);
   assert.equal(ok.data.generation.prompt, 'A dragon learns to fly');
-  assert.deepEqual(JSON.parse(inserted[13]), { studio: 'cartoon', cartoonStyle: 'clay' });
+  assert.deepEqual(JSON.parse(inserted[13]), { studio: 'cartoon', cartoonStyle: 'clay', clientDevice:'desktop', vgenvImageTransport:'inline-v1' });
   assert.equal(inserted[2], 'vgenv');
   const previousJob = inserted;
   const mini = await post({ prompt: 'A dragon over the sea', model: 'seedance_2_0_mini', duration: 10, resolution: '768p', aspectRatio: '16:9' });

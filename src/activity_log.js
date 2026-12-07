@@ -32,7 +32,9 @@ function redact(value, depth = 0) {
   if (typeof value === 'string') {
     let s = value.replace(/([?&](sig|signature|token|key|[\w.-]*(signature|credential|security-token)[\w.-]*)=)[^&\s"]+/gi, '$1***');
     s = s.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer ***').replace(/\b(?:sk-|cmm_support_)[A-Za-z0-9_-]{12,}/g, '***');
-    if (/^data:[^;]+;base64,/.test(s) || (/^[A-Za-z0-9+/=]{400,}$/.test(s))) s = '[' + s.length + ' bytes of data]';
+    if (/^data:[^;]+;base64,/.test(s)) s = '[' + s.length + ' bytes of data]';
+    else s = s.replace(/data:[^;\s"']+;base64,[A-Za-z0-9+/=]+/gi, '[image data removed]');
+    if (/^[A-Za-z0-9+/=]{400,}$/.test(s)) s = '[' + s.length + ' bytes of data]';
     return s.length > 4000 ? s.slice(0, 4000) + '…' : s;
   }
   if (Buffer.isBuffer(value)) return '[' + value.length + ' bytes]';

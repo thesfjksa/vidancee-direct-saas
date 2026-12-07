@@ -89,7 +89,11 @@ function submissionFailureMessage(error, media = 'video', fallback) {
     return 'The selected model is not accessible with the current service credentials. Please contact admin.' + suffix;
   if (/NATIVE_CONFIGURATION_UNSUPPORTED|UNSUPPORTED_CONFIGURATION|EXECUTION_RECIPE_UNAPPROVED|VIDEO_DURATION_MUST_BE/.test(code) || status === 422)
     return 'The video service does not support the selected model settings. Try another duration, resolution or aspect ratio.' + suffix;
-  if (status === 413 || /PAYLOAD_TOO_LARGE/.test(code))
+  if (/REMOTE_IMAGE_(?:FETCH_FAILED|TIMEOUT|DNS_FAILED|HOST_FORBIDDEN|REDIRECT|URL_INVALID|URL_UNSUPPORTED)/.test(code))
+    return 'The service could not retrieve a reference image. Upload it again or contact admin.' + suffix;
+  if (/REFERENCE_IMAGE_(?:FORMAT_UNSUPPORTED|MISSING)|FRAME_IMAGE_URL_UNSUPPORTED|REMOTE_IMAGE_(?:CONTENT_TYPE_UNSUPPORTED|SIGNATURE_INVALID|EMPTY)/.test(code))
+    return 'A reference image is missing or has an unsupported format. Upload a JPEG, PNG or WebP image.' + suffix;
+  if (status === 413 || /PAYLOAD_TOO_LARGE|INPUT_IMAGE_TOO_LARGE|REMOTE_IMAGE_TOO_LARGE/.test(code))
     return 'A reference file is too large. Reduce its size and try again.' + suffix;
   const known = KNOWN.find(([pattern]) => pattern.test(reason));
   if (known) return known[1].replace('video', media) + '.' + suffix;

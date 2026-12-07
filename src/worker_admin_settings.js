@@ -15,7 +15,7 @@ const { VidanceeQueue } = require('./vidancee_queue.js');
 const { AividQueue } = require('./aivid_queue.js');
 const { UpscaleQueue } = require('./upscale_queue.js');
 const { getPool, dbConfigured } = require('./db.js');
-const { VgenvClient } = require('./provider/vgenv.js');
+const { VgenvClient, referenceImageDataUrl } = require('./provider/vgenv.js');
 const { FalClient } = require('./provider/fal.js');
 const { isH3Model, h3VgenvModel, h3VgenvTier, isLongH3Duration, H3_LONG_MAX_SECONDS, H3_SHORT_MAX_SECONDS } = require('./pricing.js');
 const { quoteLongH3Video, validateLongVideoQuote, checkLongVideoCapabilities } = require('./vgenv_long_video.js');
@@ -594,11 +594,25 @@ class GenerationWorker {
     let referenceImageUrls = [];
     if (job.mode === 'image-to-video' && imageCount > 0 && !long) {
       if (imageCount > 6) throw new Error('MiniMax H3 supports up to 6 reference images in this app.');
-      const [images] = await db.execute(
-        'SELECT position_index FROM generation_images WHERE generation_id=? ORDER BY position_index ASC',
-        [job.id]
-      );
-      referenceImageUrls = images.map(image => providerAssetUrl(job.id, image.position_index));
+      let inline = false;
+      try { inline = !videoEdit && JSON.parse(job.generation_options || '{}')?.vgenvImageTransport === 'inline-v1'; } catch {}
+      if (inline) {
+        try {
+          const [images] = await db.execute('SELECT position_index,mime_type,image_data FROM generation_images WHERE generation_id=? ORDER BY position_index ASC',[job.id]);
+          if (images.length !== imageCount) throw Object.assign(new Error('Reference image records are incomplete.'),{statusCode:400,code:'REFERENCE_IMAGE_MISSING'});
+          await require('./object_storage.js').hydrateBlobs(images,'image_data');
+          referenceImageUrls = images.map(image => referenceImageDataUrl(image.image_data));
+        } catch (error) {
+          error.recoveryStage = 'video.reference_preparation';
+          throw error;
+        }
+      } else {
+        const [images] = await db.execute(
+          'SELECT position_index FROM generation_images WHERE generation_id=? ORDER BY position_index ASC',
+          [job.id]
+        );
+        referenceImageUrls = images.map(image => providerAssetUrl(job.id, image.position_index));
+      }
     }
 
     // Sound clips and a reference video (Video Studio only) are uploaded to
@@ -653,7 +667,7 @@ class GenerationWorker {
     // idempotent request instead of allowing a later quote to block recovery.
     const diagnostic = { model:params.model,tier:params.tier,duration:params.duration,
       resolution:params.resolution,aspectRatio:params.aspectRatio,
-      images:referenceImageUrls.length,audios:referenceAudioAssetIds.length,video:Boolean(referenceVideoAssetId) };
+      images:referenceImageUrls.length,imageTransport:referenceImageUrls[0]?.startsWith('data:')?'inline':referenceImageUrls.length?'url':'none',audios:referenceAudioAssetIds.length,video:Boolean(referenceVideoAssetId) };
     if (!long && !videoEdit && params.model !== 'base' && !savedOperation.videoSubmissionUncertainAt &&
         typeof this.vgenv.quoteVideo === 'function') {
       logActivity({ category:'provider',event:'job.preflight_started',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Checking V3 model access and configuration (no generation charge).',details:diagnostic });
