@@ -26,10 +26,10 @@ const MODELS=[
   spec('seedance-2-5-second-line-ms','seedance_2_5_ms','Seedance 2.5 · Line MS',UHD,4,30,[30,10,10],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
   // Keep full Seedance 2.5 distinct from Flash even when MS is absent.
   spec('seedance-2-5-second-line-s','seedance_2_5_s','Seedance 2.5 · Line S',UHD.slice(0,3),4,30,[30,10,10],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true}),
-  // Line L input-video billing still needs a verified contract.
-  // CC documents video references and a per-output-second price; the strict
-  // live price parser must accept its output-only expression before import.
-  spec('seedance-2-5-second-line-l','seedance_2_5_l','Seedance 2.5 · Line L',UHD,4,30,[30,0,10],{billing:'seconds',ratios:WAN_RATIOS,assets:true,frames:true,totalMax:40}),
+  // Line L is output-second billed; video references are limited to HD.
+  spec('seedance-2-5-second-line-l','seedance_2_5_l','Seedance 2.5 · Line L',UHD,4,30,[30,10,10],{billing:'seconds',ratios:WAN_RATIOS,assets:true,frames:true,totalMax:50,lowerResolutionVideoOnly:true,promptMax:30000}),
+  // Line V has separate high-resolution rates when a reference video is present.
+  spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000}),
   spec('seedance-2-5-second-line-cc','seedance_2_5_cc','Seedance 2.5 · Line CC',UHD,5,30,[30,10,10],{billing:'seconds',needsAudioImage:true,totalMax:50,referenceVideoMax:30}),
   spec('seedance-2-0-second-line-ms','seedance_2_0_ms','Seedance 2.0 · Line MS',UHD,4,15,[9,3,3],{billing:'seconds',referenceVideoMax:15,referenceVideoMin:2}),
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
@@ -151,6 +151,18 @@ function pricingRates(spec,row) {
   // conversion. Parse only constant per-video/per-second resolution tiers.
   // Never evaluate a provider expression or give unknown terms a zero price.
   if(row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string'||row.billing_expr.length>3000)return null;
+  if(spec.videoRateTiers){
+    // Match the documented decision tree, not arbitrary executable expressions.
+    const tiers=[];
+    const syntax=row.billing_expr.replace(/\s/g,'').replace(/tier\("([A-Za-z0-9-]+)",u\("seconds"\)\*(\d+(?:\.\d+)?)\)/g,(_match,label,amount)=>{
+      tiers.push([label,roundYuanCredits(Number(amount)*7.3)]);
+      return 'T';
+    });
+    const expected='u("resolution")=="480p"?T:(u("resolution")=="720p"?T:(u("resolution")=="1080p"?(u("has_reference_video")==true?T:T):(u("has_reference_video")==true?T:T)))';
+    if(syntax!==expected||tiers.map(t=>t[0]).join(',')!=='480p,720p,1080p-ref,1080p,4k-ref,4k'||tiers.some(t=>!Number.isFinite(t[1])||t[1]<=0))return null;
+    const rates=Object.fromEntries(tiers);
+    return rates['1080p-ref']>=rates['1080p']&&rates['4k-ref']>=rates['4k']?rates:null;
+  }
   const tiers=[],conditions=[];
   const syntax=row.billing_expr.replace(/\s/g,'')
     .replace(/tier\("([A-Za-z0-9]+)",u\("(videos|seconds)"\)\*(\d+(?:\.\d+)?)\)/g,(_match,label,unit,amount)=>{
@@ -227,7 +239,8 @@ function videoSeconds(input,forQuote,spec) {
 
 function eveSourcePrice(model,chosen,referenceSeconds=0) {
   const spec=byPublicId.get(model.publicModelId);
-  const rate=model.eveapis?.rates?.[chosen.resolution];
+  const rateKey=spec?.videoRateTiers&&referenceSeconds>0&&!HD.includes(chosen.resolution)?chosen.resolution+'-ref':chosen.resolution;
+  const rate=model.eveapis?.rates?.[rateKey];
   if(!spec||!(rate>0))fail('This model price is unavailable.');
   const refs=spec.billReferenceVideo?referenceSeconds:0;
   const maxRefs=spec.referenceVideoMax||15;
@@ -240,7 +253,7 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
   const {validateReferences}=require('./vercel_models');
   validateReferences(model,input,{forQuote});
   const spec=byPublicId.get(model.publicModelId);
-  const videos=(input.videos||[]).length, audios=(input.audios||[]).length;
+  const videos=Math.max((input.videos||[]).length,forQuote&&Array.isArray(input.previewVideoSeconds)?input.previewVideoSeconds.length:0), audios=(input.audios||[]).length;
   const reused=typeof input.reuseImageIds==='string'?JSON.parse(input.reuseImageIds||'[]'):input.reuseImageIds||[];
   const images=(input.images||[]).length+reused.length;
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder||'[]'):input.referenceOrder||[];
@@ -260,7 +273,7 @@ function eveQuote(model,input,{forQuote=false}={}) {
   const spec=byPublicId.get(model.publicModelId);
   if(forQuote&&!spec.counts[1]&&Array.isArray(input.previewVideoSeconds)&&input.previewVideoSeconds.length)
     fail('Unsupported video references for this model.');
-  const referenceSeconds=(spec.billReferenceVideo||spec.referenceVideoMax)?videoSeconds(input,forQuote,spec):0;
+  const referenceSeconds=(spec.billReferenceVideo||spec.referenceVideoMax||spec.videoRateTiers)?videoSeconds(input,forQuote,spec):0;
   const sourceCny=eveSourcePrice(model,chosen,referenceSeconds);
   return {...chosen,referenceSeconds,sourceCny,cost:cnyToCredits(sourceCny)};
 }
@@ -289,6 +302,13 @@ function evePayload(model,options,refs) {
     else (payload[fields[kind]]??=[]).push(url.href);
   }
   if(assets.length)payload.reference_assets=assets;
+  if(spec.videoRateTiers){
+    // Keep the stored quote tied to the actual uploaded video presence.
+    if(Boolean(options.referenceSeconds)!==assets.some(asset=>asset.media_type==='video'))fail('Reference video selection changed. Please refresh and try again.');
+    payload.duration=payload.seconds; delete payload.seconds;
+    payload.ratio=payload.aspect_ratio; delete payload.aspect_ratio;
+    payload.generate_audio=true;
+  }
   return payload;
 }
 
