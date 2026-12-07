@@ -145,6 +145,7 @@ pre { overflow: auto; max-height: 430px; padding: 18px; background: var(--panel-
 .st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-3); color: var(--text-2); }
 .st.completed { background: var(--ok-bg); color: var(--ok); }
 .st.failed, .st.submit_error { background: var(--danger-bg); color: var(--danger); }
+.st.submission_review { background: #fff4d8; color: #79500b; }
 .st.queued, .st.submitting, .st.submitted, .st.processing { background: var(--info-bg); color: var(--accent-2); }
 .thumb-mini { width: 64px; height: 40px; object-fit: cover; border-radius: 6px; background: #0f1d2b; display: block; }
 @media (max-width: 640px) { .drawer { padding: 16px; } .gen-grid { grid-template-columns: 1fr 1fr; } }

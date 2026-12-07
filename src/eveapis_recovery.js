@@ -5,17 +5,18 @@ const {EveApisClient,taskId,videoReceipt}=require('./provider/eveapis');
 const {keyFingerprint}=require('./eveapis_models');
 const {getProviderSettings}=require('./settings');
 const {refundGeneration}=require('./generations');
+const {VIDEO_SUBMISSION_REVIEW}=require('./vercel_queue');
 
 const recoveryError=(message,statusCode=409)=>Object.assign(new Error(message),{statusCode});
 const TASK_STATES=new Set(['queued','in_progress','unknown','completed','failed','cancelled','canceled']);
 const isWaiting=job=>job?.provider==='eveapis'&&job.media_type==='video'&&
-  ['submitted','processing'].includes(job.status)&&!job.provider_job_id&&!job.refunded_at;
+  ['submitted','processing',VIDEO_SUBMISSION_REVIEW].includes(job.status)&&!job.provider_job_id&&!job.refunded_at;
 
 function eveRecoveryOperation(job) {
   if(!isWaiting(job))return null;
   try {
     const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
-    return typeof op?.model==='string'&&/^[a-f0-9]{64}$/.test(op.credential||'')?op:null;
+    return typeof op?.model==='string'&&!op.submissionRejection&&/^[a-f0-9]{64}$/.test(op.credential||'')?op:null;
   } catch { return null; }
 }
 
@@ -66,7 +67,7 @@ async function manageEveRecovery(db,id,action,input={},deps={}) {
     const [[linked]]=await conn.execute("SELECT id FROM generations WHERE provider='eveapis' AND provider_job_id=? AND id<>? LIMIT 1",[remoteId,id]);
     if(linked)throw recoveryError('That task ID is already linked to another generation.');
     const [write]=await conn.execute(`UPDATE generations SET provider_job_id=?,status='submitted',error_message=NULL,updated_at=UTC_TIMESTAMP()
-      WHERE id=? AND provider='eveapis' AND status IN ('submitted','processing') AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL`,[remoteId,id]);
+      WHERE id=? AND provider='eveapis' AND status IN ('submitted','processing','submission_review') AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL`,[remoteId,id]);
     if(!write.affectedRows)throw recoveryError('Generation state changed. Refresh and check again.');
     return {collectionQueued:true,taskId:remoteId,taskStatus};
   } finally {

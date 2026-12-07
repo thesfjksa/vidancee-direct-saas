@@ -120,7 +120,7 @@ print(&quot;Save job ID:&quot;, job[&quot;id&quot;], flush=True)
 
 # This example stops after 30 minutes; the saved job may still finish.
 deadline = time.monotonic() + 30 * 60
-while job[&quot;status&quot;] not in (&quot;completed&quot;, &quot;failed&quot;, &quot;submit_error&quot;):
+while job[&quot;status&quot;] not in (&quot;completed&quot;, &quot;failed&quot;, &quot;submit_error&quot;, &quot;submission_review&quot;):
     if time.monotonic() &gt; deadline:
         raise TimeoutError(&quot;Resume polling saved job &quot; + job[&quot;id&quot;])
     time.sleep(10)
@@ -128,6 +128,8 @@ while job[&quot;status&quot;] not in (&quot;completed&quot;, &quot;failed&quot;,
                             headers=headers, timeout=30)
     response.raise_for_status()
     job = response.json()
+if job[&quot;status&quot;] == &quot;submission_review&quot;:
+    raise RuntimeError(&quot;Contact support with the original job ID &quot; + job[&quot;id&quot;])
 if job[&quot;status&quot;] in (&quot;failed&quot;, &quot;submit_error&quot;):
     raise RuntimeError(job.get(&quot;error&quot;) or &quot;Generation failed&quot;)
 with requests.get(BASE + &quot;/videos/&quot; + job[&quot;id&quot;] + &quot;/content&quot;,
@@ -163,11 +165,12 @@ let job = await json(`${base}/videos`, {
 });
 console.log(&#x27;Save job ID:&#x27;, job.id);
 const deadline = Date.now() + 30 * 60 * 1000;
-while (![&#x27;completed&#x27;, &#x27;failed&#x27;, &#x27;submit_error&#x27;].includes(job.status)) {
+while (![&#x27;completed&#x27;, &#x27;failed&#x27;, &#x27;submit_error&#x27;, &#x27;submission_review&#x27;].includes(job.status)) {
   if (Date.now() &gt; deadline) throw new Error(`Resume polling saved job ${job.id}`);
   await new Promise(resolve =&gt; setTimeout(resolve, 10000));
   job = await json(`${base}/videos/${job.id}`, { headers });
 }
+if (job.status === &#x27;submission_review&#x27;) throw new Error(`Contact support with the original job ID ${job.id}`);
 if ([&#x27;failed&#x27;, &#x27;submit_error&#x27;].includes(job.status)) throw new Error(job.error || &#x27;Generation failed&#x27;);
 const output = await fetch(`${base}/videos/${job.id}/content`, {
   headers, signal: AbortSignal.timeout(120000)

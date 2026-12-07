@@ -143,6 +143,7 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
   assert.equal(ambiguousPosts,1);
   assert.equal(writes.at(-1).params[0],null);
   assert.match(writes.at(-1).params[1],/original video submission/i);
+  assert.equal(writes.at(-1).params[2],'submission_review');
   assert.equal(refunded.length,1);
   await assert.rejects(queue.pollJob(db,{...client,status:async()=>({id:'another-task',status:'completed'})},accepted),/did not match/);
 });
@@ -156,12 +157,62 @@ test('EveAPIs refunds an HTTP 402 rejection without leaving a submitted job',asy
     getModel:async()=>model,refund:async(...args)=>{refunds.push(args);return true;}});
   queue.references=async()=>[];
   const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({error:{code:'insufficient_quota'}},{status:402})});
-  await queue.submit({execute:async(sql)=>{writes.push(sql);return [{affectedRows:1}];}},job,client);
-  assert.equal(writes.length,1);
+  await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,client);
+  assert.equal(writes.length,2);
+  assert.equal(writes[1].params[2],'submission_review');
+  assert.equal(JSON.parse(writes[1].params[3]).submissionRejection.httpStatus,402);
   assert.equal(refunds.length,1);
   assert.match(refunds[0][2],/Backend payment failure.*Credits were refunded/);
   assert.equal(refunds[0][3],0);
   assert.equal(refunds[0][4].when({status:'submitted',provider_job_id:'already-linked'}),false);
+});
+
+test('a stored payment rejection survives a worker restart after the credit write fails',async()=>{
+  const model=find('wan-3.0'),options=eveQuote(model,{duration:4,resolution:'480p'});
+  const job={id:'job',model:model.publicModelId,media_type:'video',prompt:'A sunrise',status:'submitting',
+    generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
+  let posts=0,refunds=0;
+  const deps={getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY}),getModel:async()=>model};
+  const original=new EveApisQueue({...deps,refund:async()=>{throw Error('temporary wallet failure');}});
+  original.references=async()=>[];
+  const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>{
+    posts++;
+    return Response.json({error:{code:'insufficient_quota'}},{status:402});
+  }});
+  await original.submit({execute:async(sql,params)=>{
+    if(sql.includes('provider_job_id=?')){
+      job.status=params[2];
+      job.provider_operation=params[3];
+    }
+    return [{affectedRows:1}];
+  }},job,client);
+  assert.equal(job.status,'submission_review');
+  const restarted=new EveApisQueue({...deps,refund:async(id,status,message,cost,{when})=>{
+    assert.equal(id,job.id);assert.equal(status,'failed');
+    assert.match(message,/Credits were refunded/);
+    if(!when(job))return false;
+    job.refunded_at='now';refunds++;
+    return true;
+  }});
+  const db={execute:async()=>[[job]]};
+  await restarted.recoverVideoRejections(db);
+  restarted.nextRejectionRecovery=0;
+  await restarted.recoverVideoRejections(db);
+  assert.equal(posts,1);
+  assert.equal(refunds,1);
+});
+
+test('EveAPIs preserves possible acceptance even when the HTTP status is 402',async()=>{
+  const cases=[
+    [{error:{data:{task_id:'original-task'}}},'original-task'],
+    [{state:'dispatching'},null],
+    [{task_id:'first',error:{data:{task_id:'second'}}},null],
+  ];
+  for(const [payload,task] of cases){
+    const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json(payload,{status:402})});
+    await assert.rejects(client.submit({},'local-id'),error=>
+      error.providerStatus===402&&error.paymentRejected===false&&error.remoteTaskId===task);
+  }
 });
 
 test('old EveAPIs holds with a logged 402 release credits without touching linked tasks',async()=>{
@@ -177,6 +228,7 @@ test('old EveAPIs holds with a logged 402 release credits without touching linke
   assert.deepEqual(refunded,['held']);
   assert.match(sql.at(-1),/submission.unconfirmed/);
   assert.match(sql.at(-1),/='402'/);
+  assert.match(sql.at(-1),/\$\.stage/);
 });
 
 test('EveAPIs admin recovery checks the original key and task before attaching a legacy receipt',async()=>{

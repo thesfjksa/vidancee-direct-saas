@@ -122,7 +122,12 @@ function wakeWhileJobsRun() {
   if(!wakeAllowed())return;
   setInterval(async()=>{
     try {
-      const [[row]]=await getPool().query("SELECT 1 AS active FROM generations WHERE status IN ('queued','submitting','submitted','processing') AND refunded_at IS NULL LIMIT 1");
+      const [[row]]=await getPool().query(`SELECT 1 AS active FROM generations WHERE refunded_at IS NULL AND (
+        status IN ('queued','submitting','submitted','processing') OR
+        (status='submission_review' AND (
+          (provider='openpix' AND COALESCE(started_at,submitted_at,created_at)>UTC_TIMESTAMP()-INTERVAL 24 HOUR)
+          OR JSON_EXTRACT(IF(JSON_VALID(provider_operation),provider_operation,'{}'),'$.submissionRejection') IS NOT NULL
+        ))) LIMIT 1`);
       if(row||await hasActiveRenderTest(getPool()))wakeWorker();
     } catch {}
   },60000).unref();

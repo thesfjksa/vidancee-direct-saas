@@ -1,12 +1,14 @@
 'use strict';
-const {VercelQueue,savedOptions,videoSubmissionDiagnostic}=require('./vercel_queue');
+const {VercelQueue,savedOptions,videoSubmissionDiagnostic,VIDEO_SUBMISSION_REVIEW,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
 const {OpenPixClient,promptLengthError,remoteTask,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
+const {backendPaymentFailure}=require('./provider_errors');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
 const {createHash}=require('node:crypto');
 const WAIT_RECEIPT='Checking whether the original video request was accepted.';
-const HOLD_RECEIPT='Original video submission needs review. Contact support with this generation ID.';
+const paymentReceiptRejected=receipt=>backendPaymentFailure({providerResponse:receipt})||
+  backendPaymentFailure({providerResponse:receipt.data,code:receipt.data?.code||receipt.code});
 class OpenPixQueue extends VercelQueue{
   constructor(opts={}){
     super({...opts,provider:'openpix'});
@@ -50,12 +52,22 @@ class OpenPixQueue extends VercelQueue{
     }
     return super.runOnce(db,s);
   }
-  recoverInterrupted(db){
-    return this.recoverVideoSubmissions(db,WAIT_RECEIPT,{includeQueued:true});
+  async recoverInterrupted(db){
+    await this.recoverVideoSubmissions(db,WAIT_RECEIPT,{includeQueued:true});
+    await this.recoverVideoRejections(db);
+    if(Date.now()>=(this.nextReceiptReview||0)){
+      this.nextReceiptReview=Date.now()+30000;
+      await this.reviewMissingVideoReceipts(db);
+    }
   }
+  pollStatusesSql(){
+    return "(" + super.pollStatusesSql() + " OR (status='submission_review' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) AND "+
+      "JSON_EXTRACT(IF(JSON_VALID(provider_operation),provider_operation,'{}'),'$.submissionRejection') IS NULL))";
+  }
+  isPollableStatus(status){return status===VIDEO_SUBMISSION_REVIEW||super.isPollableStatus(status);}
   pollFailureMessage(job,error){
-    return !job.provider_job_id&&(error.receiptNeedsReview||error.providerStatus===404)
-      ?HOLD_RECEIPT:super.pollFailureMessage(job,error);
+    if(job.status===VIDEO_SUBMISSION_REVIEW)return VIDEO_SUBMISSION_REVIEW_MESSAGE;
+    return !job.provider_job_id?WAIT_RECEIPT:super.pollFailureMessage(job,error);
   }
   async deferUnsent(db,job){
     await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
@@ -77,30 +89,33 @@ class OpenPixQueue extends VercelQueue{
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
     if(!result.affectedRows)return;
     // Once the durable receipt is recorded, no retry may submit a second job.
-    let taskId=null,submissionError=null;
+    let taskId=null,submissionError=null,rejection=null;
     try{
       const receipt=await client.submit(job.id,model,options,refs,key);
       taskId=remoteTask(receipt)||null;
       if(taskId)this.accepted();
-      if((receipt.state||receipt.data?.state)==='rejected'&&!remoteTask(receipt)&&promptLengthError(receipt))
-        return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+      else if((receipt.state||receipt.data?.state)==='rejected'){
+        if(paymentReceiptRejected(receipt))rejection={kind:'payment',httpStatus:null};
+        else if(promptLengthError(receipt))rejection={kind:'prompt'};
+      }
     }catch(error){
       this.throttled(error);taskId=error.remoteTaskId||null;submissionError=error;
       if(!taskId&&error.paymentRejected){
-        try { await this.refundRejectedPayment(job,error.providerStatus);return; }
-        catch(refundError) {
-          this.log(job,'submission.refund_failed','The payment rejection needs credit reconciliation.',{requestId:op.requestId,httpStatus:error.providerStatus},'error');
-        }
+        rejection={kind:'payment',httpStatus:error.providerStatus,details:{requestId:op.requestId}};
+      }else if(!taskId&&error.promptLengthRejected){
+        rejection={kind:'prompt'};
       }
-      if(error.promptLengthRejected)return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
       // Receipt lookup is authoritative after ambiguous submission.
     }
-    if(!taskId)this.log(job,'submission.receipt_pending',WAIT_RECEIPT,
+    if(!taskId&&!rejection)this.log(job,'submission.receipt_pending',WAIT_RECEIPT,
       {requestId:op.requestId,...videoSubmissionDiagnostic(submissionError)},'warn');
-    await this.saveVideoReceipt(db,job,taskId,WAIT_RECEIPT);
+    await this.saveVideoReceipt(db,job,taskId,WAIT_RECEIPT,{operation:op,rejection});
   }
   async pollJob(db,client,job){
-    const op=JSON.parse(job.provider_operation||'{}'),key=client.key(op);
+    const op=JSON.parse(job.provider_operation||'{}');
+    if(op.submissionRejection)return;
+    if(!job.provider_job_id&&!op.requestId)throw Error('The original provider request ID is unavailable.');
+    const key=client.key(op);
     if(!key)throw Error('Original provider key is unavailable.');
     try{return await this.pollOriginal(db,client,job,op,key);}catch(error){this.throttled(error);throw error;}
   }
@@ -111,17 +126,18 @@ class OpenPixQueue extends VercelQueue{
       id=remoteTask(receipt);
       if(!id){
         const state=receipt.state||receipt.data?.state;
-        if(state==='rejected'&&require('./provider_errors').backendPaymentFailure({providerResponse:receipt.data||receipt}))
-          return this.refundRejectedPayment(job,402);
-        if(state==='rejected'&&promptLengthError(receipt))return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
+        if(state==='rejected'&&paymentReceiptRejected(receipt))
+          return this.refundRejectedPayment(job,null);
+        if(state==='rejected'&&promptLengthError(receipt))return this.settleVideoRejection(job,{kind:'prompt'});
         // Unknown/rejected receipts must be reconciled against upstream history
         // and billing, not automatically refunded or resubmitted.
         if(['unknown','rejected'].includes(state))throw Object.assign(Error('Original video submission requires provider receipt reconciliation.'),{receiptNeedsReview:true});
-        await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[job.id]);
+        await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing','submission_review') AND refunded_at IS NULL",[job.id]);
         return;
       }
       this.accepted();
-      await db.execute("UPDATE generations SET provider_job_id=?,updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[String(id).slice(0,191),job.id]);
+      const [write]=await db.execute("UPDATE generations SET provider_job_id=?,status='submitted',updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=? AND status IN ('submitted','processing','submission_review') AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL",[id,job.id]);
+      if(!write.affectedRows)return;
     }
     let task;try{task=await client.status(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.status';throw error;}
     const status=task.status||task.data?.status;
@@ -136,10 +152,10 @@ class OpenPixQueue extends VercelQueue{
 
 const recoveryError=(message,statusCode=409)=>Object.assign(new Error(message),{statusCode});
 function openpixRecoveryEligible(job){
-  if(!job||job.provider!=='openpix'||job.media_type!=='video'||!['submitted','processing'].includes(job.status)||job.refunded_at)return false;
+  if(!job||job.provider!=='openpix'||job.media_type!=='video'||!['submitted','processing',VIDEO_SUBMISSION_REVIEW].includes(job.status)||job.refunded_at)return false;
   try{
     const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
-    return !!(op&&op.requestId===job.id&&/^[a-f0-9]{64}$/.test(op.credential||'')&&typeof op.group==='string');
+    return !!(op&&!op.submissionRejection&&op.requestId===job.id&&/^[a-f0-9]{64}$/.test(op.credential||'')&&typeof op.group==='string');
   }catch{return false;}
 }
 const validTask=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(id);
@@ -186,14 +202,15 @@ async function manageOpenPixRecovery(db,id,action,input={},deps={}){
     if(action==='check')return result;
     if(action==='recover'){
       if(!result.taskId)throw recoveryError('No verified original task ID. Check provider history or contact support with the receipt ID.');
-      const [write]=await conn.execute("UPDATE generations SET provider_job_id=?,status='submitted',error_message=NULL,updated_at=UTC_TIMESTAMP() WHERE id=? AND provider='openpix' AND status IN ('submitted','processing') AND refunded_at IS NULL",[result.taskId,id]);
+      const [write]=await conn.execute("UPDATE generations SET provider_job_id=?,status='submitted',error_message=NULL,updated_at=UTC_TIMESTAMP() WHERE id=? AND provider='openpix' AND status IN ('submitted','processing','submission_review') AND (NULLIF(provider_job_id,'') IS NULL OR provider_job_id=?) AND refunded_at IS NULL",[result.taskId,id,result.taskId]);
       if(!write.affectedRows)throw recoveryError('Generation state changed. Refresh and check again.');
       return {...result,collectionQueued:true};
     }
     if(result.taskId||!['unknown','rejected','not_found'].includes(result.receiptState))
       throw recoveryError('Provider still has an accepted or unresolved task. Recover or finish reconciliation before refunding.');
     const refund=deps.refund||require('./generations').refundGeneration;
-    if(!await refund(id,'submit_error','Admin confirmed no accepted provider task and no outstanding charge. Credits were refunded.',0))
+    if(!await refund(id,'submit_error','Admin confirmed no accepted provider task and no outstanding charge. Credits were refunded.',0,
+      {when:row=>!row.provider_job_id&&openpixRecoveryEligible(row)}))
       throw recoveryError('Generation no longer exists.');
     return {...result,reconciled:true,creditsRefunded:Number(job.credits_cost)};
   }finally{

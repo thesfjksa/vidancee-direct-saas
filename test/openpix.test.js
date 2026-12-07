@@ -74,9 +74,10 @@ test('confirmed receipt and task prompt-length failures refund with a specific m
  const calls=[],queue=new OpenPixQueue({refund:async(...args)=>calls.push(args)});
  const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
  await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'rejected',error:{message:'Prompt too long'}})},job);
- await queue.pollJob({execute:async()=>{}}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
+ await queue.pollJob({execute:async()=>[{affectedRows:1}]}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
  await assert.rejects(queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job),/reconciliation/);
- assert.deepEqual(calls,[['job','failed',PROMPT_LENGTH_MESSAGE,null],['job','failed',PROMPT_LENGTH_MESSAGE,null]]);
+ assert.deepEqual(calls.map(args=>args.slice(0,3)),Array(2).fill(['job','failed',PROMPT_LENGTH_MESSAGE]));
+ assert.equal(calls[0][4].when({status:'submission_review',provider_job_id:'already-linked'}),false);
 });
 
 test('MiniMax H3 defaults to the supported 30s at 672p with unchanged short tiers and pricing',async()=>{
@@ -106,11 +107,12 @@ test('OpenPix uses adaptive local capacity and preserves accepted task IDs acros
  const {OpenPixQueue}=require('../src/openpix_queue');
  const queue=new OpenPixQueue({maxConcurrency:100}),writes=[],statuses=[];
  assert.equal(queue.maxInflight(),10);
- const db={execute:async(sql,args)=>writes.push({sql,args})};
- const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
- const client={key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async id=>{statuses.push(id);return {status:'in_progress'};}};
+ const db={execute:async(sql,args)=>{writes.push({sql,args});return [{affectedRows:1}];}};
+ const job={id:'job',status:'submission_review',provider_operation:JSON.stringify({requestId:'receipt'})};
+ const client={key:()=> 'test',receipt:async id=>{assert.equal(id,'receipt');return {remote_id:'task'};},status:async id=>{statuses.push(id);return {status:'in_progress'};}};
+ assert.match(queue.pollStatusesSql(),/submission_review.*INTERVAL 1 MINUTE/);
  await queue.pollJob(db,client,job);
- assert.ok(writes.some(w=>w.sql.includes('provider_job_id=?')&&w.args[0]==='task'));
+ assert.ok(writes.some(w=>w.sql.includes("provider_job_id=?,status='submitted'")&&w.args[0]==='task'));
  await queue.pollJob(db,{...client,receipt:async()=>{throw Error('Receipt unavailable');}},{...job,provider_job_id:'task'});
  assert.deepEqual(statuses,['task','task']);
 });
@@ -159,14 +161,14 @@ test('OpenPix defers only unsent jobs and coalesces catalog reads',async()=>{
 
 test('OpenPix admin recovery checks the original receipt and never starts a new paid task',async()=>{
  const {openpixRecoveryEligible,manageOpenPixRecovery}=require('../src/openpix_queue');
- const job={id:'original-receipt',provider:'openpix',media_type:'video',status:'submitted',provider_job_id:null,refunded_at:null,credits_cost:318.15,provider_operation:JSON.stringify({requestId:'original-receipt',group:'video',credential:'a'.repeat(64)})};
+ const job={id:'original-receipt',provider:'openpix',media_type:'video',status:'submission_review',provider_job_id:null,refunded_at:null,credits_cost:318.15,provider_operation:JSON.stringify({requestId:'original-receipt',group:'video',credential:'a'.repeat(64)})};
  let locked=false,acquired=1,refunds=0,reads=0,taskId='task-original',state='accepted';
  const db={getConnection:async()=>({
    query:async sql=>{if(sql.includes('GET_LOCK')){locked=acquired===1;return [[{acquired}]];}if(sql.includes('RELEASE_LOCK')){locked=false;return [[{}]];}return [[job]];},
-   execute:async(sql,args)=>{assert.equal(locked,true);assert.match(sql,/provider_job_id/);assert.deepEqual(args,['task-original',job.id]);job.provider_job_id=args[0];return [{affectedRows:1}];},release(){}
+   execute:async(sql,args)=>{assert.equal(locked,true);assert.match(sql,/provider_job_id/);assert.deepEqual(args,['task-original',job.id,'task-original']);job.provider_job_id=args[0];return [{affectedRows:1}];},release(){}
  })};
  const client={key:()=> 'key',receipt:async id=>{assert.equal(id,job.id);reads++;return {state,remote_id:taskId};},status:async id=>{assert.equal(id,'task-original');return {status:'completed'};},submit:async()=>{throw Error('must not submit');}};
- const refund=async(id,status,message,cost)=>{assert.equal(locked,true);assert.equal(id,job.id);assert.equal(status,'submit_error');assert.equal(cost,0);refunds++;job.refunded_at='now';return true;};
+ const refund=async(id,status,message,cost,{when})=>{assert.equal(locked,true);assert.equal(id,job.id);assert.equal(status,'submit_error');assert.equal(cost,0);assert.equal(when(job),true);assert.equal(when({...job,provider_job_id:'task-original'}),false);refunds++;job.refunded_at='now';return true;};
  const deps={client,refund},confirmed={confirmedNoAcceptedTask:true,confirmedNoCharge:true,confirmedFinalSettlement:true};
  assert.equal(openpixRecoveryEligible(job),true);assert.equal(openpixRecoveryEligible({...job,status:'submitting'}),false);assert.equal(openpixRecoveryEligible({...job,provider:'other'}),false);
  assert.equal((await manageOpenPixRecovery(db,job.id,'check',{},deps)).taskStatus,'completed');

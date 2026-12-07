@@ -3925,6 +3925,8 @@ async function deleteGeneration(id){
 
 function jobCard(g){
   const aspect=aspectValue(g.aspect_ratio);
+  const needsReview=g.status==='submission_review';
+  const statusLabel=needsReview?'Needs review':g.status;
   let media;
   if(g.has_video){
     // No browser controls on the card: it plays silently on hover and opens
@@ -3936,12 +3938,12 @@ function jobCard(g){
     media='<div class="job-media" style="aspect-ratio:'+aspect+'"><img src="'+g.poster_url+'"></div>';
   }else{
     media='<div class="job-media job-placeholder" style="aspect-ratio:'+aspect+'">'+
-      (g.awaiting_delivery?'<span class="badge processing">Awaiting delivery</span>':['queued','submitting','submitted','processing'].includes(g.status)?'<div class="spinner"></div>':'<span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(g.status)+'</span>')+
+      (g.awaiting_delivery?'<span class="badge processing">Awaiting delivery</span>':['queued','submitting','submitted','processing'].includes(g.status)?'<div class="spinner"></div>':'<span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(statusLabel)+'</span>')+
       '</div>';
   }
 
   const upscale=isUpscaleGeneration(g);
-  const reuseButton=upscale||videoToolLabel(g)?'':'<button type="button" class="job-action" onclick="reuseGeneration(\''+escapeHtml(g.id)+'\')" title="Reuse prompt and settings">'+
+  const reuseButton=upscale||needsReview||videoToolLabel(g)?'':'<button type="button" class="job-action" onclick="reuseGeneration(\''+escapeHtml(g.id)+'\')" title="Reuse prompt and settings">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4v6h6"/><path d="M5.5 15a7 7 0 1 0 1-7.5L4 10"/></svg>Reuse prompt</button>';
   const upscaleButton=!upscale&&g.has_video&&g.status==='completed'&&config?.upscaler?.enabled
     ?'<button type="button" class="job-action" onclick="startUpscale(\''+escapeHtml(g.id)+'\')" title="Upscale this video">'+
@@ -3962,10 +3964,11 @@ function jobCard(g){
 
   return '<article class="job">'+media+
     '<div class="job-body">'+
-      '<div class="job-top"><span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(g.status)+'</span><span class="kicker">'+g.credits_cost+' cr</span></div>'+
+      '<div class="job-top"><span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(statusLabel)+'</span><span class="kicker">'+g.credits_cost+' cr</span></div>'+
       '<div class="job-title">'+(upscale?'Upscaled to '+escapeHtml(upscaleLabel(g.resolution))+' · '+(Number(g.duration)>0?g.duration+'s':'')+' · '+escapeHtml(g.aspect_ratio):(isCartoonGeneration(g)?escapeHtml(cartoonStyleLabel(g.generation_options.cartoon_style))+' · ':'')+escapeHtml((videoToolLabel(g)||videoModelLabel(g.model)))+' · '+(Number(g.duration)>0?g.duration+'s':'Default')+(g.resolution?' · '+escapeHtml(g.resolution):'')+' · '+escapeHtml(g.aspect_ratio))+'</div>'+
       '<p class="job-prompt">'+escapeHtml((g.prompt||'').slice(0,160))+'</p>'+
       (g.error_message?'<div class="job-error">'+escapeHtml(g.error_message)+'</div>':'')+
+      (needsReview?'<div class="muted">Generation ID <code>'+escapeHtml(g.id)+'</code></div>':'')+
       '<div class="job-actions">'+reuseButton+upscaleButton+downloadButton+deleteButton+'</div>'+
     '</div></article>';
 }
