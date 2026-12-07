@@ -7,6 +7,8 @@ const {EveApisClient}=require('../src/provider/eveapis');
 const {EveApisQueue}=require('../src/eveapis_queue');
 const {serializeProviderModel}=require('../src/provider_models');
 
+const {setActivitySink}=require('../src/activity_log');
+
 const KEY='eve-test-key';
 const pricingRow=(id,billing_expr)=>({
   model_name:id,billing_mode:'tiered_expr',billing_expr,enable_groups:['default'],
@@ -368,11 +370,15 @@ test('EveAPIs Mini preserves actionable rejection diagnostics without storing pr
     getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY}),
     refund:async(...args)=>{refunds.push(args);return true;}});
   queue.references=async()=>[];
-  queue.log=(...args)=>events.push(args);
   const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({error:{
     code:'invalid_media',message:'The file extension does not identify a supported upload media type https://example.com/private?sig=secret'
   }},{status:400,headers:{'x-oneapi-request-id':'request123'}})});
-  await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,client);
+  setActivitySink(row=>events.push(row));
+  try {
+    await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,client);
+  } finally {
+    setActivitySink(null);
+  }
   assert.equal(refunds.length,1);
   const rejection=JSON.parse(writes[1].params[3]).submissionRejection;
   assert.equal(rejection.kind,'request');
@@ -383,7 +389,14 @@ test('EveAPIs Mini preserves actionable rejection diagnostics without storing pr
   assert.equal(rejection.details.model,'seedance_2_0_mini');
   assert.equal(rejection.details.duration,15);
   assert.equal(rejection.details.resolution,'720p');
-  assert.ok(events.some(e=>e[1]==='submission.request_rejected'));
-  assert.doesNotMatch(JSON.stringify([events,rejection]),/example\.com|sig=secret|A sunrise/);
+  const rejectedEvents=events.filter(row=>row.event==='submission.request_rejected');
+  assert.equal(rejectedEvents.length,1);
+  assert.equal(rejectedEvents[0].generationId,job.id);
+  assert.equal(rejectedEvents[0].provider,'eveapis');
+  assert.equal(rejectedEvents[0].level,'warn');
+  assert.deepEqual(JSON.parse(rejectedEvents[0].details),rejection.details);
+  const privateFields=/example\.com|sig=secret|A sunrise|The file extension does not identify/;
+  assert.doesNotMatch(JSON.stringify(events),privateFields);
+  assert.doesNotMatch(JSON.stringify(rejection),privateFields);
   assert.equal(refunds[0][4].when({status:'submitted',provider_job_id:'existing-task'}),false);
 });
