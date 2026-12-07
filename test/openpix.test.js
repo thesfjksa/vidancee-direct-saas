@@ -18,10 +18,30 @@ test('catalog reads exact video prices without assuming quota currency',()=>{
  assert.equal(models[0].options.pricing.video_duration_prices[0].cost,.008);
  assert.equal(mediaModels(rows,{},.1).filter(m=>m.options.adapterSupported).length,0);
 });
-test('Kling Flash separates first-frame from eleven-second reference fusion',()=>{
- const row=mediaModels(rows,accounts,.1)[0],model={...row.options,providerModelId:row.providerModelId};
- assert.throws(()=>validateMode(model,11,0));assert.throws(()=>validateMode(model,5,2));
- assert.equal(mediaRole(model,10,0,1),'first_frame');assert.equal(mediaRole(model,11,0,1),'reference_image');
+test('Kling Flash is locked to eleven-second image-reference fusion with square support',()=>{
+ const row=mediaModels(rows,accounts,.1)[0],model={...row.options,providerModelId:row.providerModelId,provider:'openpix',mediaType:'video'};
+ const {selection,quoteGateway,validateReferences}=require('../src/vercel_models');
+ const {buildMedia}=require('../src/openpix_catalog');
+ assert.deepEqual(model.durations,[11]);
+ assert.deepEqual(model.aspectRatios,['16:9','9:16','1:1']);
+ assert.equal(model.defaultDuration,11);
+ assert.equal(model.referenceCapabilities.textOnly,false);
+ assert.equal(model.referenceCapabilities.image.min,1);
+ assert.equal(model.referenceCapabilities.image.max,10);
+ assert.deepEqual(model.supportedOperations,['reference-to-video']);
+ assert.equal(selection(model,{aspectRatio:'1:1'}).duration,11);
+ assert.equal(quoteGateway(model,{duration:11,aspectRatio:'1:1'}).sourceUsd,.008);
+ for(const duration of [5,10,12]){
+  assert.throws(()=>selection(model,{duration}),/Unsupported duration/);
+  assert.throws(()=>validateMode(model,duration,1),/requires 11 seconds/);
+ }
+ assert.throws(()=>validateMode(model,11,0),/requires at least one/);
+ assert.throws(()=>validateReferences(model,{}),/requires a reference image/);
+ assert.equal(mediaRole(model,11,0,1),'reference_image');
+ const ref={url:'https://example.com/img.jpg',mimeType:'image/jpeg'};
+ assert.equal(buildMedia(model,11,Array(10).fill(ref)).length,10);
+ assert.throws(()=>buildMedia(model,11,Array(11).fill(ref)),/Too many image/);
+ assert.throws(()=>buildMedia(model,11,[]),/requires at least one/);
 });
 test('status metrics preserve missing samples, use exact model ID and 24h P95',()=>{
  const result=parsePerformance({schema_version:2,generated_at:1,groups:[{group:VIDEO_GROUP,models:[
@@ -34,9 +54,11 @@ test('status metrics preserve missing samples, use exact model ID and 24h P95',(
 test('paid submission uses durable receipt identifier and documented media role',async()=>{
  let call;const client=new OpenPixClient({openpixVideoKey:'test'},{fetchImpl:async(url,opts)=>{call={url,opts};return new Response(JSON.stringify({remote_id:'task'}));}});
  const row=mediaModels(rows,accounts,.1)[0];
- await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt:'boat',duration:10,resolution:'720p',aspectRatio:'16:9'},[{url:'https://example.com/img.jpg'}],'test');
+ await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt:'boat',duration:11,resolution:'720p',aspectRatio:'1:1'},[{url:'https://example.com/img.jpg'}],'test');
  assert.equal(call.url,'https://openpix.cc/v2/videos/requests/receipt');
- assert.deepEqual(JSON.parse(call.opts.body).media,[{role:'first_frame',url:'https://example.com/img.jpg'}]);
+ assert.deepEqual(JSON.parse(call.opts.body).media,[{role:'reference_image',url:'https://example.com/img.jpg'}]);
+ assert.equal(JSON.parse(call.opts.body).duration,11);
+ assert.equal(JSON.parse(call.opts.body).aspect_ratio,'1:1');
  assert.equal(call.opts.headers.authorization,'Bearer test');
 });
 
@@ -49,7 +71,7 @@ test('every OpenPix catalog row permits 10000 characters, including existing syn
 test('OpenPix sends the entire 10000 character prompt unchanged',async()=>{
  let request;const client=new OpenPixClient({openpixVideoKey:'test'},{fetchImpl:async(url,opts)=>{request=JSON.parse(opts.body);return new Response(JSON.stringify({remote_id:'task'}));}});
  const row=mediaModels(rows,accounts,.1)[0],prompt='a'.repeat(10000);
- await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt,duration:10,resolution:'720p',aspectRatio:'16:9'},[],'test');
+ await client.submit('receipt',{...row.options,providerModelId:row.providerModelId},{prompt,duration:11,resolution:'720p',aspectRatio:'16:9'},[{url:'https://example.com/img.jpg'}],'test');
  assert.equal(request.prompt,prompt);
 });
 test('explicit prompt rejection is safe to display; ambiguous and unrelated errors are not',async()=>{
@@ -223,4 +245,22 @@ test('old synced OpenPix rows expose updated multimodal capabilities without res
  const caps=publicVideoModel(row).capabilities;
  assert.equal(caps.video.supported,true);assert.equal(caps.audio.supported,true);
  assert.equal(caps.audio.max,10);
+});
+
+test('previously synced Kling rows expose only eleven seconds and required images without a catalog refresh',()=>{
+ const {serializeProviderModel,publicVideoModel}=require('../src/provider_models');
+ const {quoteGateway}=require('../src/vercel_models');
+ const row=mediaModels(rows,accounts,.1)[0];
+ const old={...row.options,durations:[5,10,11],defaultDuration:5,aspectRatios:['16:9','9:16'],supportedOperations:['text-to-video','reference-to-video'],referenceCapabilities:{image:{max:10,min:0},textOnly:true},openpix:{...row.options.openpix,required:false,durations:[5,10,11]}};
+ const saved=serializeProviderModel({id:1,provider:'openpix',provider_model_id:row.providerModelId,public_model_id:row.publicModelId,label:row.label,media_type:'video',enabled:1,available:1,options_json:JSON.stringify(old)});
+ const picker=publicVideoModel(saved);
+ assert.deepEqual(picker.durations.map(d=>d.seconds),[11]);
+ assert.deepEqual(picker.resolutions[0].durations.map(d=>d.seconds),[11]);
+ assert.equal(picker.defaultDuration,11);
+ assert.ok(picker.aspectRatios.includes('1:1'));
+ assert.equal(picker.capabilities.image.min,1);
+ assert.equal(picker.capabilities.video.supported,false);
+ assert.equal(picker.capabilities.audio.supported,false);
+ assert.equal(quoteGateway(saved,{duration:11,aspectRatio:'1:1'}).sourceUsd,.008);
+ assert.throws(()=>quoteGateway(saved,{duration:5}),/Unsupported duration/);
 });
