@@ -16,36 +16,15 @@ function spec(id,slug,label,resolutions,min,max,counts,options={}) {
 
 // Only reviewed standard-video contracts whose prices can be reserved up front.
 const MODELS=[
-  spec('seedance-2-5-request-line-a','seedance_2_5_a','Seedance 2.5 · Line A',HD,4,30,[30,10,10],{frames:true}),
-  spec('seedance-2-5-request-line-b','seedance_2_5_b','Seedance 2.5 · Line B',UHD.slice(1),5,30,[30,10,10],{totalMax:30}),
-  spec('seedance-2-5-flash-second-line-l','seedance_2_5_flash','Seedance 2.5 Flash',HD,4,30,[10,5,5],{ratios:WAN_RATIOS,billing:'seconds',assets:true,promptMax:15000}),
-  spec('seedance-2-0-second-line-l','seedance_2_0','Seedance 2.0',UHD,5,15,[9,3,3],{ratios:WAN_RATIOS,billing:'seconds',assets:true,frames:true,totalMax:12,lowerResolutionVideoOnly:true}),
+  spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('seedance-2-5-request-line-y','seedance_2_5_y','Seedance 2.5 · Line Y',HD,4,30,[30,0,10],{frames:true,totalMax:40,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
-  // Lower-cost standard routes: never infer live prices from the docs.
-  spec('seedance-2-5-second-line-ms','seedance_2_5_ms','Seedance 2.5 · Line MS',UHD,4,30,[30,10,10],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
-  // Keep full Seedance 2.5 distinct from Flash even when MS is absent.
-  spec('seedance-2-5-second-line-s','seedance_2_5_s','Seedance 2.5 · Line S',UHD.slice(0,3),4,30,[30,10,10],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true}),
-  // Line L is output-second billed; video references are limited to HD.
-  spec('seedance-2-5-second-line-l','seedance_2_5_l','Seedance 2.5 · Line L',UHD,4,30,[30,10,10],{billing:'seconds',ratios:WAN_RATIOS,assets:true,frames:true,totalMax:50,lowerResolutionVideoOnly:true,promptMax:30000}),
-  // Line V has separate high-resolution rates when a reference video is present.
-  spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000}),
-  spec('seedance-2-5-second-line-cc','seedance_2_5_cc','Seedance 2.5 · Line CC',UHD,5,30,[30,10,10],{billing:'seconds',needsAudioImage:true,totalMax:50,referenceVideoMax:30}),
-  spec('seedance-2-0-second-line-ms','seedance_2_0_ms','Seedance 2.0 · Line MS',UHD,4,15,[9,3,3],{billing:'seconds',referenceVideoMax:15,referenceVideoMin:2}),
-  spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
-  spec('seedance-2-5-flash-second-line-ms','seedance_2_5_flash_ms','Seedance 2.5 Flash · Line MS',HD,4,30,[10,5,5],{billing:'seconds',referenceVideoMax:30,referenceVideoMin:2}),
-  spec('seedance-2-5-slow-request-line-a','seedance_2_5_slow_a','Seedance 2.5 · Slow Line A',HD,4,30,[20,10,10]),
-  spec('seedance-2-0-480p-720p-request-line-i','seedance_2_0_i','Seedance 2.0 · Line I',HD,4,15,[9,3,3],{needsImage:true}),
-  // Mini's fixed-price route remains unchanged. Do not offer input video on
-  // these per-second Mini routes until the separate input fee can be quoted.
-  spec('seedance-2-0-mini-second-line-s','seedance_2_0_mini_s','Seedance 2.0 Mini · Line S',HD,4,15,[9,0,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12}),
-  spec('seedance-2-0-mini-second-line-l','seedance_2_0_mini_l','Seedance 2.0 Mini · Line L',HD,5,15,[9,0,3],{billing:'seconds',assets:true,ratios:WAN_RATIOS,totalMax:12}),
-  spec('wan-3.0','wan_3_0','Wan 3.0',HD,2,30,[10,5,5],{ratios:WAN_RATIOS,frames:true}),
-  spec('wan-3.0-prime','wan_3_0_prime','Wan 3.0 Prime',HD,2,30,[10,5,5],{ratios:WAN_RATIOS,frames:true}),
-  spec('wan-3.0-pro','wan_3_0_pro','Wan 3.0 Pro',['480p'],4,30,[10,3,3],{ratios:WAN_RATIOS.slice(0,2),needsImage:true,documentedRate:2}),
-  spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...WAN_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true}),
+  spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...SEEDANCE_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true,referenceVideoMax:15,wanMedia:true,defaultResolution:'1080p',defaultAspectRatio:'adaptive'}),
 ];
 const byPublicId=new Map(MODELS.map(model=>[model.publicId,model]));
+const isListedEveModel=id=>MODELS.some(model=>model.id===id);
 // A family is a CMMTools selection alias, never an EveAPIs provider ID.
 const FAMILIES=[
   ['final_family_seedance_2_5','Seedance 2.5',id=>id.startsWith('final_seedance_2_5_')&&!id.startsWith('final_seedance_2_5_flash')],
@@ -75,7 +54,7 @@ function groupEveCatalog(routes,{splitBilling=false}={}) {
     return [alias,label+' · '+caption,familyById.get(alias).matches,billingMode,suffix];
   })):FAMILIES;
   return groups.flatMap(([id,label,matches,billingMode,billingTab])=>{
-    const rows=routes.filter(row=>matches(row.id));
+    const rows=routes.filter(row=>byPublicId.has(row.id)&&matches(row.id));
     if(!rows.length)return [];
     const resolutions=union(rows.flatMap(row=>row.resolutions.map(r=>r.id))).map(r=>({
       id:r,label:r,durations:union(rows.flatMap(row=>(row.resolutions.find(x=>x.id===r)?.durations||[]).map(d=>d.seconds)))
@@ -89,14 +68,15 @@ function groupEveCatalog(routes,{splitBilling=false}={}) {
       capabilities[kind]={supported:caps.length>0,max:max(caps.map(c=>c.max)),min:0,
         roles:union(caps.flatMap(c=>c.roles||[])),requiredRoles:[],
         maxBytes:max(caps.map(c=>c.maxBytes)),formats:union(caps.flatMap(c=>c.formats||[])),
-        needsImage:caps.length>0&&caps.every(c=>c.needsImage===true)};
+        needsImage:caps.length>0&&caps.every(c=>c.needsImage===true),
+        ...(caps.length&&caps.every(c=>c.maxTotalSeconds>0)?{maxTotalSeconds:max(caps.map(c=>c.maxTotalSeconds))}:{})};
     }
-    return [{id,label,dynamicCost:true,eveFamily:true,routeCount:rows.length,
+    return [{id,label:rows.length===1?rows[0].label:label,dynamicCost:true,eveFamily:true,routeCount:rows.length,
       ...(billingMode?{billingMode,billingTab}:{}),
-      defaultResolution:resolutions.some(r=>r.id==='720p')?'720p':resolutions[0].id,
+      defaultResolution:rows.length===1&&rows[0].defaultResolution?rows[0].defaultResolution:resolutions.some(r=>r.id==='720p')?'720p':resolutions[0].id,
       defaultDuration:durations.some(d=>d.seconds===5)?5:durations[0].seconds,
       resolutions,durations,aspectRatios:union(rows.flatMap(r=>r.aspectRatios)),
-      defaultAspectRatio:'16:9',promptMaxChars:max(rows.map(r=>r.promptMaxChars)),capabilities}];
+      defaultAspectRatio:rows.length===1&&rows[0].defaultAspectRatio?rows[0].defaultAspectRatio:'16:9',promptMaxChars:max(rows.map(r=>r.promptMaxChars)),capabilities}];
   });
 }
 
@@ -121,6 +101,7 @@ function selectEveRoute(family,routes,input,{forQuote=false}={}) {
       if(counts.some((n,i)=>n>spec.counts[i])||counts.reduce((a,b)=>a+b,0)>(spec.totalMax||spec.counts.reduce((a,b)=>a+b,0)))continue;
       const frameRoles=roles.filter(r=>r==='start_image'||r==='end_image');
       if(roles.some(r=>r&&!model.referenceCapabilities.image.roles.includes(r)))continue;
+      if(frameRoles.length&&spec.videoRateTiers&&input.aspectRatio==='adaptive')continue;
       if(frameRoles.length&&(!spec.frames||frameRoles.length!==counts[0]||counts[1]||counts[2]||!frameRoles.includes('start_image')||new Set(frameRoles).size!==frameRoles.length))continue;
       if((spec.needsImage&&(counts[1]||counts[2])||spec.needsAudioImage&&counts[2])&&!counts[0])continue;
       if(spec.lowerResolutionVideoOnly&&counts[1]&&!HD.includes(input.resolution||model.defaultResolution))continue;
@@ -208,8 +189,8 @@ function modelRows(account,pricing,key,now=Date.now()) {
     return [{providerModelId:spec.id,publicModelId:spec.publicId,label:spec.label,mediaType:'video',
       options:{catalogVerified:true,adapterSupported:true,
         durations:Array.from({length:spec.max-spec.min+1},(_,i)=>spec.min+i),defaultDuration:5,
-        resolutions:spec.resolutions,defaultResolution:spec.resolutions.includes('720p')?'720p':spec.resolutions[0],
-        aspectRatios:spec.ratios,defaultAspectRatio:'16:9',referenceCapabilities:references,
+        resolutions:spec.resolutions,defaultResolution:spec.defaultResolution||(spec.resolutions.includes('720p')?'720p':spec.resolutions[0]),
+        aspectRatios:spec.ratios,defaultAspectRatio:spec.defaultAspectRatio||'16:9',referenceCapabilities:references,
         inputLimits:{text:{max_chars:spec.promptMax||20000}},
         eveapis:{rates,billing:spec.billing,credential:keyFingerprint(key),checkedAt:now}},
     }];
@@ -258,6 +239,7 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
   const images=(input.images||[]).length+reused.length;
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder||'[]'):input.referenceOrder||[];
   const frames=order.filter(ref=>ref.role==='start_image'||ref.role==='end_image');
+  if(frames.length&&spec.videoRateTiers&&input.aspectRatio==='adaptive')fail('Choose a fixed aspect ratio for first/last frames.');
   if(frames.length&&(frames.length!==images||videos||audios||frames.every(ref=>ref.role==='end_image')))
     fail('Choose a start frame with an optional end frame, or use reference files.');
   if(spec.needsImage && (videos||audios) && !images)fail('Add a reference image to use video or audio references with this model.');
@@ -297,11 +279,18 @@ function evePayload(model,options,refs) {
     const frame=ref.role==='start_image'?'first_frame':ref.role==='end_image'?'last_frame':null;
     if(hasFrames&&(!frame||kind!=='image'||!spec.frames))
       fail('Choose either start/end frames or reference files for this generation.');
-    if(spec.assets)assets.push({media_type:kind,url:url.href,role:frame||'reference'});
+    if(!spec.counts[['image','video','audio'].indexOf(kind)])fail('Unsupported '+kind+' references for this model.');
+    if(spec.wanMedia)assets.push({type:frame||'reference_'+kind,url:url.href});
+    else if(spec.assets)assets.push({media_type:kind,url:url.href,role:frame||'reference'});
     else if(frame)payload[frame+'_image']=url.href;
     else (payload[fields[kind]]??=[]).push(url.href);
   }
-  if(assets.length)payload.reference_assets=assets;
+  if(spec.wanMedia){
+    payload.duration=payload.seconds; delete payload.seconds;
+    payload.ratio=payload.aspect_ratio; delete payload.aspect_ratio;
+    payload.resolution=payload.resolution.toUpperCase();
+    if(assets.length)payload.media=assets;
+  }else if(assets.length)payload.reference_assets=assets;
   if(spec.videoRateTiers){
     // Keep the stored quote tied to the actual uploaded video presence.
     if(Boolean(options.referenceSeconds)!==assets.some(asset=>asset.media_type==='video'))fail('Reference video selection changed. Please refresh and try again.');
@@ -312,5 +301,5 @@ function evePayload(model,options,refs) {
   return payload;
 }
 
-module.exports={MODELS,REFRESH_MS,isEveModel,isEveFamily,eveFamilyContains,groupEveCatalog,selectEveRoute,keyFingerprint,modelRows,freshEveModel,
+module.exports={MODELS,REFRESH_MS,isListedEveModel,isEveModel,isEveFamily,eveFamilyContains,groupEveCatalog,selectEveRoute,keyFingerprint,modelRows,freshEveModel,
   eveSourcePrice,eveQuote,eveModelUsd,evePayload};
