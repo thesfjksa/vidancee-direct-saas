@@ -1964,7 +1964,7 @@ function activityQuery(older){
   const p=new URLSearchParams({limit:'200'});
   if(aividActivity)p.set('provider','aivid');
   for(const [k,id] of [['q','actSearch'],['generation','actGeneration'],['level','actLevel'],['category','actCategory']]){const v=$(id).value.trim();if(v)p.set(k,v);}
-  if(older&&activityRows.length)p.set('before',activityRows[activityRows.length-1].id);
+  if(older&&activityRows.length){const real=activityRows.filter(e=>typeof e.id==='number');if(real.length)p.set('before',Math.min(...real.map(e=>e.id)));}
   return p.toString();
 }
 function showActivityGeneration(i,viewJob=false){
@@ -1997,11 +1997,11 @@ async function loadActivity(older=false){
     const d=await api('/admin/activity?'+activityQuery(older));
     if(request!==activityRequest)return;
     activityRows=older?activityRows.concat(d.entries):d.entries;
-    $('actMore').classList.toggle('hide',d.entries.length<200);
+    $('actMore').classList.toggle('hide',d.entries.filter(e=>typeof e.id==='number').length<200);
     const lvl={error:'err',warn:'warn',info:'muted'};
     $('activityRows').innerHTML=activityRows.length?activityRows.map((e,i)=>{
       const generation=e.generationId?'<a href="#" title="'+esc(e.generationId)+'" onclick="event.stopPropagation();showActivityGeneration('+i+');return false">'+esc(e.generationId.slice(0,8))+'</a>':'';
-      const job=aividActivity&&e.generationId?' <button class="secondary" onclick="event.stopPropagation();showActivityGeneration('+i+',true)">View job</button>':'';
+      const job=e.generationId?' <button class="secondary" onclick="event.stopPropagation();showActivityGeneration('+i+',true)">View job</button>':'';
       return '<tr class="act-row" onclick="toggleActivityDetails('+i+')" style="cursor:pointer"><td title="'+esc(e.at)+'">'+fmt(e.at)+'</td><td class="'+(lvl[e.level]||'')+'">'+esc(e.level)+'</td><td>'+esc(e.category)+'</td><td>'+esc(e.event)+'</td><td>'+esc(e.email||(e.userId?'#'+e.userId:''))+'</td><td>'+esc(e.provider||'')+'</td><td>'+generation+job+'</td><td style="max-width:520px">'+esc(e.message)+aividActivityDetails(e)+'</td></tr><tr id="actDetails'+i+'" class="hide"><td colspan="8"><pre style="max-height:360px;overflow:auto;white-space:pre-wrap;word-break:break-word">'+esc(JSON.stringify({id:e.id,service:e.service,generationId:e.generationId,details:e.details},null,2))+'</pre></td></tr>';
     }).join(''):'<tr><td colspan="8" class="muted">No '+(aividActivity?'AIVID ':'')+'activity matches these filters.</td></tr>';
   }catch(e){if(request===activityRequest)$('activityRows').innerHTML='<tr><td colspan="8" class="err">'+esc(e.message)+'</td></tr>';}
