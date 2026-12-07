@@ -364,7 +364,7 @@ test('WXKSAI queue honors default access and explicit customer opt-outs',()=>{
   assert.equal(q.sourceEnabled({wxksaiEnabled:false}),false);
   assert.match(q.queuedSql(),/provider='wxksai'/);
   assert.match(q.queuedSql(),/LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='wxksai'/);
-  assert.match(q.queuedSql(),/COALESCE\(a.enabled,1\)=1/);
+  assert.match(q.queuedSql(),/COALESCE\(a.enabled,1\)>0/);
 });
 
 test('an accepted Dope task streams a video over 100 MiB to completion and cleans the staged file', async()=>{

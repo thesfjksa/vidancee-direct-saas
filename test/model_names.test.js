@@ -43,18 +43,12 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   let config = await (await fetch(origin + '/api/config')).json();
   // Seedance Lite (Vidancee/CreatePulse) was removed.
   assert.equal(config.pricing.some(m => m.id === 'seedance_2.5' || m.id === 'seedance_2.0_fast'), false);
-  const h3 = config.pricing.find(m => m.id === 'minimax_h3');
-  assert.equal(h3.label, 'MiniMax H3 Base · up to 30 s');
-  assert.equal(h3.warning, undefined);
-  assert.deepEqual(h3.resolutions.map(r => r.id), ['480p', '768p']);
-  assert.equal(h3.defaultResolution, '768p');
-  assert.ok(h3.durations.length && h3.aspectRatios.length && h3.capabilities.image.supported);
-  assert.deepEqual(config.cartoon.pricing.map(m => m.id), ['minimax_h3', 'minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
-  assert.ok(config.pricing.some(m => m.id === 'minimax_beast' && m.label === 'Minimax Beast · up to 30 s'));
-  const originModel = config.pricing.find(m => m.id === 'minimax_h3_origin');
-  const cmmOrigin = config.pricing.find(m => m.id === 'cmmtools_origin_2_0');
-  assert.deepEqual(cmmOrigin, { ...originModel, id: 'cmmtools_origin_2_0', label: 'CMMTools Origin 2.0 · up to 30 s' });
-  assert.ok(!config.cartoon.pricing.some(m => m.id === 'cmmtools_origin_2_0'));
+  assert.ok(!config.pricing.some(m=>['minimax_h3','cmmtools_origin_2_0'].includes(m.id)));
+  const cinematic=config.pricing.find(m=>m.id==='minimax_h3_cinematic');
+  assert.equal(cinematic.label,'MiniMax H3 Cinematic · up to 30 s');
+  assert.ok(cinematic.durations.length&&cinematic.aspectRatios.length&&cinematic.capabilities.image.supported);
+  assert.deepEqual(config.cartoon.pricing.map(m=>m.id),['minimax_h3_cinematic','minimax_h3_origin','minimax_beast']);
+  assert.ok(config.pricing.some(m=>m.id==='minimax_beast'));
   assert.ok(!config.pricing.some(m => m.id === 'minimax_h3_origin_standard'));
   const retiredStandardQuote = await fetch(origin + '/api/model-cost', {
     method:'POST',headers:{'content-type':'application/json'},
@@ -84,9 +78,9 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   assert.ok(config.cartoon.pricing.some(m => m.id === 'minimax_beast' && m.label === 'Minimax Beast'));
 
   const list = await (await fetch(origin + '/admin/model-names', { headers: admin })).json();
-  assert.ok(list.models.some(m => m.key === 'video:minimax_h3' && m.vendor === 'vgenv' && m.defaultName === 'MiniMax H3 Base · up to 30 s' && m.name === ''));
-  assert.ok(list.models.some(m => m.key === 'cartoon:minimax_h3'));
-  assert.ok(list.models.some(m => m.key === 'video:cmmtools_origin_2_0' && m.vendor === 'vgenv'));
+  assert.ok(list.models.some(m => m.key === 'video:minimax_h3_cinematic' && m.vendor === 'vgenv' && m.defaultName === 'MiniMax H3 Cinematic · up to 30 s' && m.name === ''));
+  assert.ok(list.models.some(m => m.key === 'cartoon:minimax_h3_cinematic'));
+  assert.ok(!list.models.some(m => m.key === 'video:cmmtools_origin_2_0'));
   assert.ok(!list.models.some(m => m.key === 'cartoon:cmmtools_origin_2_0'));
   assert.ok(!list.models.some(m => m.key === 'video:minimax_h3_origin_standard'));
   assert.ok(!list.models.some(m => m.key === 'cartoon:minimax_h3_origin_standard'));
@@ -97,7 +91,7 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   assert.equal(list.models.some(m => m.key.endsWith(':seedance_2.5')), false);
 
   const save = body => fetch(origin + '/admin/model-names', { method: 'POST', headers: admin, body: JSON.stringify(body) });
-  assert.equal((await save({ names: { 'video:minimax_h3': 'MiniMax Long' } })).status, 200);
+  assert.equal((await save({ names: { 'video:minimax_h3_cinematic': 'MiniMax Long' } })).status, 200);
   assert.equal((await save({ names: { 'audio:x': 'Nope' } })).status, 400);
   // HD enhance is set here too, for ArgoLink and Higgsfield video models only.
   assert.equal((await save({ hd: { minimax_h3: false } })).status, 400);
@@ -105,24 +99,14 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   assert.deepEqual(JSON.parse(settings.get('argolink_hd_off_models')), ['argo_seedance_2_5']);
   await save({ hd: { argo_seedance_2_5: true } });
   assert.deepEqual(JSON.parse(settings.get('argolink_hd_off_models')), []);
-  assert.equal((await save({ names: { 'video:minimax_h3': 'x'.repeat(81) } })).status, 400);
+  assert.equal((await save({ names: { 'video:minimax_h3_cinematic': 'x'.repeat(81) } })).status, 400);
   assert.equal((await fetch(origin + '/admin/model-names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
 
   config = await (await fetch(origin + '/api/config')).json();
-  assert.equal(config.pricing.find(m => m.id === 'minimax_h3').label, 'MiniMax Long');
+  assert.equal(config.pricing.find(m => m.id === 'minimax_h3_cinematic').label, 'MiniMax Long');
   // Names are per studio: Cartoon Studio keeps its own.
-  assert.equal(config.cartoon.pricing.find(m => m.id === 'minimax_h3').label, 'MiniMax H3 Base');
+  assert.equal(config.cartoon.pricing.find(m => m.id === 'minimax_h3_cinematic').label, 'MiniMax H3 Cinematic');
 
-  // The custom Origin choice can be renamed independently with no pricing or capability change.
-  const originalCmm = config.pricing.find(m=>m.id==='cmmtools_origin_2_0');
-  const originalOrigin = config.pricing.find(m=>m.id==='minimax_h3_origin');
-  assert.equal((await save({ names: { 'video:cmmtools_origin_2_0': 'CMM Custom Origin' } })).status,200);
-  config=await (await fetch(origin+'/api/config')).json();
-  assert.deepEqual(config.pricing.find(m=>m.id==='cmmtools_origin_2_0'),{...originalCmm,label:'CMM Custom Origin'});
-  assert.deepEqual(config.pricing.find(m=>m.id==='minimax_h3_origin'),originalOrigin);
-  assert.equal((await save({ names: { 'video:cmmtools_origin_2_0': '' } })).status,200);
-  config=await (await fetch(origin+'/api/config')).json();
-  assert.deepEqual(config.pricing.find(m=>m.id==='cmmtools_origin_2_0'),originalCmm);
   // Clearing a public Dope name removes a legacy provider-prefixed override too.
   const savedNames=JSON.parse(settings.get('model_display_names'));
   settings.set('model_display_names',JSON.stringify({...savedNames,'video:wxksai_test':'Legacy custom name'}));
@@ -130,7 +114,7 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   assert.equal(JSON.parse(settings.get('model_display_names'))['video:wxksai_test'],undefined);
 
   // An empty name goes back to the source's name.
-  await save({ names: { 'video:minimax_h3': '' } });
+  await save({ names: { 'video:minimax_h3_cinematic': '' } });
   config = await (await fetch(origin + '/api/config')).json();
-  assert.equal(config.pricing.find(m => m.id === 'minimax_h3').label, 'MiniMax H3 Base · up to 30 s');
+  assert.equal(config.pricing.find(m => m.id === 'minimax_h3_cinematic').label, 'MiniMax H3 Cinematic · up to 30 s');
 });

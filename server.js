@@ -2610,6 +2610,17 @@ const server=http.createServer(async (req,res)=>{
         }
       }
       // Read-only setup lane: no paid request or customer model activation.
+      if(req.method==='GET'&&routePath==='/admin/eveapis/quota'){
+        requireDatabase();
+        const {eveapisApiKey}=await getProviderSettings();
+        if(!eveapisApiKey)throw httpError(400,'Save an EveAPIs key first.');
+        try{
+          const client=new (require('./src/provider/eveapis').EveApisClient)({apiKey:eveapisApiKey});
+          return sendJson(res,200,{ok:true,...await client.tokenQuota()});
+        }catch(error){
+          throw httpError(502,'EveAPIs quota check failed'+(error.providerStatus?' (HTTP '+error.providerStatus+')':'')+'.');
+        }
+      }
       if(routePath==='/admin/eveapis/setup'&&['GET','POST'].includes(req.method)){
         requireDatabase();
         const {setupView,updateEveSetup}=require('./src/eveapis_setup');
@@ -2953,6 +2964,17 @@ const server=http.createServer(async (req,res)=>{
         requireDatabase();
         const result=await require('./src/aivid_queue.js').manageAividJob(getPool(),aividManage[1],aividManage[2].toLowerCase());
         logActivity({category:'admin',event:'aivid.'+aividManage[2],provider:'aivid',generationId:aividManage[1],message:'Admin '+aividManage[2]+' video job.'});
+        return sendJson(res,200,{ok:true,...result});
+      }
+      const eveRecovery=routePath.match(/^\/admin\/eveapis\/generations\/([0-9a-f-]{36})\/(recover|reconcile)$/i);
+      if(req.method==='POST'&&eveRecovery){
+        requireDatabase();
+        const [,id,action]=eveRecovery;
+        const result=await require('./src/eveapis_recovery').manageEveRecovery(getPool(),id,action.toLowerCase(),await readJson(req));
+        logActivity({category:'admin',event:'eveapis.'+action,provider:'eveapis',generationId:id,
+          message:result.collectionQueued?'Original task linked for collection.':'Held submission reconciled and refunded.',
+          details:{taskId:result.taskId,taskStatus:result.taskStatus}});
+        wakeGenerationWorker(req);
         return sendJson(res,200,{ok:true,...result});
       }
       const openpixRecovery=routePath.match(/^\/admin\/openpix\/generations\/([0-9a-f-]{36})\/(check|recover|reconcile)$/i);
@@ -3562,6 +3584,8 @@ const server=http.createServer(async (req,res)=>{
           manualHandoff:row.provider==='aivid'?require('./src/aivid_manual.js').activeStage(row):null,
           huiquHeld:require('./src/huiqu_queue.js').heldHuiquSubmission(row),
           openpixRecovery:require('./src/openpix_queue.js').openpixRecoveryEligible(row),
+          eveapisRecovery: (()=>{const op=require('./src/eveapis_recovery').eveRecoveryOperation(row);
+            return op?{model:op.model,requestId:op.idempotencyKey||null}:null;})(),
           collectionPaused:row.provider==='aivid'&&require('./src/aivid_queue.js').operation(row).collectionPaused===true,
         }))});
       }

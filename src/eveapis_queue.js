@@ -1,14 +1,14 @@
 'use strict';
 
-const {VercelQueue,savedOptions}=require('./vercel_queue');
-const {EveApisClient,taskId}=require('./provider/eveapis');
+const {VercelQueue,savedOptions,videoSubmissionDiagnostic}=require('./vercel_queue');
+const {EveApisClient,taskId,videoReceipt}=require('./provider/eveapis');
 const {REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload,isEveFamily,eveFamilyContains}=require('./eveapis_models');
 const {refreshEveModels}=require('./eveapis_setup');
 const {getPool}=require('./db');
 const {stageVideo}=require('./staged_video');
 
 const MAX_OUTPUT=256*1024*1024;
-const HOLD='Waiting for confirmation of the original video submission.';
+const HOLD='Original video submission needs review. Contact support with this generation ID.';
 const REJECTED_STATUSES=new Set([400,401,403,404,413,415,422,429]);
 
 class EveApisQueue extends VercelQueue {
@@ -18,13 +18,14 @@ class EveApisQueue extends VercelQueue {
     this.stage=opts.stage||stageVideo;
     this.refreshAfter=0;
     this.lastPoll=0;
+    this.nextPaymentRecovery=0;
   }
 
   apiKey(settings) { return settings.eveapisApiKey||''; }
   sourceEnabled(settings) { return settings.eveapisEnabled===true; }
   timeoutFor() { return Infinity; }
   pollBatchSize() { return 2; }
-  pollableSql() { return 'AND provider_job_id IS NOT NULL'; }
+  pollableSql() { return "AND NULLIF(provider_job_id,'') IS NOT NULL"; }
 
   async runOnce(db=getPool(),settings=null) {
     const current=settings||await this.getSettings();
@@ -41,18 +42,21 @@ class EveApisQueue extends VercelQueue {
   }
 
   async recoverInterrupted(db) {
-    const [jobs]=await db.query(`SELECT id,provider_operation FROM generations WHERE provider='eveapis'
-      AND status='submitting' AND refunded_at IS NULL
-      AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE) LIMIT 20`);
-    for(const job of jobs) {
-      if(this.tasks.has(job.id))continue;
-      if(job.provider_operation) {
-        await db.execute("UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status='submitting' AND provider_operation IS NOT NULL AND refunded_at IS NULL",[HOLD,job.id]);
-      } else {
-        await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null,
-          {when:row=>row.status==='submitting'&&!row.refunded_at&&!row.provider_operation});
-      }
-    }
+    await this.recoverVideoSubmissions(db,HOLD,{staleMinutes:5});
+    if(Date.now()<this.nextPaymentRecovery)return;
+    this.nextPaymentRecovery=Date.now()+60000;
+    // Older workers mislabeled upstream payment rejection as an ambiguous
+    // submission. Repair only rows with the matching recorded response.
+    const [rejected]=await db.execute(`SELECT g.id FROM generations g WHERE g.provider='eveapis'
+      AND g.media_type='video' AND g.status IN ('submitted','processing')
+      AND NULLIF(g.provider_job_id,'') IS NULL AND g.refunded_at IS NULL AND g.provider_operation IS NOT NULL
+      AND EXISTS (SELECT 1 FROM activity_log a WHERE a.generation_id=g.id AND a.provider='eveapis'
+        AND a.category='provider' AND a.event='submission.unconfirmed'
+        AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(a.details),a.details,'{}'),'$.httpStatus'))='402')
+      LIMIT 20`);
+    for(const job of rejected)await this.exclusive(db,job,async fresh=>{
+      if(!fresh.provider_job_id&&fresh.provider_operation)await this.refundRejectedPayment(fresh,402);
+    });
   }
 
   async pollVideos(db,client) {
@@ -78,14 +82,24 @@ class EveApisQueue extends VercelQueue {
     const payload=evePayload(model,options,await this.references(db,job));
     // Keep the dispatch marker and credential identity before the one paid
     // POST. The original task can be polled using only its receipt and key.
-    const operation=JSON.stringify({model:model.providerModelId,credential:keyFingerprint(client.apiKey)});
+    const operation=JSON.stringify({model:model.providerModelId,credential:keyFingerprint(client.apiKey),idempotencyKey:job.id});
     const [reserved]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[operation,job.id]);
     if(!reserved.affectedRows)return;
 
-    let id=null;
-    try { id=taskId((await client.submit(payload))?.id); }
+    let id=null,submissionError=null;
+    const dispatchStarted=Date.now();
+    try { id=videoReceipt(await client.submit(payload,job.id)); }
     catch(error) {
-      if(REJECTED_STATUSES.has(error.providerStatus)) {
+      id=taskId(error.remoteTaskId);
+      if(!id&&(error.paymentRejected??error.providerStatus===402)) {
+        try { await this.refundRejectedPayment(job,error.providerStatus,{
+          providerCode:error.providerCode||null,requestId:error.providerRequestId||null,model:model.providerModelId,
+        });return; }
+        catch(refundError) {
+          this.log(job,'submission.refund_failed','The payment rejection needs credit reconciliation.',{httpStatus:error.providerStatus},'error');
+        }
+      }
+      if(!id&&REJECTED_STATUSES.has(error.providerStatus)) {
         try {
           await this.refund(job.id,'failed','The video service rejected the request. Credits were refunded.',0);
           return;
@@ -93,17 +107,14 @@ class EveApisQueue extends VercelQueue {
           this.log(job,'submission.refund_failed','The rejected request needs credit reconciliation.',null,'error');
         }
       }
-      this.log(job,'submission.unconfirmed',HOLD,{httpStatus:error.providerStatus||null},'warn');
+      submissionError=error;
     }
 
-    for(let attempt=0;attempt<2;attempt++){
-      try {
-        await db.execute("UPDATE generations SET status='submitted',provider_job_id=?,started_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=? AND status='submitting' AND refunded_at IS NULL",[id,id?null:HOLD,job.id]);
-        return;
-      } catch(error) {
-        if(attempt===1)this.log(job,'submission.receipt_save_failed','Original receipt could not be saved.',{taskId:id},'error');
-      }
-    }
+    if(!id)this.log(job,'submission.unconfirmed',HOLD,{
+      ...videoSubmissionDiagnostic(submissionError),requestId:submissionError?.providerRequestId||null,providerCode:submissionError?.providerCode||null,elapsedMs:Date.now()-dispatchStarted,
+      model:model.providerModelId,idempotencyKey:job.id,
+    },'warn');
+    await this.saveVideoReceipt(db,job,id,HOLD);
   }
 
   async pollJob(db,client,job) {
@@ -119,14 +130,15 @@ class EveApisQueue extends VercelQueue {
         return this.refund(job.id,'failed','The original video has expired. Credits were refunded.',null);
       throw error;
     }
-    if(result?.id!==id)throw new Error('The status response did not match the original video.');
-    if(['failed','cancelled','canceled'].includes(result.status))
+    if(videoReceipt(result)!==id)throw new Error('The status response did not match the original video.');
+    const task=result?.data?.status?result.data:result;
+    if(['failed','cancelled','canceled'].includes(task.status))
       return this.refund(job.id,'failed','Video generation failed. Credits were refunded.',0);
-    if(['queued','in_progress','unknown'].includes(result.status))return this.markProcessing(db,job);
-    if(result.status!=='completed')throw new Error('The video status was temporarily unavailable.');
+    if(['queued','in_progress','unknown'].includes(task.status))return this.markProcessing(db,job);
+    if(task.status!=='completed')throw new Error('The video status was temporarily unavailable.');
 
     let response;
-    try { response=await client.content(id,MAX_OUTPUT,result.video_url); }
+    try { response=await client.content(id,MAX_OUTPUT,task.video_url||task.url); }
     catch(error) {
       if(error.providerStatus===410)
         return this.refund(job.id,'failed','The original video has expired. Credits were refunded.',null);

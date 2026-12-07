@@ -1,10 +1,12 @@
 'use strict';
-const {VercelQueue,savedOptions}=require('./vercel_queue');
+const {VercelQueue,savedOptions,videoSubmissionDiagnostic}=require('./vercel_queue');
 const {OpenPixClient,promptLengthError,remoteTask,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
 const {createHash}=require('node:crypto');
+const WAIT_RECEIPT='Checking whether the original video request was accepted.';
+const HOLD_RECEIPT='Original video submission needs review. Contact support with this generation ID.';
 class OpenPixQueue extends VercelQueue{
   constructor(opts={}){
     super({...opts,provider:'openpix'});
@@ -18,7 +20,7 @@ class OpenPixQueue extends VercelQueue{
   // Grow with accepted traffic; back off on real provider throttling. The
   // ceiling is an operator setting, not a published upstream limit.
   maxInflight(){return Date.now()<this.cooldownUntil?0:this.concurrency;}
-  pollBatchSize(){return Date.now()<this.cooldownUntil?0:Math.max(0,3-this.tasks.size);}
+  pollBatchSize(){return Date.now()<this.cooldownUntil?0:Math.max(0,3-this.pollTasks.size);}
   throttled(error){
     if(error?.providerStatus!==429)return;
     const now=Date.now();
@@ -46,8 +48,14 @@ class OpenPixQueue extends VercelQueue{
       const client=this.client;this.refreshAfter=Date.now()+600000;
       this.refreshTask=this.models(client).then(rows=>{if(signature===this.fingerprint)return syncProviderModels('openpix',rows);}).catch(()=>{}).finally(()=>this.refreshTask=null);
     }
-    await db.execute("UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP() WHERE provider='openpix' AND provider_operation IS NOT NULL AND refunded_at IS NULL AND (status='queued' OR (status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE)))");
     return super.runOnce(db,s);
+  }
+  recoverInterrupted(db){
+    return this.recoverVideoSubmissions(db,WAIT_RECEIPT,{includeQueued:true});
+  }
+  pollFailureMessage(job,error){
+    return !job.provider_job_id&&(error.receiptNeedsReview||error.providerStatus===404)
+      ?HOLD_RECEIPT:super.pollFailureMessage(job,error);
   }
   async deferUnsent(db,job){
     await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
@@ -69,7 +77,7 @@ class OpenPixQueue extends VercelQueue{
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
     if(!result.affectedRows)return;
     // Once the durable receipt is recorded, no retry may submit a second job.
-    let taskId=null;
+    let taskId=null,submissionError=null;
     try{
       const receipt=await client.submit(job.id,model,options,refs,key);
       taskId=remoteTask(receipt)||null;
@@ -77,11 +85,19 @@ class OpenPixQueue extends VercelQueue{
       if((receipt.state||receipt.data?.state)==='rejected'&&!remoteTask(receipt)&&promptLengthError(receipt))
         return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
     }catch(error){
-      this.throttled(error);taskId=error.remoteTaskId||null;
+      this.throttled(error);taskId=error.remoteTaskId||null;submissionError=error;
+      if(!taskId&&error.paymentRejected){
+        try { await this.refundRejectedPayment(job,error.providerStatus);return; }
+        catch(refundError) {
+          this.log(job,'submission.refund_failed','The payment rejection needs credit reconciliation.',{requestId:op.requestId,httpStatus:error.providerStatus},'error');
+        }
+      }
       if(error.promptLengthRejected)return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
       // Receipt lookup is authoritative after ambiguous submission.
     }
-    await db.execute("UPDATE generations SET status='submitted',provider_job_id=COALESCE(?,provider_job_id),started_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND refunded_at IS NULL",[taskId?String(taskId).slice(0,191):null,job.id]).catch(()=>{});
+    if(!taskId)this.log(job,'submission.receipt_pending',WAIT_RECEIPT,
+      {requestId:op.requestId,...videoSubmissionDiagnostic(submissionError)},'warn');
+    await this.saveVideoReceipt(db,job,taskId,WAIT_RECEIPT);
   }
   async pollJob(db,client,job){
     const op=JSON.parse(job.provider_operation||'{}'),key=client.key(op);
@@ -95,15 +111,17 @@ class OpenPixQueue extends VercelQueue{
       id=remoteTask(receipt);
       if(!id){
         const state=receipt.state||receipt.data?.state;
+        if(state==='rejected'&&require('./provider_errors').backendPaymentFailure({providerResponse:receipt.data||receipt}))
+          return this.refundRejectedPayment(job,402);
         if(state==='rejected'&&promptLengthError(receipt))return this.refund(job.id,'failed',PROMPT_LENGTH_MESSAGE,null);
         // Unknown/rejected receipts must be reconciled against upstream history
         // and billing, not automatically refunded or resubmitted.
-        if(['unknown','rejected'].includes(state))throw Error('Original video submission requires provider receipt reconciliation.');
+        if(['unknown','rejected'].includes(state))throw Object.assign(Error('Original video submission requires provider receipt reconciliation.'),{receiptNeedsReview:true});
         await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[job.id]);
         return;
       }
       this.accepted();
-      await db.execute("UPDATE generations SET provider_job_id=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[String(id).slice(0,191),job.id]);
+      await db.execute("UPDATE generations SET provider_job_id=?,updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=? AND status IN ('submitted','processing') AND refunded_at IS NULL",[String(id).slice(0,191),job.id]);
     }
     let task;try{task=await client.status(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.status';throw error;}
     const status=task.status||task.data?.status;

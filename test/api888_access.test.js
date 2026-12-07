@@ -50,7 +50,7 @@ test('customer access defaults allow 888API and respect an Admin switch-off',()=
 test('worker submits 888API jobs unless the customer\'s 888API access is switched off',()=>{
  const {Api888Queue}=require('../src/api888_queue.js');
  const {VercelQueue}=require('../src/vercel_queue.js');
- assert.match(new Api888Queue().queuedSql(),/COALESCE\(a.enabled,1\)=1/);
+ assert.match(new Api888Queue().queuedSql(),/COALESCE\(a.enabled,1\)>0/);
 });
 test('only selected 888API models default on, and previously recorded Admin switch-offs survive restarts',async()=>{
  const {enableDefaultApi888ModelsOnce}=require('../src/api888_access.js');

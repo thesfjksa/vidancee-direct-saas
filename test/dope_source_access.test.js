@@ -53,17 +53,21 @@ test('Dope old off rows are reset once; future Admin opt-outs still work',async(
       }))];
     }
     if(sql.startsWith('SELECT id FROM users'))return [[{id:params[0]}]];
+    if(sql.includes('INTO app_settings')||sql.startsWith('SELECT setting_key FROM app_settings'))return [[]];
     if(sql.startsWith('INSERT INTO user_provider_access')){
       rows.set(String(params[0])+':'+params[1],Boolean(params[2]));
       return [{affectedRows:1}];
     }
     throw Error('Unexpected SQL: '+sql);
   }};
+  db.getConnection=async()=>({execute:db.execute,async beginTransaction(){},async commit(){},async rollback(){},release(){}});
   const logged=[];
   const ctx=vm.createContext({require:requireFromServer,dbConfigured:()=>true,getPool:()=>db,
     getSettingValue:async()=>marker,
     setSettingValue:async(_key,value)=>{writes++;marker=value;},
-    logActivity:event=>logged.push(event)});
+    logActivity:event=>logged.push(event),EXPLICIT_GRANT:2,
+    getProviderSettings:async()=>({providerModelVisibility:{}}),
+    visibleProviderAccess:require('../src/provider_visibility').visibleProviderAccess});
   vm.runInContext(defaults+migration+getter+setter,ctx);
   assert.equal((await ctx.getUserProviderAccess(42)).wxksai,false);
   assert.equal(await ctx.enableDopeForCustomersOnce(),2);
