@@ -74,6 +74,8 @@ class VgenvClient {
       const code = payload?.error?.code || payload?.code;
       if (typeof code === 'string') error.code = code;
       error.providerMessage = error.message;
+      error.requestMethod = options.method || 'GET';
+      error.providerRequestId = response.headers.get('x-request-id') || response.headers.get('request-id') || undefined;
       const retryAfter = Number(response.headers.get('retry-after'));
       if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = retryAfter;
       throw error;
@@ -166,6 +168,16 @@ class VgenvClient {
     const { prompt, ...body } = this.longVideoPayload(params);
     const payload = await this.request(LONG_VIDEOS + '/quote', {
       method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    });
+    return { price: extractPrice(payload), currency: payload?.price?.currency || null };
+  }
+
+  // V3 quotes validate authorization and the exact configuration without
+  // creating a generation or reserving provider funds.
+  async quoteVideo(params) {
+    const { body } = this.videoPayload(params);
+    const payload = await this.request('/v3/videos/quote', {
+      method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(12000),
     });
     return { price: extractPrice(payload), currency: payload?.price?.currency || null };
   }

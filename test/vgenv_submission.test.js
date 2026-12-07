@@ -29,3 +29,17 @@ test('Origin connection loss remains unconfirmed rather than a definite rejectio
   t.mock.method(globalThis,'fetch',async () => { throw new TypeError('fetch failed'); });
   await assert.rejects(new VgenvClient({apiKey:'test'}).generateVideo(args), e => e.videoSubmissionUncertain===true);
 });
+
+test('Origin quote checks the exact V3 payload without creating a task', async t => {
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async (url,options) => {
+    calls.push({url,body:JSON.parse(options.body)});
+    return Response.json({price:{currency:'USD',amount_micros:23000}});
+  });
+  const client = new VgenvClient({apiKey:'test'});
+  const quote = await client.quoteVideo(args);
+  assert.equal(quote.price,0.023);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'https://api.vgenv.com/v3/videos/quote');
+  assert.deepEqual(calls[0].body,client.videoPayload(args).body);
+});
