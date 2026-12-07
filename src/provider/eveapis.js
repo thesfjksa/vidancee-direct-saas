@@ -6,6 +6,8 @@ const {backendPaymentFailure}=require('../provider_errors');
 const {modelRows}=require('../eveapis_models');
 
 const ORIGIN='https://api.eveapis.com';
+// Wait for the original submission receipt through a slow upstream start.
+const SUBMIT_TIMEOUT_MS=240000;
 const taskId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,191}$/.test(value)?value:null;
 
 function videoReceipt(result) {
@@ -26,7 +28,7 @@ class EveApisClient {
     const response=await this.fetch(ORIGIN+path,{
       method:body===undefined?'GET':'POST',
       redirect:download?'manual':'error',
-      signal:AbortSignal.timeout(download||body!==undefined?120000:20000),
+      signal:AbortSignal.timeout(body!==undefined?SUBMIT_TIMEOUT_MS:download?120000:20000),
       headers:{...(authorized?{Authorization:'Bearer '+this.apiKey}:{}),
         ...(body!==undefined?{'Content-Type':'application/json'}:{}),
         ...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{})},

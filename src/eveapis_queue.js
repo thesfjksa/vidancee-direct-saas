@@ -42,7 +42,7 @@ class EveApisQueue extends VercelQueue {
   }
 
   async recoverInterrupted(db) {
-    await this.recoverVideoSubmissions(db,HOLD);
+    await this.recoverVideoSubmissions(db,HOLD,{staleMinutes:5});
     if(Date.now()<this.nextPaymentRecovery)return;
     this.nextPaymentRecovery=Date.now()+60000;
     // Older workers mislabeled upstream payment rejection as an ambiguous
@@ -87,6 +87,7 @@ class EveApisQueue extends VercelQueue {
     if(!reserved.affectedRows)return;
 
     let id=null,submissionError=null;
+    const dispatchStarted=Date.now();
     try { id=videoReceipt(await client.submit(payload,job.id)); }
     catch(error) {
       id=taskId(error.remoteTaskId);
@@ -110,7 +111,7 @@ class EveApisQueue extends VercelQueue {
     }
 
     if(!id)this.log(job,'submission.unconfirmed',HOLD,{
-      ...videoSubmissionDiagnostic(submissionError),requestId:submissionError?.providerRequestId||null,providerCode:submissionError?.providerCode||null,
+      ...videoSubmissionDiagnostic(submissionError),requestId:submissionError?.providerRequestId||null,providerCode:submissionError?.providerCode||null,elapsedMs:Date.now()-dispatchStarted,
       model:model.providerModelId,idempotencyKey:job.id,
     },'warn');
     await this.saveVideoReceipt(db,job,id,HOLD);

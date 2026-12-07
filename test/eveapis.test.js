@@ -98,6 +98,16 @@ test('the EveAPIs client limits bearer auth to its own gateway',async()=>{
   assert.throws(()=>client.status('../other'),/Invalid video task/);
 });
 
+test('EveAPIs gives the original submit more time than status reads',async t=>{
+  const timeouts=[];
+  const original=AbortSignal.timeout;
+  t.mock.method(AbortSignal,'timeout',ms=>{timeouts.push(ms);return original.call(AbortSignal,ms);});
+  const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({id:'task_123',status:'queued'})});
+  await client.submit({model:'wan-3.0'},'fixture-job');
+  await client.status('task_123');
+  assert.deepEqual(timeouts,[240000,20000]);
+});
+
 test('the EveAPIs queue persists the original receipt, stages delivery and holds ambiguous starts',async()=>{
   const model=find('wan-3.0');
   const options=eveQuote(model,{duration:4,resolution:'480p'});

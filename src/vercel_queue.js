@@ -77,17 +77,17 @@ class VercelQueue {
       OR (media_type='image' AND status='processing' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
     for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null);
   }
-  async recoverVideoSubmissions(db, message, {includeQueued=false}={}) {
-    const stale="status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE)";
+  async recoverVideoSubmissions(db, message, {includeQueued=false,staleMinutes=3}={}) {
+    const stale="status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? MINUTE)";
     const resume=includeQueued?"(status='queued' OR ("+stale+"))":stale;
     // Rows with a durable dispatch marker may already be billable. Resume
     // receipt checks without ever sending a replacement request.
     await db.execute(`UPDATE generations SET status='submitted',updated_at=UTC_TIMESTAMP(),
       error_message=IF(NULLIF(provider_job_id,'') IS NULL,?,NULL)
       WHERE provider=? AND media_type='video' AND refunded_at IS NULL AND provider_operation IS NOT NULL
-      AND ${resume}`,[message,this.provider]);
+      AND ${resume}`,[message,this.provider,staleMinutes]);
     const [unsent]=await db.execute(`SELECT id FROM generations WHERE provider=? AND media_type='video'
-      AND refunded_at IS NULL AND provider_operation IS NULL AND provider_job_id IS NULL AND ${stale} LIMIT 20`,[this.provider]);
+      AND refunded_at IS NULL AND provider_operation IS NULL AND provider_job_id IS NULL AND ${stale} LIMIT 20`,[this.provider,staleMinutes]);
     for(const {id} of unsent){
       if(this.tasks.has(id))continue;
       await this.refund(id,'submit_error','Generation was interrupted. Credits were refunded.',null,
