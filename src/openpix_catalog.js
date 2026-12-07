@@ -30,7 +30,7 @@ const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','seedance-2.5-line-h','m
 const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
-  if(id==='kling-v4.0-flash')return {durations:[5,10,11],resolutions:['720p'],images:10,kling:true};
+  if(id==='kling-v4.0-flash')return {durations:[11],resolutions:['720p'],aspectRatios:['16:9','9:16','1:1'],images:10,kling:true,required:true,defaultDuration:11};
   if(id==='kling-v4.0')return {durations:[5,6],resolutions:['720p'],images:10,kling:true};
   if(id==='kling-v3.0')return {durations:[10],resolutions:['720p'],images:2,kling:true};
   if(id==='kling-v2.6'||id==='kling-v2.1')return {durations:[5,10],resolutions:['720p'],images:1,kling:true,required:id==='kling-v2.1'};
@@ -76,7 +76,7 @@ function mediaModels(pricing,accounts,usdPerCredit){
     }
     return {providerModelId:row.providerModelId,publicModelId:row.id,label:LABELS[row.providerModelId]||row.providerModelId,mediaType:'video',options:{
       catalogVerified:true,adapterSupported:!reason,setupReason:reason,eligibility:{status:accessible?'eligible':'ineligible'},gatewayType:'video',
-      pricing,durations,resolutions,aspectRatios:['16:9','9:16'],defaultDuration:spec?.defaultDuration??(durations.includes(5)?5:durations[0]),defaultResolution:spec?.defaultResolution??resolutions[0],defaultAspectRatio:'16:9',
+      pricing,durations,resolutions,aspectRatios:spec?.aspectRatios||['16:9','9:16'],defaultDuration:spec?.defaultDuration??(durations.includes(5)?5:durations[0]),defaultResolution:spec?.defaultResolution??resolutions[0],defaultAspectRatio:'16:9',
       inputLimits:{text:{max_chars:OPENPIX_PROMPT_CHARS}},referenceCapabilities:refs,
       supportedOperations:[...(spec?.required?[]:['text-to-video']),...(limit?['reference-to-video']:[])],openpix:{...spec,group:row.group,credential:account?.fingerprint,usdPerCredit,accessible}
     }};
@@ -85,11 +85,13 @@ function mediaModels(pricing,accounts,usdPerCredit){
 function mediaRole(model,duration,index,count){
   const spec=model.openpix;
   if(!spec.kling)return 'reference_image';
+  if(model.providerModelId==='kling-v4.0-flash'&&duration!==11)throw Error('Kling 4.0 Flash requires 11 seconds.');
   if((model.providerModelId==='kling-v4.0-flash'&&duration===11)||(model.providerModelId==='kling-v4.0'&&duration===6))return 'reference_image';
   if(count>1&&!(count===2&&['kling-v3.0','kling-v4.0'].includes(model.providerModelId)))throw Error('Select reference-image duration for multiple images.');
   return index===0?'first_frame':'last_frame';
 }
 function validateMode(model,duration,count){
+  if(model.providerModelId==='kling-v4.0-flash'&&duration!==11)throw Error('Kling 4.0 Flash requires 11 seconds.');
   if(model.providerModelId==='MiniMax-H3'&&count>(duration<=8?8:duration<=15?7:9))throw Error('Too many reference images for this duration.');
   if((model.providerModelId==='kling-v4.0-flash'&&duration===11||model.providerModelId==='kling-v4.0'&&duration===6)&&!count)throw Error('This duration requires at least one reference image.');
   if(count)mediaRole(model,duration,count-1,count);
