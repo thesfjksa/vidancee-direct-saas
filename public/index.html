@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
 <script src="/dope-performance.js?v=11"></script>
-<link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-glass2"></head>
+<link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-glass2-fast3"></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -889,7 +889,8 @@ async function logout(){
 }
 
 function syncUser(){
-  $('creditsTop').textContent=Number(me?.credits||0);
+  const balance=String(Number(me?.credits||0));
+  if($('creditsTop').textContent!==balance)$('creditsTop').textContent=balance;
   $('creditBalance').textContent=Number(me?.credits||0);
   $('accountEmail').value=me?.email||'';
   $('accountStatus').value=me?.status||'';
@@ -975,6 +976,7 @@ function go(name){
     const navBox=nav.getBoundingClientRect(),tabBox=activeTab.getBoundingClientRect();
     nav.scrollLeft+=tabBox.left-navBox.left-(navBox.width-tabBox.width)/2;
   }
+  if(name==='create')renderCreateGallery();
   if(name==='images')renderImageGallery();
   if(name==='cartoon')renderCartoonGallery();
   if(name==='upscaler')renderUpscaler();
@@ -2959,11 +2961,12 @@ async function loadGenerations(){
   try{
     const d=await api('/api/generations');
     generations=d.generations;
-    renderCreateGallery();
+    // Keep data fresh for all studios, but render only the visible gallery.
+    if($('create').classList.contains('active'))renderCreateGallery();
     renderVideoTools();
-    renderCartoonGallery();
+    if($('cartoon').classList.contains('active'))renderCartoonGallery();
     if($('upscaler').classList.contains('active'))renderUpscaler();
-    renderLibrary();
+    if($('library').classList.contains('active'))renderLibrary();
   }catch(e){
     if(e.status===401)location.reload();
   }finally{
@@ -2996,12 +2999,18 @@ const lazyVideoObserver='IntersectionObserver' in window?new IntersectionObserve
     lazyVideoObserver.unobserve(video);
     if(video.dataset.src&&!video.getAttribute('src')){video.preload='metadata';video.src=video.dataset.src;}
   });
-},{rootMargin:'400px 0px'}):null;
+},{rootMargin:'100px 0px'}):null;
 function observeLazyVideos(node){
   node.querySelectorAll('video[data-src]').forEach(video=>{
+    // A real poster is enough for a card until the user hovers or opens it.
+    if(video.getAttribute('poster'))return;
     if(lazyVideoObserver)lazyVideoObserver.observe(video);
     else{video.preload='metadata';video.src=video.dataset.src;}
   });
+}
+
+function releaseGalleryObservers(node){
+  if(lazyVideoObserver)node.querySelectorAll('video[data-src]').forEach(video=>lazyVideoObserver.unobserve(video));
 }
 
 function buildJobNode(g){
@@ -3024,6 +3033,7 @@ function updateGallery(containerId,list,emptyMessage,emptySteps){
 
   if(!list.length){
     if(!container.querySelector('.empty') || container.querySelectorAll('.job').length){
+      releaseGalleryObservers(container);
       container.innerHTML=emptyStateHtml(emptyMessage,emptySteps);
     }
     return;
@@ -3047,6 +3057,7 @@ function updateGallery(containerId,list,emptyMessage,emptySteps){
     if(!node || node.dataset.fingerprint!==fingerprint){
       const replacement=buildJobNode(g);
       if(node){
+        releaseGalleryObservers(node);
         node.replaceWith(replacement);
       }else{
         const at=container.children[index]||null;
@@ -3063,7 +3074,7 @@ function updateGallery(containerId,list,emptyMessage,emptySteps){
     existing.delete(id);
   });
 
-  existing.forEach(node=>node.remove());
+  existing.forEach(node=>{releaseGalleryObservers(node);node.remove()});
 }
 
 function renderCreateGallery(){
@@ -3338,7 +3349,7 @@ async function loadImageGenerations(){
   try{
     const d=await api('/api/image-generations');
     imageGenerations=d.generations||[];
-    renderImageGallery();
+    if($('images').classList.contains('active'))renderImageGallery();
   }catch(e){
     if(e.status===401)location.reload();
   }finally{
@@ -3971,7 +3982,7 @@ function jobCard(g){
   if(g.has_video){
     // No browser controls on the card: it plays silently on hover and opens
     // the CMM Tools viewer on click.
-    media='<div class="job-media video-card" style="aspect-ratio:'+aspect+'" onmouseenter="cardVideoHover(this,true)" onmouseleave="cardVideoHover(this,false)"><video muted loop playsinline disablepictureinpicture preload="none" data-src="'+escapeHtml(g.video_url)+'"></video>'+
+    media='<div class="job-media video-card" style="aspect-ratio:'+aspect+'" onmouseenter="cardVideoHover(this,true)" onmouseleave="cardVideoHover(this,false)"><video muted loop playsinline disablepictureinpicture preload="none" data-src="'+escapeHtml(g.video_url)+'"'+(g.has_poster&&g.poster_url?' poster="'+escapeHtml(g.poster_url)+'"':'')+'></video>'+
       '<button type="button" class="video-zoom" data-generation-id="'+escapeHtml(g.id)+'" aria-label="Open video" title="Open video" onclick="openVideoPreview(this.dataset.generationId)">'+
       '<span class="video-play-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg></span></button></div>';
   }else if(g.has_poster){
@@ -4075,9 +4086,9 @@ function openVideoPreview(id){
 
 // Card hover preview (muted) and the CMM Tools viewer controls.
 function cardVideoHover(card,on){
-  if(matchMedia('(hover: none)').matches)return;
+  if(matchMedia('(hover: none), (prefers-reduced-motion: reduce)').matches)return;
   const video=card.querySelector('video');if(!video)return;
-  if(on){if(!video.getAttribute('src')&&video.dataset.src)video.src=video.dataset.src;video.muted=true;video.play().catch(()=>{})}
+  if(on){if(!video.getAttribute('src')&&video.dataset.src){lazyVideoObserver?.unobserve(video);video.src=video.dataset.src;}video.muted=true;video.play().catch(()=>{})}
   else{video.pause();try{video.currentTime=0}catch{}}
 }
 const PLAYER_ICONS={
