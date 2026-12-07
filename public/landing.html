@@ -9,7 +9,7 @@
 <meta property="og:description" content="Create videos, images and voiceovers with CMM Tools.">
 <meta property="og:image" content="https://cmmtools.site/assets/site-art/home-blue-hour.webp">
 <meta property="og:url" content="https://cmmtools.site/">
-<meta name="theme-color" content="#f7fafc">
+<meta name="theme-color" content="#071a2a">
 <link rel="canonical" href="https://cmmtools.site/">
 <link rel="icon" href="/assets/cmmtools-icon.png">
 <link rel="preload" href="/assets/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
@@ -189,6 +189,59 @@ footer{border-top:1px solid var(--line);background:var(--paper)}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition:none!important}
 }
+
+/* Premium creative-suite direction: cinematic navy, restrained teal and editorial media. */
+:root{--bg:#071a2a;--paper:#102638;--ink:#f0f7fa;--muted:#b6c9d5;--line:#294355;--navy:#8de8eb;--deep:#061525;--teal:#8de8eb;--radius:24px;--page:1520px}
+body{background:radial-gradient(ellipse at 80% 0,#12384c 0,transparent 38rem),var(--bg)}
+.topbar{background:#081b2bee;border-color:#263e50}
+.brand img,.footer-brand img{filter:brightness(0) invert(1)}
+.site-nav a,.sign-in{color:#d2e1ea}
+.button.primary{background:var(--teal);color:#082733}
+.button.primary:hover,.button.light:hover{background:#b5f6f5}
+.button.outline{background:#122c3e;border-color:#426476;color:#d9f5f6}
+.button.outline:hover,.mobile-nav a:hover{background:#1b3b4e}
+.mobile-nav nav{background:#122c3e;border-color:#426476}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline-color:var(--teal)}
+.hero-panel{min-height:clamp(500px,44vw,660px);border:1px solid #365165;box-shadow:0 30px 80px #0004}
+.hero-panel::after{background:linear-gradient(90deg,#061525fa 0%,#071a2bea 30%,#071a2b72 55%,#071a2b0d 90%),linear-gradient(0deg,#06182bd4,transparent 28%)}
+.hero-copy{width:min(100%,740px)}
+.hero h1{font-weight:730;font-size:clamp(3.2rem,6.7vw,6.6rem);letter-spacing:-.075em}
+.eyebrow{display:block;font-size:.72rem;font-weight:690;text-transform:uppercase;letter-spacing:.16em;color:var(--teal);margin:0 0 12px}
+.hero-copy .eyebrow{margin-bottom:20px}
+.hero-copy .hero-meta{margin-top:24px;font-size:.78rem;letter-spacing:.035em;color:#bad2dd}
+.section-heading>div>p{margin:8px 0 0;color:var(--muted);font-size:.95rem}
+.section{padding-block:clamp(36px,5.3vw,72px)}
+.feature-card,.clip-card{background:#102638;border-color:#2a4659;box-shadow:0 8px 24px #0002}
+.feature-card:hover,.clip-card:hover{border-color:#81dce2;box-shadow:0 14px 36px #0004}
+.feature-art{aspect-ratio:16/10}
+.feature-body{padding-block:21px 24px}
+.feature-body .arrow{background:#1c4050;color:#a0eff0}
+.utility{background:#0e2434;border-color:#2a4659}
+.utility:hover{background:#17384b}
+.utility img{background:#eaf7f9}
+.showcase{padding-top:0}
+.clip-frame{aspect-ratio:16/11}
+.clip-card:first-child .clip-frame{background:#092235}
+.clip-name{color:#e5f1f5;padding:14px 16px}
+.clip-play{border:1px solid #c0e5ef66;background:#071a2bcf}
+.workflow{background:#0b2031;border-color:#294355}
+.steps{counter-reset:cmm-step}
+.steps li{background:#132d40;border-color:#2d495b;counter-increment:cmm-step}
+.steps li::before{content:"0" counter(cmm-step);font-size:.72rem;color:var(--teal);font-weight:700;letter-spacing:.1em}
+.pricing{border:1px solid #365c6f;background:linear-gradient(110deg,#0c273b,#103c52 66%,#14545c)}
+footer{background:#081b2b;border-color:#294355}
+.model-discovery{padding-top:0}
+.model-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.model-link{position:relative;display:flex;flex-direction:column;min-width:0;min-height:164px;padding:24px 54px 24px 24px;border:1px solid #345264;border-radius:18px;background:radial-gradient(ellipse at 100% 0,#1a4051,transparent 80%),#112a3c}
+.model-link:hover{border-color:var(--teal);background:#17394b}
+.model-link strong{font-size:1.25rem;letter-spacing:-.035em;margin-bottom:5px}
+.model-link span:not(.arrow){color:var(--muted);font-size:.9rem;max-width:48ch}
+.model-link .arrow{position:absolute;right:24px;top:27px;color:var(--teal)}
+.model-link small{font-size:.72rem;color:var(--teal);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:14px}
+@media(min-width:1050px){.feature-grid{grid-template-columns:1.35fr 1fr 1fr}.feature-art{aspect-ratio:auto;flex:1;min-height:220px}.feature-card:first-child .feature-art{min-height:270px}.feature-art img{height:100%;min-height:100%;object-fit:cover}}
+@media(max-width:720px){.hero-panel{min-height:510px}.hero-panel::after{background:linear-gradient(0deg,#071a2b 8%,#071a2bea 43%,#071a2b40 80%,transparent)}.hero h1{font-size:clamp(2.8rem,10vw,4.35rem)}.hero-copy .hero-meta{margin-top:14px}.model-grid{grid-template-columns:1fr}.model-link{min-height:0;padding:20px 44px 20px 20px}.model-link .arrow{right:20px;top:23px}}
+@media(max-width:480px){.hero-panel{min-height:480px}.hero-copy .eyebrow{margin-bottom:12px}.hero-copy{padding-bottom:55px}}
+
 </style>
 </head>
 <body>
@@ -226,12 +279,14 @@ footer{border-top:1px solid var(--line);background:var(--paper)}
       <img class="hero-image" src="/assets/site-art/home-blue-hour.webp" alt="" width="1800" height="750" fetchpriority="high">
       <video class="hero-motion" data-src="/assets/showcase/rooftops-at-dusk.mp4" muted loop playsinline preload="none" aria-hidden="true"></video>
       <div class="hero-copy">
+        <span class="eyebrow">The all-in-one AI creative studio</span>
         <h1 id="hero-title">Make what you imagine.</h1>
         <p>Create AI videos, images and voiceovers in one studio. Start with a prompt or bring your own reference.</p>
         <div class="hero-actions">
           <a class="button light" href="/app?signup=1">Start creating <span class="arrow" aria-hidden="true"></span></a>
           <a class="button on-dark" href="#studios">Explore studios</a>
         </div>
+        <p class="hero-meta">Video · Image · Voice · Creative tools</p>
       </div>
       <button class="button on-dark motion-toggle" type="button" hidden>Play background video</button>
     </div>
@@ -239,7 +294,7 @@ footer{border-top:1px solid var(--line);background:var(--paper)}
 
   <section class="wrap section" id="studios" aria-labelledby="studios-title">
     <div class="section-heading">
-      <h2 id="studios-title">Explore the studios</h2>
+      <div><span class="eyebrow">Your creative toolkit</span><h2 id="studios-title">Explore the studios</h2><p>Choose the right workspace for your next idea.</p></div>
       <a class="text-link" href="#how">How it works <span class="arrow" aria-hidden="true"></span></a>
     </div>
     <div class="feature-grid">
@@ -273,7 +328,7 @@ footer{border-top:1px solid var(--line);background:var(--paper)}
   </section>
 
   <section class="wrap section showcase" id="showcase" aria-labelledby="showcase-title">
-    <div class="section-heading"><h2 id="showcase-title">Made with CMM Tools</h2></div>
+    <div class="section-heading"><div><span class="eyebrow">Creative showcase</span><h2 id="showcase-title">Made with CMM Tools</h2><p>Explore a collection of motion, worlds and visual storytelling.</p></div></div>
     <div class="showcase-grid">
       <button class="clip-card" type="button" data-clip="rooftops-at-dusk">
         <span class="clip-frame"><img src="/assets/showcase/rooftops-at-dusk.webp" alt="" loading="lazy"><span class="clip-play" aria-hidden="true"></span></span>
@@ -340,6 +395,14 @@ footer{border-top:1px solid var(--line);background:var(--paper)}
       </div>
       <video controls playsinline preload="none" aria-label="Silent video preview"></video>
     </dialog>
+  </section>
+
+  <section class="wrap section model-discovery" id="models" aria-labelledby="models-title">
+    <div class="section-heading"><div><span class="eyebrow">Your model, your workflow</span><h2 id="models-title">Create on your terms.</h2><p>Compare video generation costs, then choose the model that fits your project.</p></div><a class="text-link" href="/compare">Compare video models <span class="arrow" aria-hidden="true"></span></a></div>
+    <div class="model-grid">
+      <a class="model-link" href="/app"><small>Fixed price</small><strong>Predictable cost per video</strong><span>Explore fixed-price video options in the studio and see the credit cost before generating.</span><span class="arrow" aria-hidden="true"></span></a>
+      <a class="model-link" href="/app"><small>Per second</small><strong>Flexible duration-based cost</strong><span>Choose a supported duration and resolution, and review the calculated credit cost before you submit.</span><span class="arrow" aria-hidden="true"></span></a>
+    </div>
   </section>
 
   <section class="workflow section" id="how" aria-labelledby="workflow-title">
