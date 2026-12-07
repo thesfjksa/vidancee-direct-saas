@@ -649,7 +649,34 @@ class GenerationWorker {
       await db.execute('UPDATE generations SET provider_operation=?, updated_at=UTC_TIMESTAMP() WHERE id=?',
         [JSON.stringify({ ...operation, editQuoteApprovedAt: Date.now() }), job.id]);
     }
-    const result = await this.vgenv.generateVideo(params);
+    // Do not repeat preflight after ambiguous creation: recover the original
+    // idempotent request instead of allowing a later quote to block recovery.
+    const diagnostic = { model:params.model,tier:params.tier,duration:params.duration,
+      resolution:params.resolution,aspectRatio:params.aspectRatio,
+      images:referenceImageUrls.length,audios:referenceAudioAssetIds.length,video:Boolean(referenceVideoAssetId) };
+    if (!long && !videoEdit && params.model !== 'base' && !savedOperation.videoSubmissionUncertainAt &&
+        typeof this.vgenv.quoteVideo === 'function') {
+      logActivity({ category:'provider',event:'job.preflight_started',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Checking V3 model access and configuration (no generation charge).',details:diagnostic });
+      try {
+        const quote = await this.vgenv.quoteVideo(params);
+        logActivity({ category:'provider',event:'job.preflight_passed',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Provider quote accepted.',details:{...diagnostic,...quote} });
+      } catch (error) {
+        error.recoveryStage = 'video.quote';
+        const status=Number(error.statusCode);
+        // A definitive preflight refusal is safe to refund; a temporary quote
+        // outage alone is not proof that creation will fail.
+        if ([400,401,402,403,413,422].includes(status)) throw error;
+        logActivity({ level:'warn',category:'provider',event:'job.preflight_unavailable',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Quote unavailable; continuing to creation.',details:errorDetails(error) });
+      }
+    }
+    logActivity({category:'provider',event:'job.provider_request_started',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Starting video creation request.',details:diagnostic});
+    let result;
+    try {
+      result = await this.vgenv.generateVideo(params);
+    } catch(error) {
+      error.recoveryStage = error.recoveryStage || 'video.create';
+      throw error;
+    }
 
     try {
       await db.execute(
@@ -660,6 +687,7 @@ class GenerationWorker {
       if (videoEdit) error.videoEditSubmissionUncertain = true;
       else if (long) error.longVideoSubmissionUncertain = true;
       else error.videoSubmissionUncertain = true;
+      error.recoveryStage = 'video.save_receipt';
       throw error;
     }
   }
@@ -889,10 +917,12 @@ class GenerationWorker {
 
   // Sends one queued MiniMax H3 job to vgenv; a refusal refunds it.
   async submitVideoJob(db, job, count) {
+    logActivity({category:'provider',event:'job.preparing_submission',userId:job.user_id,generationId:job.id,provider:'vgenv',message:'Preparing generation settings and references.',details:{model:job.model,duration:job.duration,resolution:job.resolution,mode:job.mode,aspectRatio:job.aspect_ratio,imageCount:count}});
     try {
       await this.submitVgenv(db, job, count);
       logActivity({ category: 'provider', event: 'job.submitted', userId: job.user_id, generationId: job.id, provider: 'vgenv', message: 'Sent to vgenv (' + job.model + ', ' + job.duration + 's)' });
     } catch (error) {
+      error.recoveryStage = error.recoveryStage || 'video.local_preparation';
       console.error('Generation submission failed for', job.id, error);
       logActivity({ level: 'error', category: 'provider', event: 'job.submit_failed', userId: job.user_id, generationId: job.id, provider: 'vgenv', message: error.message, details: errorDetails(error) });
       // Leave the reservation in place. Stale recovery can replay the same
