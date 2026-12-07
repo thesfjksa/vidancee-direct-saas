@@ -593,7 +593,7 @@ async function createGenerationForUser(userId, input, options = {}) {
 
   logActivity({ category: 'generation', event: 'video.created', userId, generationId: id, provider,
     message: model + ' · ' + duration + 's · ' + (resolution || 'default') + ' · ' + aspectRatio + ' · ' + cost + ' credits',
-    details: { prompt: String(input.prompt || '').slice(0, 500), options: options.generationOptions || null } });
+    details: { prompt: String(input.prompt || '').slice(0, 500), clientDevice: options.generationOptions?.clientDevice || null, options: options.generationOptions || null } });
   const [rows] = await db.execute('SELECT * FROM generations WHERE id = ?', [id]);
   return serializeGeneration(rows[0]);
 }
