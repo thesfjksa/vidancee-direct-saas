@@ -166,11 +166,11 @@ body:has(.hero-panel) .workflow{background:linear-gradient(120deg,#0e2838,#122e4
 #auth .auth-side{background:var(--glass-canvas)}
 #auth .auth-card{background:var(--glass-light);border:1px solid #fff;border-radius:24px;padding:clamp(22px,3vw,36px);width:min(440px,100%);box-shadow:var(--glass-shadow)}
 #auth .auth-card .logo{margin-bottom:24px}
-/* Shared action sheen keeps existing semantic colors, active states and disabled states.
-   Use background-image instead of replacing the button background-color. */
-:is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content,.docs-sidebar) button:not(.image-preview-trigger):not(.video-play-badge):not(.avatar):not(.upgrade-btn):not(.generate):not(.vt-generate):not(.main-nav button):not(.tabs button):not(.filter-btn):not(.job-action):not(.model-picker-close):not(.credit-pill),
+/* Shared action sheen preserves existing gradients, semantic colors and disabled states.
+   Inset highlights avoid replacing backgrounds of specialized controls. */
+:is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content,.docs-sidebar) button:not(.image-preview-trigger):not(.video-play-badge):not(.cmm-player-btn):not(.cmm-player-big):not(.remove-reference):not(.drag-reference):not(.video-reference-remove):not(.custom-select-option):not(.mention-option):not(.video-model-favorite):not(.avatar):not(.upgrade-btn):not(.generate):not(.vt-generate):not(.main-nav button):not(.tabs button):not(.filter-btn):not(.job-action):not(.model-picker-close):not(.credit-pill),
 :is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content) :is(a.btn,a.button){
- background-image:var(--glass-button-sheen);box-shadow:inset 0 1px 0 #ffffff80,0 3px 7px #16435b13
+ box-shadow:inset 0 1px 0 #ffffff80,0 3px 7px #16435b13
 }
 :is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content) :is(.btn.primary,.btn:not(.secondary):not(.neutral):not(.danger),button.primary,a.button.primary):not(:disabled){
  background:var(--glass-blue);color:#fff;border-color:#246b8b;box-shadow:inset 0 1px 0 #ffffff70,0 5px 14px #00457429
@@ -229,3 +229,23 @@ body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){backgr
 }
 @media(prefers-reduced-motion:reduce){body:has(.hero-panel) *,#shell *,#adminApp *{transition:none!important;animation:none!important}}
 @media(forced-colors:active){#shell button,#adminApp button,#auth button,body:has(.hero-panel) .button{border:1px solid ButtonText;box-shadow:none}#shell .main-nav button.active,#adminApp .tabs button.active{outline:2px solid Highlight}}
+
+/* Detailed controls and account surfaces. Preserve semantic state colors and native media controls. */
+#shell .plan-card:not(.plan-contact){background:var(--glass-light);border-color:#fff;border-radius:18px;box-shadow:var(--glass-shadow)}
+#shell .plan-card.featured{border-color:#008c9e;box-shadow:inset 0 1px 0 #fff,0 0 0 1px #008c9e,0 12px 30px #00557718}
+#shell .plan-card.plan-contact{background:linear-gradient(145deg,#2a728d,#004574 55%,#0a5868);box-shadow:var(--glass-dark-shadow);border-color:#7aafc5}
+#shell .plan-card.plan-contact a.plan-action{background:var(--glass-button-light);color:#004574;border-color:#fff}
+#shell :is(.custom-select-option.selected,.upscale-source-btn.selected){background:linear-gradient(145deg,#eafcfc,#d2eef1);color:#005c70}
+#shell :is(.upscale-source-btn:not(.selected),.cmm-dialog-cancel,.generated-image-reuse){background:var(--glass-button-light)}
+#shell .cmm-dialog-ok:not(.danger){background:var(--glass-blue);color:#fff}
+#shell .cmm-dialog-ok.danger{background:linear-gradient(145deg,#d74e41,#b83227);color:#fff}
+#shell .job-action.delete{background:transparent;box-shadow:none}
+#shell .job-action.delete:hover{background:var(--danger-bg)}
+#adminApp button.danger{background:linear-gradient(145deg,#fff8f9,#f9e0e4);color:#9e263b;border-color:#efcdd3}
+#adminApp button.danger:hover{background:#ffe1e7}
+#adminApp :is(button.secondary,.icon-btn,.chip:not(.active),.seg button:not(.active)){background:var(--glass-button-light)}
+#adminApp>.top button.secondary{background:linear-gradient(145deg,#527b8e,#25485c)}
+:is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content) :is(.btn.primary,.btn:not(.secondary):not(.neutral):not(.danger),button.primary,a.button.primary):not(:disabled):hover{background:linear-gradient(155deg,#3486aa,#0b6087 46%,#004574);color:#fff}
+#shell .plan-card.plan-contact a.plan-action:hover{background:#fff;color:#004574}
+#shell .topnav .upgrade-btn:hover{background:linear-gradient(155deg,#edffff,#a9f1f2,#7ed7df)}
+@media(max-width:480px){body:has(.hero-panel) .hero-copy{padding:20px 16px 42px}body:has(.hero-panel) .hero-panel{min-height:550px}}
