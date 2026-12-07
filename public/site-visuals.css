@@ -57,3 +57,58 @@
 #adminApp .top .cmm-glyph{width:16px;height:16px}
 @media(max-width:700px){#adminApp .tabs button{gap:5px}#adminApp .tabs .cmm-glyph{width:14px;height:14px}.cmm-admin-badge{width:38px;height:38px}}
 @media(prefers-reduced-motion:reduce){.doc-card{transition:none}.doc-card:hover{transform:none}}
+
+
+/* Premium suite design layer. Keep functional selectors, layout breakpoints and
+   generation logic intact; use dark chrome with neutral, high-contrast work surfaces. */
+:root{--cmm-night:#081b2b;--cmm-night-raised:#132d40;--cmm-aqua:#8de8eb;--cmm-edge:#d8e4eb;--cmm-shadow:0 8px 26px rgba(12,45,67,.065)}
+#shell{background:linear-gradient(155deg,#e7f0f4 0,#f4f7fa 29rem,#f4f7fa 100%);min-height:100dvh}
+#shell .topnav{background:var(--cmm-night);border-bottom-color:#2a4356;box-shadow:0 3px 18px #071b2b18}
+#shell .topnav .brand-logo{filter:brightness(0) invert(1)}
+#shell .studio-tabs{background:#102739;border-color:#30495a}
+#shell .main-nav button,#shell .main-nav button svg,#shell .main-nav>a.extension-download,#shell .main-nav>a.extension-download:visited,#shell .main-nav>a.extension-download svg{color:#c4d5df}
+#shell .main-nav button:hover,#shell .main-nav>a.extension-download:hover,#shell .main-nav>a.extension-download:visited:hover{background:#233f52;color:#fff}
+#shell .main-nav button.active{background:#245365;color:#fff;box-shadow:inset 0 0 0 1px #477485}
+#shell .main-nav button.active svg{color:var(--cmm-aqua)}
+#shell .main-nav>button.active{border-color:#477485}
+#shell .credit-pill{background:#132d40;border-color:#365466;color:#d4e3ec;box-shadow:none}
+#shell .credit-pill strong,#shell .credit-pill svg{color:var(--cmm-aqua)}
+#shell .upgrade-btn{background:var(--cmm-aqua);color:#092a37;border:1px solid var(--cmm-aqua);font-weight:700;box-shadow:none}
+#shell .upgrade-btn:hover{background:#b5f6f5;color:#092a37}
+#shell .avatar{box-shadow:0 0 0 2px #081b2b,0 0 0 3px #4a7286;background:#23516b}
+#shell .avatar:hover{box-shadow:0 0 0 2px #081b2b,0 0 0 4px #8de8eb}
+#shell .creator,#shell .job,#shell .card,#shell .vt-panel{border-color:var(--cmm-edge);border-radius:18px;box-shadow:var(--cmm-shadow)}
+#shell .creator-head{background:linear-gradient(130deg,#f1f9fa,#fff 80%)}
+#shell .creator-head strong{font-size:17px;letter-spacing:-.035em}
+#shell .creator-head .sub{line-height:1.45}
+#shell .creator-footer{background:#f5f9fb}
+#shell .creator-footer .cost-row strong{font-size:16px;font-weight:720}
+#shell .generate,#shell .vt-generate{border-radius:12px;background:linear-gradient(110deg,#004574,#07566c);box-shadow:0 5px 14px #00457424}
+#shell .generate:focus-visible,#shell .vt-generate:focus-visible{outline:3px solid #007f94;outline-offset:3px}
+#shell .job:hover{border-color:#8ab8c8;box-shadow:0 12px 30px #173c5416}
+#shell .job-media{background:#e4edf2}
+#shell .job-body{padding:16px}
+#shell .job-title{letter-spacing:-.02em}
+#shell .empty{background:radial-gradient(ellipse at 50% 0,#e5f4f7,transparent 70%),#fff;border:1px dashed #a8c2d0;border-radius:18px}
+#shell .page-head h1{font-size:clamp(1.5rem,2.3vw,2rem);font-weight:730;letter-spacing:-.045em}
+#shell .page-head{border-bottom-color:#d1e0e8}
+#shell .model-picker-head strong{font-size:19px;letter-spacing:-.035em}
+#shell .model-picker-icon,#shell .model-picker-group-icon{border-radius:12px}
+#shell .model-picker-price-value{font-variant-numeric:tabular-nums}
+#auth .auth-visual{background:linear-gradient(160deg,#061a2cdd 2%,#082b41b3 55%,#083c4de6),url('/assets/site-art/home-blue-hour.webp') center/cover}
+#auth .auth-visual::before,#auth .auth-visual::after{opacity:.32}
+#auth .auth-visual .studio-eyebrow{color:var(--cmm-aqua)}
+#auth .auth-card h2{font-weight:730;letter-spacing:-.045em}
+#auth .auth-side{background:linear-gradient(155deg,#f0f7fa,#fff 55%)}
+.page-hero:has(.cmm-hero-content){background:linear-gradient(120deg,#e7f4f8,#f4f9fb 65%,#e5f3f6)}
+.page-hero .cmm-hero-content h1,.cmm-dev-hero h1,.docs-hero h1{letter-spacing:-.05em}
+#pricing .cmm-plan-glyph{border:1px solid #cde7ef}
+.developer-main .card,.doc-card{border-radius:16px;box-shadow:var(--cmm-shadow)}
+.cmm-dev-hero,.docs-hero.cmm-has-art{border-bottom:1px solid #d6e5ec}
+#adminApp .top .brand{letter-spacing:-.035em}
+#adminApp .tabs button:focus-visible{outline:2px solid #007f94;outline-offset:2px}
+#adminApp #overview>.grid>.card{border-radius:16px;box-shadow:var(--cmm-shadow)}
+@media(min-width:1400px){#shell .create-layout{gap:24px}#shell .app-shell{padding-top:24px}}
+@media(max-width:1200px){#shell .main-nav{border-top-color:#294355}}
+@media(max-width:680px){#shell .creator,#shell .job,#shell .card,#shell .vt-panel,#shell .empty{border-radius:14px}#shell .creator-head strong{font-size:16px}#shell .job-body{padding:13px}}
+@media(prefers-reduced-motion:reduce){#shell .job:hover{transform:none}}
