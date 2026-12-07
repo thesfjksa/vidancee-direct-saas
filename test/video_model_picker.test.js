@@ -79,7 +79,7 @@ test('video cards show the minimum user credit rate for per-second models',()=>{
   vm.runInContext(studio.slice(begin,end),ctx);
   assert.equal(ctx.pickerCreditText({id:'api888_metered',dynamicCost:true,billingMode:'per_second',billingRateCredits:42.25,
     durations:[{seconds:5},{seconds:15}],defaultResolution:'720p'}),
-    'Per second · Min 42.25 credits/sec · 5–15s · 720p');
+    'Per second · Min 42.25 credits/sec · From 211.25 credits · 5s · 720p');
   assert.equal(ctx.pickerCreditText({id:'api888_per_request',dynamicCost:true,billingMode:'per_request',billingRateCredits:360,
     durations:[{seconds:5},{seconds:30}],defaultResolution:'720p'}),
     'Constant price · 360 credits/video · Up to 30s · 720p');
@@ -177,8 +177,9 @@ test('flat-price label is withheld when extreme durations have different costs',
   const result=await ctx.pickerQuote({id:'variable',billingMode:'per_request',dynamicCost:true,
     defaultResolution:'1080p',durations:[{seconds:5},{seconds:10},{seconds:15}]});
   assert.equal(result.badge,'Per video · varies');
-  assert.equal(result.amount,'From 100 credits/video');
-  assert.equal(result.detail,'5–15s · 1080p');
+  assert.equal(result.amount,'200 credits/video');
+  assert.equal(result.detail,'15s · 1080p');
+  assert.equal(result.startCost,100);
 });
 test('single-duration fixed-price model is labeled fixed, not multiple-duration constant',()=>{
   const begin=studio.indexOf('function pickerCreditNumber(');

@@ -1146,8 +1146,35 @@ function pickerSupportedSeconds(m,resolution=null){
   const entries=selected?.durations||m?.durations||[];
   return [...new Set(entries.map(d=>Number(d.seconds)).filter(n=>Number.isFinite(n)&&n>0))].sort((a,b)=>a-b);
 }
-function pickerResolution(m){
-  return m?.defaultResolution||m?.resolutions?.[0]?.id||'';
+function pickerResolutionRank(value){
+  const id=String(value||'').trim().toLowerCase();
+  if(id==='sd')return 480;
+  if(id==='hd')return 720;
+  if(id==='fhd'||id==='full hd')return 1080;
+  if(id==='uhd')return 2160;
+  const k=id.match(/^(\d+(?:\.\d+)?)k$/);
+  if(k)return Number(k[1])*540;
+  const p=id.match(/^(\d+)p?$/);
+  if(p)return Number(p[1]);
+  const pixels=id.match(/^(\d+)\s*[x×]\s*(\d+)$/);
+  return pixels?Math.min(Number(pixels[1]),Number(pixels[2])):null;
+}
+function pickerCompareResolution(a,b){
+  const x=pickerResolutionRank(a),y=pickerResolutionRank(b);
+  return x===null||y===null?0:x-y;
+}
+function pickerResolution(m,category=pickerBillingCategory(m)){
+  const ids=(m?.resolutions||[]).map(r=>r.id).filter(Boolean);
+  const ranked=ids.filter(id=>pickerResolutionRank(id)!==null).sort(pickerCompareResolution);
+  if(category==='per_video'&&ranked.length)return ranked.at(-1);
+  if(category==='per_second'&&ranked.length)return ranked[0];
+  return m?.defaultResolution||ids[0]||'';
+}
+function pickerMaxSettings(a,b){
+  return pickerCompareResolution(a.resolution,b.resolution)||a.duration-b.duration;
+}
+function pickerMinRate(a,b){
+  return Math.abs(a.rate-b.rate)>0.000001?a.rate-b.rate:pickerCompareResolution(a.resolution,b.resolution)||a.duration-b.duration;
 }
 function pickerSecondsLabel(seconds){
   if(seconds.length===0)return 'Duration varies';
@@ -1164,8 +1191,9 @@ function pickerCreditSummary(m){
   const max=seconds.at(-1),context=resolution||'Default resolution';
   const rate=Number(m.billingRateCredits),category=pickerBillingCategory(m);
   if(category==='per_second'&&rate>0){
-    const shortest=Math.min(...(m.resolutions?.length?m.resolutions.flatMap(r=>pickerSupportedSeconds(m,r.id)):seconds));
-    return pickerSummary('Per second','Min '+pickerCreditNumber(rate)+' credits/sec',pickerSecondsLabel(seconds)+' · '+context,Number.isFinite(shortest)?rate*shortest:null,rate);
+    const shortest=seconds[0];
+    const start=shortest?rate*shortest:null;
+    return pickerSummary('Per second','Min '+pickerCreditNumber(rate)+' credits/sec',(shortest?'From '+pickerCreditNumber(start)+' credits · '+shortest+'s · ':'')+context,start,rate);
   }
   if(category==='per_video'&&rate>0)
     return pickerSummary(seconds.length>1?'Constant price':'Fixed price',pickerCreditNumber(rate)+' credits/video',
@@ -1173,15 +1201,23 @@ function pickerCreditSummary(m){
   const prices=pickerCreditRows(m);
   if(!m.dynamicCost&&prices.length){
     const cheapest=prices.reduce((a,b)=>b.cost<a.cost?b:a);
+    if(category==='per_video'){
+      const best=prices.map(row=>({...row,duration:row.seconds})).sort((a,b)=>pickerMaxSettings(b,a))[0];
+      const atResolution=prices.filter(row=>row.resolution===best.resolution);
+      const flat=atResolution.every(row=>Math.abs(row.cost-best.cost)<0.001);
+      const badge=flat?(atResolution.length>1?'Constant price':'Fixed price'):'Per video · varies';
+      return pickerSummary(badge,pickerCreditNumber(best.cost)+' credits/video',
+        (flat&&atResolution.length>1?'Up to ':'')+best.seconds+'s · '+(best.resolution||context),cheapest.cost,best.cost);
+    }
     const sameRes=prices.filter(row=>row.resolution===cheapest.resolution);
     const flatAtResolution=sameRes.length>1&&sameRes.every(row=>Math.abs(row.cost-cheapest.cost)<0.001);
     const details=cheapest.resolution||context;
     if(category==='per_second'){
       const priced=prices.filter(row=>row.seconds>0);
       if(priced.length){
-        const minRate=priced.reduce((a,b)=>b.cost/b.seconds<a.cost/a.seconds?b:a);
-        return pickerSummary('Per second','Min '+pickerCreditNumber(minRate.cost/minRate.seconds)+' credits/sec',
-          'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.seconds+'s · '+details,cheapest.cost,minRate.cost/minRate.seconds);
+        const minRate=priced.map(row=>({...row,duration:row.seconds,rate:row.cost/row.seconds})).sort(pickerMinRate)[0];
+        return pickerSummary('Per second','Min '+pickerCreditNumber(minRate.rate)+' credits/sec',
+          'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.seconds+'s · '+(cheapest.resolution||context),cheapest.cost,minRate.rate);
       }
     }
     const unit=category==='per_video'||flatAtResolution||sameRes.length===1?' credits/video':' credits';
@@ -1249,7 +1285,7 @@ async function pickerQuote(m){
       }catch{}
     }
     if(!candidates.length)return pickerSummary('Per second','Price unavailable');
-    const cheapest=candidates.reduce((a,b)=>b.rate<a.rate?b:a);
+    const cheapest=candidates.sort(pickerMinRate)[0];
     return pickerSummary('Per second','Min '+pickerCreditNumber(cheapest.rate)+' credits/sec',
       'From '+pickerCreditNumber(cheapest.cost)+' credits · '+cheapest.duration+'s · '+(cheapest.resolution||displayResolution),Math.min(...candidates.map(c=>c.cost)),cheapest.rate);
   }
@@ -1266,18 +1302,17 @@ async function pickerQuote(m){
         let b=a;
         if(last>first)b=Number((await fetchQuote({...body,resolution:res.id||'',duration:last})).cost);
         if(!(b>0))continue;
-        candidates.push({cost:Math.min(a,b),first,last,flat:Math.abs(a-b)<0.001,resolution:res.id||displayResolution});
+        candidates.push({cost:b,startCost:Math.min(a,b),first,last,duration:last,flat:Math.abs(a-b)<0.001,resolution:res.id||displayResolution});
       }catch{}
     }
     if(!candidates.length)return pickerSummary('Per video','Price unavailable');
-    const best=candidates.reduce((a,b)=>b.cost<a.cost?b:a);
-    // Per-video metadata does not imply a constant price for all durations.
+    const best=candidates.sort((a,b)=>pickerMaxSettings(b,a))[0];
+    // Advertise the actual price at maximum settings, not the cheapest tier's price.
     const flat=m.billingMode==='per_request'&&best.flat;
     const badge=flat?(best.first===best.last?'Fixed price':'Constant price'):'Per video · varies';
-    const different=candidates.some(x=>Math.abs(x.cost-best.cost)>0.001);
-    const detail=flat&&best.last>best.first?'Up to '+best.last+'s':pickerSecondsLabel(best.first===best.last?[best.first]:[best.first,best.last]);
-    return pickerSummary(badge,(!flat||different?'From ':'')+pickerCreditNumber(best.cost)+' credits/video',
-      detail+' · '+best.resolution,best.cost,best.cost);
+    const detail=(flat&&best.last>best.first?'Up to ':'')+best.last+'s';
+    return pickerSummary(badge,pickerCreditNumber(best.cost)+' credits/video',
+      detail+' · '+best.resolution,Math.min(...candidates.map(x=>x.startCost)),best.cost);
   }
   try{
     const first=await fetchQuote(body);
