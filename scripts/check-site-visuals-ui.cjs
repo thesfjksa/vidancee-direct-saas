@@ -26,6 +26,11 @@ const out=join(process.cwd(),'artifacts','site-visuals');
   await tab.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(url.origin!==origin)return route.abort();
+   if(url.pathname==='/api/price-examples')return route.fulfill({json:{
+    video:[{name:'Example video model',seconds:11,resolution:'720p',credits:120}],
+    image:[{name:'Example image model',credits:20}],
+    perSecond:[{name:'Example Seedance model',minSeconds:5,maxSeconds:5,minCredits:50,maxCredits:50,perSecondFrom:10,perSecondTo:10}],
+   }});
    if(url.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[],plans:[],generations:[],user:null,stats:{},pricing:[]}});
    const mapping=pages.find(([,uri])=>uri===url.pathname);
    const file=mapping?join(root,mapping[2]):join(root,url.pathname.replace(/^\//,''));
@@ -52,6 +57,14 @@ const out=join(process.cwd(),'artifacts','site-visuals');
     assert(visuals.every(img=>img.ok),name+' has a broken visual: '+JSON.stringify(visuals.filter(img=>!img.ok)));
     const doc=await tab.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
     assert(doc.scroll<=doc.width+3,name+' '+mode+' horizontal overflow '+JSON.stringify(doc));
+    if(name==='pricing'){
+     const prices=tab.locator('#credits');
+     await prices.getByText('Example video model',{exact:true}).waitFor();
+     await prices.getByText('Example Seedance model',{exact:true}).waitFor();
+     assert.equal(await prices.getByText('Example image model',{exact:true}).count(),0);
+     assert.equal(await prices.locator('table').count(),2);
+     assert.equal(await tab.locator('.plan-compare').count(),1);
+    }
     if(name==='landing'){
      assert.equal(await tab.locator('.hero-image').getAttribute('fetchpriority'),'high');
      assert.equal(await tab.locator('.hero-motion').getAttribute('src'),null,'reduced motion skips background download');
