@@ -1065,7 +1065,11 @@ async function referenceVideoLimit(id){
 
 // Video Studio and Cartoon Studio submissions (the website and the Claude connector).
 async function submitVideoGeneration(user,body,req=null,apiRequest=null){
-  const createVideo=(userId,input,options={})=>createGenerationForUser(userId,input,{...options,apiRequest});
+  // Record only a coarse device class for operational diagnostics, not the raw UA.
+  const ua=String(req?.headers?.['user-agent']||'');
+  const clientDevice=apiRequest?'api':!ua?null:/iPad|Android(?!.*Mobile)/i.test(ua)?'tablet':/Mobile|iPhone|Android/i.test(ua)?'mobile':'desktop';
+  const createVideo=(userId,input,options={})=>createGenerationForUser(userId,input,{...options,apiRequest,
+    ...(clientDevice?{generationOptions:{...options.generationOptions,clientDevice}}:{})});
   // Preview hints are for /api/model-cost only; a job is priced from its files.
   if(body&&typeof body==='object'){delete body.previewVideoSeconds;delete body.previewHasReferences;delete body.previewEveReferences;}
   const providerSettings=await getProviderSettings();
@@ -3614,6 +3618,8 @@ const server=http.createServer(async (req,res)=>{
           user_id:Number(row.user_id),
           // Admin sees the source's own message (customers get it without vendor names).
           error_message:row.error_message,
+          submissionDiagnostics:(()=>{try{return require('./src/activity_log.js').redact(JSON.parse(row.provider_operation||'{}')?.submissionFailure||null);}catch{return null;}})(),
+          clientDevice:(()=>{try{const d=JSON.parse(row.generation_options||'{}')?.clientDevice;return ['mobile','tablet','desktop','api'].includes(d)?d:null;}catch{return null;}})(),
           user_email:row.email,
           provider:row.provider,
           media_type:row.media_type || 'video',

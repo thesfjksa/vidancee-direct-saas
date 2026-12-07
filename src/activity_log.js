@@ -97,7 +97,7 @@ async function listActivity(db, { limit = 200, beforeId, sinceMinutes, level, ca
   if (provider) { where.push('a.provider = ?'); args.push(String(provider)); }
   if (generationId) { where.push('a.generation_id = ?'); args.push(String(generationId)); }
   if (userId) { where.push('a.user_id = ?'); args.push(Number(userId)); }
-  if (q) { where.push('(a.message LIKE ? OR a.event LIKE ? OR a.details LIKE ? OR a.provider LIKE ? OR a.generation_id LIKE ?)'); const like = '%' + String(q).slice(0, 100) + '%'; args.push(like, like, like, like, like); }
+  if (q) { where.push('(a.message LIKE ? OR a.event LIKE ? OR a.details LIKE ? OR a.provider LIKE ? OR a.generation_id LIKE ? OR u.email LIKE ?)'); const like = '%' + String(q).slice(0, 100) + '%'; args.push(like, like, like, like, like, like); }
   const n = Math.min(1000, Math.max(1, Number(limit) || 200));
   const [rows] = await db.query(
     `SELECT a.id,a.created_at,a.service,a.level,a.category,a.event,a.user_id,u.email,a.generation_id,a.provider,a.message,a.details
@@ -122,8 +122,8 @@ async function listActivity(db, { limit = 200, beforeId, sinceMinutes, level, ca
     if (generationId) { filter.push('g.id=?'); values.push(String(generationId)); }
     if (userId) { filter.push('g.user_id=?'); values.push(Number(userId)); }
     if (q) {
-      filter.push("(g.id LIKE ? OR g.provider LIKE ? OR g.model LIKE ? OR g.error_message LIKE ? OR 'job.failure_record_recovered' LIKE ?)");
-      const like='%'+String(q).slice(0,100)+'%'; values.push(like,like,like,like,like);
+      filter.push("(g.id LIKE ? OR g.provider LIKE ? OR g.model LIKE ? OR g.error_message LIKE ? OR 'job.failure_record_recovered' LIKE ? OR u.email LIKE ? OR g.status LIKE ?)");
+      const like='%'+String(q).slice(0,100)+'%'; values.push(like,like,like,like,like,like,like);
     }
     const [missing] = await db.query(`SELECT g.id,g.user_id,u.email,g.provider,g.model,g.status,g.duration,g.resolution,g.provider_job_id,g.error_message,g.refunded_at,g.provider_operation,COALESCE(g.completed_at,g.updated_at) AS failed_at
       FROM generations g LEFT JOIN users u ON u.id=g.user_id WHERE ${filter.join(' AND ')}

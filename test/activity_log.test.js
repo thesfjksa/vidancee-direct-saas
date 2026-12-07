@@ -64,6 +64,17 @@ test('recovered entries do not interfere with numeric cursor pagination', async 
 });
 test('diagnostics redact bearer credentials and remain valid JSON when truncated', () => {
   assert.equal(log.redact('Authorization: Bearer abc123'), 'Authorization: Bearer ***');
-  const large=Array.from({length:20},()=> 'x'.repeat(3000));
+  const large=Array.from({length:20},()=> 'x '.repeat(1500));
   assert.equal(JSON.parse(log.serializeDetails(large)).truncated,true);
+});
+
+test('Activity search includes customer email and generation status in recovered failures', async () => {
+  const calls=[];
+  const db={query:async(sql,args)=>{calls.push({sql,args});return [[]];}};
+  await log.listActivity(db,{q:'customer@example.test'});
+  assert.match(calls[0].sql,/u.email LIKE/);
+  assert.match(calls[1].sql,/u.email LIKE/);
+  assert.match(calls[1].sql,/g.status LIKE/);
+  assert.equal(calls[0].args.length,6);
+  assert.equal(calls[1].args.length,7);
 });
