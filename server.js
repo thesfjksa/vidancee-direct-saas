@@ -228,7 +228,7 @@ const { applyWanCap } = require('./src/wan_pricing.js');
 const { submissionFailover, isOutOfCredits } = require('./src/image_failover.js');
 const { argoVideoView, wanVideoView, quoteArgoVideo, falReady } = require('./src/argo_hd.js');
 const { isGatewayModel, mediaModels, quoteGateway, validateReferences, mp4Seconds } = require('./src/vercel_models.js');
-const { serveVideoOutput } = require('./src/video_outputs.js');
+const { serveVideoOutput, byteRange } = require('./src/video_outputs.js');
 const { sendVideoBackup } = require('./src/video_backup.js');
 const { configuredStorage, keyFromMarker, redirectToObject, storageConfiguration, saveStorageSettings, SETTINGS: STORAGE_SETTINGS } = require('./src/object_storage.js');
 const {GoogleDriveStore,configuredDrive,driveConfiguration,driveIdFromMarker,authUrl,exchangeCode,oauthConfig,validateOAuthClient,OAUTH_ID_SETTING,OAUTH_SECRET_SETTING}=require('./src/google_drive.js');
@@ -248,6 +248,11 @@ const {
 const { renderAdminPage, renderStudioPage } = require('./src/page_assets.js');
 const customerPage = renderStudioPage();
 const landingPage = fs.readFileSync(path.join(__dirname, 'public', 'landing.html'), 'utf8');
+const showcaseClips = [
+  'rooftops-at-dusk','across-the-snow','rainy-street','rainforest-adventure','through-the-forest',
+  'winter-sleigh-ride','mall-visit','courtyard','birthday-surprise','into-the-whiteout',
+  'footprints-in-snow','alpine-traverse','above-the-field',
+];
 const pricingPage = fs.readFileSync(path.join(__dirname, 'public', 'pricing.html'), 'utf8');
 const comparePage = fs.readFileSync(path.join(__dirname, 'public', 'compare.html'), 'utf8');
 // Visitors who are not signed in see the landing page at /; the studio is at /app.
@@ -1528,6 +1533,11 @@ const server=http.createServer(async (req,res)=>{
     for (const artName of ['video','image','cartoon','voice','upscale','video-tools','library','developer','credits','glyphs']) {
       studioAssets['/assets/site-art/'+artName+'.svg']=['assets/site-art/'+artName+'.svg','image/svg+xml'];
     }
+    for (const clip of showcaseClips) {
+      const name='assets/showcase/'+clip;
+      studioAssets['/'+name+'.webp']=[name+'.webp','image/webp'];
+      studioAssets['/'+name+'.mp4']=[name+'.mp4','video/mp4'];
+    }
     // MCP Apps client for the CMM Tools card in Claude, loaded from Claude's
     // sandbox origin as a module script (needs CORS).
     if ((req.method==='GET'||req.method==='HEAD') && routePath==='/vendor/mcp-ext-apps-1.7.5.js') {
@@ -1538,7 +1548,25 @@ const server=http.createServer(async (req,res)=>{
     }
     if ((req.method==='GET'||req.method==='HEAD') && studioAssets[routePath]) {
       const [file,contentType]=studioAssets[routePath];
-      const data=fs.readFileSync(path.join(__dirname,'public',file));
+      const filename=path.join(__dirname,'public',file);
+      if(contentType==='video/mp4') {
+        const {size}=await fs.promises.stat(filename);
+        const range=byteRange(req.headers.range,size);
+        if(!range){
+          res.writeHead(416,{'content-range':'bytes */'+size,'accept-ranges':'bytes'});
+          return res.end();
+        }
+        const headers={'content-type':contentType,'content-length':range.end-range.start+1,
+          'accept-ranges':'bytes','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'};
+        if(range.partial)headers['content-range']='bytes '+range.start+'-'+range.end+'/'+size;
+        res.writeHead(range.partial?206:200,headers);
+        if(req.method==='HEAD')return res.end();
+        await pipeline(fs.createReadStream(filename,{start:range.start,end:range.end}),res).catch(()=>{
+          if(!res.destroyed)res.destroy();
+        });
+        return;
+      }
+      const data=fs.readFileSync(filename);
       res.writeHead(200,{'content-type':contentType,'content-length':data.length,'cache-control':'public, max-age=3600','x-content-type-options':'nosniff'});
       return res.end(req.method==='HEAD'?undefined:data);
     }

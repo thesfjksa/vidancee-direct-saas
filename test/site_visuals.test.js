@@ -81,10 +81,11 @@ test('HTTP routes serve the homepage and local artwork with correct MIME types',
  const server=require('../server.js');
  t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));});
  if(!server.listening)await once(server,'listening');
- const get=uri=>new Promise((resolve,reject)=>{
-  http.get({host:'127.0.0.1',port:server.address().port,path:uri,headers:{host:'cmmtools.site'}},res=>{
-   const body=[];res.on('data',c=>body.push(c));res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],body:Buffer.concat(body)}));
-  }).on('error',reject);
+ const get=(uri,{method='GET',headers={}}={})=>new Promise((resolve,reject)=>{
+  const req=http.request({host:'127.0.0.1',port:server.address().port,path:uri,method,headers:{host:'cmmtools.site',...headers}},res=>{
+   const body=[];res.on('data',c=>body.push(c));res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],headers:res.headers,body:Buffer.concat(body)}));
+  });
+  req.on('error',reject);req.end();
  });
  for(const name of [...artNames,'glyphs']){
   const r=await get('/assets/site-art/'+name+'.svg');
@@ -101,6 +102,22 @@ test('HTTP routes serve the homepage and local artwork with correct MIME types',
   assert.match(r.type,/image\/webp/);
   assert.equal(r.body.toString('ascii',8,12),'WEBP');
  }
+ const clips=[...home.body.toString().matchAll(/data-clip="([\w-]+)"/g)].map(match=>match[1]);
+ assert.equal(new Set(clips).size,13);
+ for(const clip of clips){
+  const poster=await get('/assets/showcase/'+clip+'.webp',{method:'HEAD'});
+  assert.equal(poster.status,200);
+  assert.equal(poster.type,'image/webp');
+  const uri='/assets/showcase/'+clip+'.mp4';
+  const video=await get(uri,{headers:{range:'bytes=0-31'}});
+  assert.equal(video.status,206);
+  assert.equal(video.type,'video/mp4');
+  assert.match(video.headers['content-range'],/^bytes 0-31\/\d+$/);
+  assert.equal(video.body.length,32);
+  assert.equal(video.body.toString('ascii',4,8),'ftyp');
+ }
+ const invalid=await get('/assets/showcase/rooftops-at-dusk.mp4',{headers:{range:'bytes=999999999-'}});
+ assert.equal(invalid.status,416);
  const css=await get('/site-visuals.css?v=20261123-visuals1');
  assert.equal(css.status,200);assert.match(css.type,/text\/css/);
  assert.match(css.body.toString(),/cmm-marketing-hero/);
