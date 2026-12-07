@@ -47,7 +47,7 @@ test('picker sorts successful models by latency without changing their native in
   await new Promise(setImmediate);
   assert.deepEqual(root.children, [fastest, ready, zero, mini, noStats, api888, empty]);
   assert.match(zero.metric.innerHTML, /Having Turbulence/);
-  assert.match(ready.metric.innerHTML, /Taking longer/);
+  assert.match(ready.metric.innerHTML, /taking longer/);
   assert.equal(fastest.metric.innerHTML, '');
   assert.equal(mini.metric.innerHTML, '');
   assert.match(window.dopePerformanceMarkup('wxksai_zero'), /0\.00% success/);
@@ -83,10 +83,10 @@ test('model selector warnings use strict thresholds, preserve unknowns and show 
   });
   await new Promise(setImmediate);
   const markup=id=>window.modelPerformanceMarkup('latest_'+id,true);
-  assert.match(markup('slow'),/Taking longer.*Having Turbulence/);
-  for(const id of ['boundary','unknown','fast','missing'])assert.doesNotMatch(markup(id),/Taking longer|Having Turbulence/);
+  assert.match(markup('slow'),/taking longer.*Having Turbulence/);
+  for(const id of ['boundary','unknown','fast','missing'])assert.doesNotMatch(markup(id),/taking longer|Having Turbulence/);
   assert.match(markup('zero'),/Having Turbulence/);
-  assert.doesNotMatch(markup('zero'),/Taking longer/);
+  assert.doesNotMatch(markup('zero'),/taking longer/);
   for(const id of ['slow','boundary','unknown','zero','fast','missing'])assert.doesNotMatch(markup(id),/P95|Success|%|Loading|No data|performance-heading/);
   assert.match(window.modelPerformanceMarkup('latest_slow'),/59\.99% success/);
 });
