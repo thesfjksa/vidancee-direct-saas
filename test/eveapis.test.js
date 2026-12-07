@@ -406,3 +406,38 @@ test('verified EveAPIs Mini survives the retired model filter and appears under 
     for(const duration of [4,15])
       assert.equal(selectEveRoute(fixed.id,[mini],{duration,resolution}).quote.sourceCny,.5);
 });
+
+test('Seedance 2.5 Lines V and L import separately with reference-aware quotes',()=>{
+  const {eveSourcePrice,eveFamilyContains,selectEveRoute}=require('../src/eveapis_models');
+  const v='seedance-2-5-second-line-v',l='seedance-2-5-second-line-l';
+  const vExpr='u("resolution") == "480p" ? tier("480p", u("seconds") * 0.036986301369863014) : (u("resolution") == "720p" ? tier("720p", u("seconds") * 0.045205479452054795) : (u("resolution") == "1080p" ? (u("has_reference_video") == true ? tier("1080p-ref", u("seconds") * 0.176712328767123288) : tier("1080p", u("seconds") * 0.108219178082191781)) : (u("has_reference_video") == true ? tier("4k-ref", u("seconds") * 0.479452054794520548) : tier("4k", u("seconds") * 0.29726027397260274))))';
+  const lExpr='u("resolution") == "480p" ? tier("480p", u("seconds") * 0.03561643835616438) : u("resolution") == "720p" ? tier("720p", u("seconds") * 0.063013698630136986) : u("resolution") == "1080p" ? tier("1080p", u("seconds") * 0.13013698630136986) : tier("4k", u("seconds") * 0.27397260273972603)';
+  const live={...pricing,data:[pricingRow(v,vExpr),pricingRow(l,lExpr)]};
+  const ids={data:[{id:v},{id:l}]};
+  const routes=modelRows(ids,live,KEY).map(r=>serializeProviderModel({provider:'eveapis',provider_model_id:r.providerModelId,public_model_id:r.publicModelId,media_type:r.mediaType,label:r.label,enabled:1,available:1,options_json:JSON.stringify(r.options)}));
+  const lineV=routes.find(m=>m.providerModelId===v),lineL=routes.find(m=>m.providerModelId===l);
+  assert.equal(routes.length,2);
+  for(const m of routes){
+    assert.equal(eveFamilyContains('final_family_seedance_2_5_per_second',m.publicModelId),true);
+    assert.equal(eveFamilyContains('final_family_seedance_2_5_fixed',m.publicModelId),false);
+    assert.equal(m.referenceCapabilities.video.max,10);
+  }
+  for(const [resolution,base,withVideo] of [['480p',1.35,1.35],['720p',1.65,1.65],['1080p',3.95,6.45],['4k',10.85,17.5]]){
+    const input={duration:5,resolution};
+    const quote=eveQuote(lineV,{...input,videos:[videoSeconds(3)]});
+    assert.equal(eveQuote(lineV,input).sourceCny,base);
+    assert.equal(quote.sourceCny,withVideo);
+    assert.equal(eveQuote(lineV,{...input,previewVideoSeconds:[3]},{forQuote:true}).sourceCny,withVideo);
+    assert.equal(eveSourcePrice(lineV,quote,quote.referenceSeconds),withVideo);
+  }
+  assert.equal(eveQuote(lineL,{duration:5,resolution:'720p',videos:[videoSeconds(3)]}).sourceCny,2.3);
+  assert.throws(()=>eveQuote(lineL,{duration:5,resolution:'1080p',videos:[videoSeconds(3)]}),/480p or 720p/);
+  assert.throws(()=>eveQuote(lineL,{duration:5,resolution:'4k',previewVideoSeconds:[3]},{forQuote:true}),/480p or 720p/);
+  assert.equal(selectEveRoute('final_family_seedance_2_5_per_second',routes,{duration:5,resolution:'4k',previewVideoSeconds:[3]},{forQuote:true}).model.providerModelId,v);
+  const url='https://example.com/ref.mp4';
+  const options={duration:5,resolution:'1080p',aspectRatio:'16:9',prompt:'motion',referenceSeconds:3};
+  assert.deepEqual(evePayload(lineV,options,[{mimeType:'video/mp4',url}]),{model:v,prompt:'motion',resolution:'1080p',duration:5,ratio:'16:9',generate_audio:true,reference_assets:[{media_type:'video',url,role:'reference'}]});
+  assert.throws(()=>evePayload(lineV,{...options,referenceSeconds:0},[{mimeType:'video/mp4',url}]),/selection changed/);
+  assert.equal(modelRows({data:[{id:v}]},{...live,data:[pricingRow(v,vExpr+'+u("input_seconds")')]},KEY).length,0);
+  assert.equal(modelRows({data:[{id:l}]},live,KEY).length,1);
+});
