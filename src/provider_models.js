@@ -316,7 +316,8 @@ async function listProviderModels(provider, { mediaType = '', enabledOnly = fals
     `SELECT * FROM provider_models WHERE ${clauses.join(' AND ')} ORDER BY media_type, label, id`,
     params,
   );
-  return rows.filter(row=>provider!=='api888'||isListedApi888Model(row.provider_model_id))
+  return rows.filter(row=>(provider!=='api888'||isListedApi888Model(row.provider_model_id))&&
+    (provider!=='eveapis'||require('./eveapis_models').isListedEveModel(row.provider_model_id)))
     .map(row => serializeProviderModel(row));
 }
 

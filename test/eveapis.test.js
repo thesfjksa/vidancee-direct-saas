@@ -14,8 +14,10 @@ const pricingRow=(id,billing_expr)=>({
 });
 const pricing={success:true,group_ratio:{default:1},data:[
   pricingRow('seedance_2_0_mini','tier("video", u("videos") * 0.0684931506849315)'),
-  pricingRow('seedance-2-5-flash-second-line-l','u("resolution") == "480p" ? tier("480p", u("seconds") * 0.019863013698630137) : tier("720p", u("seconds") * 0.03561643835616438)'),
-  pricingRow('wan-3.0','u("resolution") == "480p" ? tier("480p", u("videos") * 0.34246575342465753) : tier("720p", u("videos") * 0.41095890410958904)'),
+  pricingRow('seedance-2-5-second-line-v','u("resolution") == "480p" ? tier("480p", u("seconds") * 0.036986301369863014) : (u("resolution") == "720p" ? tier("720p", u("seconds") * 0.045205479452054795) : (u("resolution") == "1080p" ? (u("has_reference_video") == true ? tier("1080p-ref", u("seconds") * 0.176712328767123288) : tier("1080p", u("seconds") * 0.108219178082191781)) : (u("has_reference_video") == true ? tier("4k-ref", u("seconds") * 0.479452054794520548) : tier("4k", u("seconds") * 0.29726027397260274))))'),
+  pricingRow('seedance-2-5-request-line-y','u("resolution") == "480p" ? tier("480p", u("videos") * 0.6164383561643836) : tier("720p", u("videos") * 0.7534246575342466)'),
+  pricingRow('seedance-2-0-second-line-s','u("resolution") == "480p" ? tier("480p", u("seconds") * 0.01643835616438356) : u("resolution") == "720p" ? tier("720p", u("seconds") * 0.030136986301369864) : u("resolution") == "1080p" ? tier("1080p", u("seconds") * 0.0821917808219178) : tier("4k", u("seconds") * 0.1917808219178082)'),
+  pricingRow('seedance_2_0_fast','tier("video", u("videos") * 0.10958904109589042)'),
   pricingRow('wan3-second','u("resolution") == "480P" ? tier("480P", u("seconds") * 0.02054794520547945) : u("resolution") == "720P" ? tier("720P", u("seconds") * 0.027397260273972602) : tier("1080P", u("seconds") * 0.047945205479452055)'),
 ]};
 const account={data:pricing.data.map(m=>({id:m.model_name}))};
@@ -46,30 +48,31 @@ test('EveAPIs only imports routes returned by the saved account with supported p
 
 test('EveAPIs quotes match clips, output seconds and billed reference seconds',()=>{
   const mini=find('seedance_2_0_mini');
-  const flash=find('seedance-2-5-flash-second-line-l');
+  const flash=find('seedance-2-5-second-line-v');
   const wan=find('wan3-second');
   assert.equal(eveQuote(mini,{duration:15,resolution:'720p'}).cost,480);
-  assert.equal(eveQuote(flash,{duration:5,resolution:'480p'}).sourceCny,0.725);
+  assert.equal(eveQuote(flash,{duration:5,resolution:'480p'}).sourceCny,1.35);
   assert.equal(eveQuote(wan,{duration:5,resolution:'1080p',videos:[videoSeconds(3.1)]}).sourceCny,3.15);
   assert.equal(eveQuote(wan,{duration:5,resolution:'1080p',previewVideoSeconds:[3.1]},{forQuote:true}).sourceCny,3.15);
   assert.equal(eveQuote(wan,{duration:5,resolution:'1080p',previewVideoSeconds:[3.1]}).sourceCny,1.75);
   assert.throws(()=>eveQuote(wan,{duration:25,videos:[videoSeconds(6)]}),/combined/);
   assert.throws(()=>eveQuote(mini,{duration:15,videos:[videoSeconds(3)]}),/Unsupported video/);
-  assert.throws(()=>eveQuote(find('wan-3.0'),{duration:3,images:[image],referenceOrder:[{role:'end_image'}]}),/start frame/);
+  assert.throws(()=>eveQuote(find('wan3-second'),{duration:3,images:[image],referenceOrder:[{role:'end_image'}]}),/start frame/);
 });
 
-test('EveAPIs keeps signed assets, field style and frame roles specific to the model',()=>{
-  const flash=find('seedance-2-5-flash-second-line-l');
-  const wan=find('wan-3.0');
+test('EveAPIs uses exact provider-specific payload fields',()=>{
+  const v=find('seedance-2-5-second-line-v'),y=find('seedance-2-5-request-line-y'),s=find('seedance-2-0-second-line-s'),wan=find('wan3-second');
   const url='https://cmmtools.example/provider-media/abc/0?sig=fixture';
+  const ref={mimeType:'image/png',url};
   const options={duration:5,resolution:'720p',aspectRatio:'9:16',prompt:'A sunrise'};
-  assert.deepEqual(evePayload(flash,options,[{mimeType:'image/png',url}]),{
-    model:'seedance-2-5-flash-second-line-l',seconds:5,resolution:'720p',aspect_ratio:'9:16',prompt:'A sunrise',
-    reference_assets:[{media_type:'image',url,role:'reference'}],
-  });
-  assert.equal(evePayload(wan,options,[{mimeType:'image/png',url,role:'start_image'}]).first_frame_image,url);
-  assert.deepEqual(evePayload(wan,options,[{mimeType:'image/png',url}]).reference_images,[url]);
-  assert.throws(()=>evePayload(wan,options,[{mimeType:'image/png',url:'http://cmmtools.example/a.png'}]),/HTTPS/);
+  assert.deepEqual(evePayload(v,options,[ref]),{model:v.providerModelId,prompt:'A sunrise',duration:5,resolution:'720p',ratio:'9:16',generate_audio:true,reference_assets:[{media_type:'image',url,role:'reference'}]});
+  for(const model of [y,s]){
+    assert.equal(evePayload(model,options,[{...ref,role:'start_image'}]).first_frame_image,url);
+    assert.deepEqual(evePayload(model,options,[ref]).reference_images,[url]);
+  }
+  assert.deepEqual(evePayload(wan,options,[ref]),{model:'wan3-second',prompt:'A sunrise',duration:5,resolution:'720P',ratio:'9:16',media:[{type:'reference_image',url}]});
+  assert.deepEqual(evePayload(wan,options,[{...ref,role:'start_image'}]).media,[{type:'first_frame',url}]);
+  assert.throws(()=>evePayload(wan,options,[{...ref,url:'http://example.com/a.png'}]),/HTTPS/);
 });
 
 test('the EveAPIs client limits bearer auth to its own gateway',async()=>{
@@ -87,9 +90,9 @@ test('the EveAPIs client limits bearer auth to its own gateway',async()=>{
     assert.equal(opts.Authorization,undefined);
     return {body:'stream'};
   }});
-  assert.equal((await client.catalog()).length,4);
+  assert.equal((await client.catalog()).length,6);
   assert.deepEqual(await client.tokenQuota(),{keyAvailable:2.5,keyUsed:14.7,unlimitedKey:false,accountAvailable:17.2});
-  await client.submit({model:'wan-3.0'},'job-fixture');
+  await client.submit({model:'wan3-second'},'job-fixture');
   await client.status('task_123');
   assert.deepEqual(await client.content('task_123',1024),{body:'stream'});
   assert.equal(calls.find(([url])=>url.endsWith('/api/pricing'))[1].headers.Authorization,undefined);
@@ -103,13 +106,13 @@ test('EveAPIs gives the original submit more time than status reads',async t=>{
   const original=AbortSignal.timeout;
   t.mock.method(AbortSignal,'timeout',ms=>{timeouts.push(ms);return original.call(AbortSignal,ms);});
   const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({id:'task_123',status:'queued'})});
-  await client.submit({model:'wan-3.0'},'fixture-job');
+  await client.submit({model:'wan3-second'},'fixture-job');
   await client.status('task_123');
   assert.deepEqual(timeouts,[240000,20000]);
 });
 
 test('the EveAPIs queue persists the original receipt, stages delivery and holds ambiguous starts',async()=>{
-  const model=find('wan-3.0');
+  const model=find('wan3-second');
   const options=eveQuote(model,{duration:4,resolution:'480p'});
   const job={id:'job',model:model.publicModelId,media_type:'video',prompt:'A sunrise',
     generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
@@ -124,7 +127,7 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
   queue.complete=async()=>events.push('completed');
   const client={apiKey:KEY,submit:async (payload,idempotencyKey)=>{
     assert.equal(idempotencyKey,job.id);
-    assert.equal(payload.model,'wan-3.0');
+    assert.equal(payload.model,'wan3-second');
     assert.match(writes[0].sql,/SET provider_operation/);
     return {data:{task_id:'task_123'}};
   },status:async id=>({id,status:'completed'}),content:async id=>{
@@ -149,7 +152,7 @@ test('the EveAPIs queue persists the original receipt, stages delivery and holds
 });
 
 test('EveAPIs refunds an HTTP 402 rejection without leaving a submitted job',async()=>{
-  const model=find('wan-3.0'),options=eveQuote(model,{duration:4,resolution:'480p'});
+  const model=find('wan3-second'),options=eveQuote(model,{duration:4,resolution:'480p'});
   const job={id:'job',model:model.publicModelId,media_type:'video',prompt:'A sunrise',
     generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
   const writes=[],refunds=[];
@@ -168,7 +171,7 @@ test('EveAPIs refunds an HTTP 402 rejection without leaving a submitted job',asy
 });
 
 test('a stored payment rejection survives a worker restart after the credit write fails',async()=>{
-  const model=find('wan-3.0'),options=eveQuote(model,{duration:4,resolution:'480p'});
+  const model=find('wan3-second'),options=eveQuote(model,{duration:4,resolution:'480p'});
   const job={id:'job',model:model.publicModelId,media_type:'video',prompt:'A sunrise',status:'submitting',
     generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
   let posts=0,refunds=0;
@@ -262,134 +265,37 @@ test('EveAPIs admin recovery checks the original key and task before attaching a
   assert.equal(refunds,1);
 });
 
-test('recommended cheaper EveAPIs routes use account-verified prices and route-specific references',()=>{
-  const tiered=(unit,rates)=>Object.entries(rates).map(([resolution,rate],i,entries)=>
-    (i<entries.length-1?'u("resolution") == "'+resolution+'" ? ':'')+
-    'tier("'+resolution+'", u("'+unit+'") * '+(rate/7.3)+')').join(' : ');
-  const fixtures=[
-    ['seedance-2-5-second-line-ms','seconds',{'480p':.22,'720p':.30,'1080p':.45,'4k':.60}],
-    ['seedance-2-0-second-line-ms','seconds',{'480p':.17,'720p':.25,'1080p':.32,'4k':.52}],
-    ['seedance-2-0-second-line-s','seconds',{'480p':.12,'720p':.22,'1080p':.60,'4k':1.40}],
-    ['seedance-2-5-flash-second-line-ms','seconds',{'480p':.16,'720p':.24}],
-    ['seedance-2-5-slow-request-line-a','videos',{'480p':3.70,'720p':4.40}],
-    ['seedance-2-0-480p-720p-request-line-i','videos',{'480p':1.50,'720p':1.50}],
-    ['seedance-2-0-mini-second-line-s','seconds',{'480p':.06,'720p':.10}],
-    ['seedance-2-0-mini-second-line-l','seconds',{'480p':.06,'720p':.12}],
-  ];
-  const live={...pricing,data:fixtures.map(([id,unit,rates])=>pricingRow(id,tiered(unit,rates)))};
-  const allowed={data:fixtures.map(([id])=>({id}))};
-  const rows=modelRows(allowed,live,KEY);
-  assert.equal(rows.length,8);
-  assert.equal(new Set(rows.map(row=>row.publicModelId)).size,8);
-  assert.equal(rows.every(row=>row.publicModelId.startsWith('final_')),true);
-  assert.equal(modelRows({data:[]},live,KEY).length,0);
-  const get=id=>{
-    const row=rows.find(row=>row.providerModelId===id);
-    return serializeProviderModel({provider:'eveapis',provider_model_id:row.providerModelId,
-      public_model_id:row.publicModelId,media_type:row.mediaType,label:row.label,
-      enabled:1,available:1,options_json:JSON.stringify(row.options)});
-  };
-  const ms=get('seedance-2-0-second-line-ms');
-  const s=get('seedance-2-0-second-line-s');
-  const mini=get('seedance-2-0-mini-second-line-s');
-  assert.equal(eveQuote(ms,{duration:10,resolution:'4k',videos:[videoSeconds(3)]}).sourceCny,5.2);
-  assert.equal(eveQuote(s,{duration:10,resolution:'480p',videos:[videoSeconds(3)]}).sourceCny,1.56);
-  assert.throws(()=>eveQuote(ms,{duration:10,videos:[videoSeconds(1)]}),/at least 2/);
-  assert.throws(()=>eveQuote(ms,{duration:10,videos:[videoSeconds(8),videoSeconds(8)]}),/up to 15/);
-  assert.equal(eveQuote(mini,{duration:5,resolution:'480p'}).sourceCny,.3);
-  assert.throws(()=>eveQuote(mini,{duration:5,videos:[videoSeconds(3)]}),/Unsupported video/);
-  assert.throws(()=>eveQuote(mini,{duration:5,previewVideoSeconds:[3]},{forQuote:true}),/Unsupported video/);
-  assert.equal(eveQuote(get('seedance-2-5-slow-request-line-a'),{duration:20,resolution:'480p'}).sourceCny,3.7);
-  assert.equal(eveQuote(get('seedance-2-0-480p-720p-request-line-i'),{duration:10,resolution:'720p'}).sourceCny,1.5);
-  const options={duration:5,resolution:'720p',aspectRatio:'16:9',prompt:'A sunrise'};
-  const ref={mimeType:'image/png',url:'https://example.com/img.png'};
-  assert.deepEqual(evePayload(ms,options,[ref]).reference_images,[ref.url]);
-  assert.equal(evePayload(s,options,[{...ref,role:'start_image'}]).first_frame_image,ref.url);
-  assert.throws(()=>evePayload(ms,options,[{...ref,role:'start_image'}]),/Choose either/);
-});
-
-test('Final groups routes into six public aliases and selects a single compatible quoted route',()=>{
-  const {groupEveCatalog,selectEveRoute,isEveFamily,eveFamilyContains}=require('../src/eveapis_models');
-  const mk=(model)=>({id:model.publicModelId,label:model.label,capabilities:model.referenceCapabilities,
-    resolutions:model.resolutions.map(id=>({id,durations:model.durations.map(seconds=>({seconds}))})),
-    aspectRatios:model.aspectRatios,promptMaxChars:20000});
-  const grouped=groupEveCatalog(models.map(mk));
-  assert.deepEqual(grouped.map(m=>m.id),['final_family_seedance_2_5_flash','final_family_seedance_2_0_mini','final_family_wan']);
-  assert.equal(grouped.find(m=>m.id==='final_family_wan').routeCount,2);
-  assert.equal(isEveFamily('final_family_wan'),true);
-  assert.equal(eveFamilyContains('final_family_wan','final_seedance_2_0_mini'),false);
-  const fixed=selectEveRoute('final_family_wan',models,{duration:30,resolution:'480p'});
-  assert.equal(fixed.model.providerModelId,'wan-3.0');
-  const second=selectEveRoute('final_family_wan',models,{duration:5,resolution:'1080p',videos:[videoSeconds(3.1)]});
-  assert.equal(second.model.providerModelId,'wan3-second');
-  assert.equal(second.quote.sourceCny,3.15);
-  assert.equal(selectEveRoute('final_family_wan',models,{duration:5,resolution:'1080p',previewVideoSeconds:[3.1]},{forQuote:true}).quote.sourceCny,3.15);
-  assert.throws(()=>selectEveRoute('final_family_seedance_2_0_mini',models,{duration:5,resolution:'720p',previewVideoSeconds:[3]},{forQuote:true}),/No available route/);
-});
-
-test('Final billing tabs publish only matching route capabilities and pin billing through routing',()=>{
-  const {groupEveCatalog,selectEveRoute,eveFamilyContains}=require('../src/eveapis_models');
-  const routes=models.map(model=>({id:model.publicModelId,label:model.label,capabilities:model.referenceCapabilities,
-    resolutions:model.resolutions.map(id=>({id,durations:model.durations.map(seconds=>({seconds}))})),
-    aspectRatios:model.aspectRatios,promptMaxChars:20000}));
-  const groups=groupEveCatalog(routes,{splitBilling:true});
-  const fixed=groups.find(g=>g.id==='final_family_wan_fixed');
-  const seconds=groups.find(g=>g.id==='final_family_wan_per_second');
-  assert.equal(fixed.billingMode,'per_request');
-  assert.equal(seconds.billingMode,'per_second');
-  assert.equal(fixed.billingTab,'fixed');
-  assert.equal(seconds.billingTab,'per_second');
-  assert.equal(fixed.resolutions.some(r=>r.id==='1080p'),false);
-  assert.equal(seconds.resolutions.some(r=>r.id==='1080p'),true);
-  assert.equal(groups.some(g=>g.id==='final_family_seedance_2_5_flash_fixed'),false);
-  assert.equal(groups.some(g=>g.id==='final_family_seedance_2_0_mini_per_second'),false);
-  assert.equal(eveFamilyContains(fixed.id,'final_wan_3_0_per_second'),false);
-  assert.equal(eveFamilyContains(seconds.id,'final_wan_3_0'),false);
-  assert.equal(selectEveRoute(fixed.id,models,{duration:5,resolution:'480p'}).quote.sourceCny,2.5);
-  assert.equal(selectEveRoute(seconds.id,models,{duration:5,resolution:'480p'}).quote.sourceCny,.75);
-  assert.equal(selectEveRoute(seconds.id,models,{duration:30,resolution:'480p'}).model.providerModelId,'wan3-second');
-  assert.throws(()=>selectEveRoute(fixed.id,models,{duration:5,resolution:'1080p'}),/No available route/);
-});
-
-test('full Seedance 2.5 remains a per-second family without the MS route',()=>{
-  const {groupEveCatalog,selectEveRoute,eveFamilyContains}=require('../src/eveapis_models');
+test('exactly six approved models import and stale or unapproved routes cannot appear or dispatch',()=>{
+  const {MODELS,groupEveCatalog,selectEveRoute,isEveModel,freshEveModel}=require('../src/eveapis_models');
   const {publicVideoModel}=require('../src/provider_models');
-  const rates=[
-    ['seedance-2-5-second-line-s',{'480p':.24,'720p':.46,'1080p':.95}],
-    ['seedance-2-5-second-line-l',{'480p':.26,'720p':.46,'1080p':.95,'4k':2}],
-    ['seedance-2-5-second-line-cc',{'480p':.24,'720p':.32,'1080p':.52,'4k':3.2}],
-  ];
-  const rows=rates.map(([id,values])=>pricingRow(id,Object.entries(values).map(([res,rate],i,a)=>
-    (i<a.length-1?'u("resolution") == "'+res+'" ? ':'')+
-    'tier("'+res+'", u("seconds") * '+(rate/7.3)+')').join(' : ')));
-  const live={...pricing,data:[...pricing.data,...rows]};
-  const catalog=modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY)
-    .map(r=>serializeProviderModel({provider:'eveapis',provider_model_id:r.providerModelId,
-      public_model_id:r.publicModelId,media_type:r.mediaType,label:r.label,enabled:1,available:1,options_json:JSON.stringify(r.options)}));
-  const grouped=groupEveCatalog(catalog.map(publicVideoModel),{splitBilling:true});
-  const family=grouped.find(r=>r.id==='final_family_seedance_2_5_per_second');
-  assert.equal(family.routeCount,3);
-  assert.equal(family.capabilities.video.supported,true);
-  assert.ok(family.resolutions.some(r=>r.id==='4k'));
-  assert.ok(grouped.some(r=>r.id==='final_family_seedance_2_5_flash_per_second'));
-  assert.equal(eveFamilyContains(family.id,'final_seedance_2_5_flash'),false);
-  assert.equal(selectEveRoute(family.id,catalog,{duration:10,resolution:'720p'}).model.providerModelId,'seedance-2-5-second-line-cc');
-  const withVideo=selectEveRoute(family.id,catalog,{duration:30,resolution:'480p',videos:[videoSeconds(20)]});
-  assert.equal(withVideo.model.providerModelId,'seedance-2-5-second-line-cc');
-  assert.equal(withVideo.quote.sourceCny,7.2);
-  const cc=catalog.find(m=>m.providerModelId==='seedance-2-5-second-line-cc');
-  const ccOnly=groupEveCatalog([publicVideoModel(cc)],{splitBilling:true})[0];
-  assert.equal(ccOnly.capabilities.video.supported,true);
-  assert.equal(ccOnly.capabilities.video.max,10);
-  assert.equal(ccOnly.capabilities.audio.needsImage,true);
-  assert.equal(selectEveRoute(ccOnly.id,[cc],{duration:5,resolution:'720p',previewVideoSeconds:[3]},{forQuote:true}).quote.sourceCny,1.6);
-  assert.equal(selectEveRoute(ccOnly.id,[cc],{duration:5,resolution:'720p',videos:[videoSeconds(3)]}).quote.sourceCny,1.6);
-  assert.throws(()=>selectEveRoute(ccOnly.id,[cc],{duration:5,resolution:'720p',previewEveReferences:{imageRoles:[],audioCount:1}},{forQuote:true}),/No available route/);
-  assert.equal(selectEveRoute(family.id,catalog,{duration:5,resolution:'4k',videos:[videoSeconds(3)]}).model.providerModelId,'seedance-2-5-second-line-cc');
-  const opts={duration:5,resolution:'720p',aspectRatio:'16:9',prompt:'motion'};
-  assert.deepEqual(evePayload(cc,opts,[{mimeType:'video/mp4',url:'https://example.com/motion.mp4'}]).reference_videos,['https://example.com/motion.mp4']);
-  const invalid={...live,data:live.data.map(row=>row.model_name===cc.providerModelId?{...row,billing_expr:row.billing_expr+'+u("input_seconds")'}:row)};
-  assert.equal(modelRows({data:[{id:cc.providerModelId}]},invalid,KEY).length,0);
+  const retired=pricingRow('seedance-2-5-flash-second-line-l','tier("video", u("seconds") * 0.1)');
+  const live={...pricing,data:[...pricing.data,retired]};
+  assert.deepEqual(modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY).map(r=>r.providerModelId).sort(),pricing.data.map(r=>r.model_name).sort());
+  assert.equal(MODELS.length,6);
+  const stale={...find('seedance-2-5-second-line-v'),publicModelId:'final_seedance_2_5_l',providerModelId:'seedance-2-5-second-line-l'};
+  assert.equal(isEveModel(stale.publicModelId),false);
+  assert.equal(freshEveModel(stale,KEY),false);
+  const grouped=groupEveCatalog([...models,stale].map(publicVideoModel),{splitBilling:true});
+  assert.equal(grouped.length,6);
+  assert.equal(grouped.filter(g=>g.billingTab==='fixed').length,3);
+  assert.equal(grouped.filter(g=>g.billingTab==='per_second').length,3);
+  assert.ok(grouped.every(g=>g.routeCount===1));
+  const fixed=grouped.find(g=>g.id==='final_family_seedance_2_5_fixed');
+  const per=grouped.find(g=>g.id==='final_family_seedance_2_5_per_second');
+  assert.equal(fixed.capabilities.video.supported,false);
+  assert.equal(fixed.capabilities.audio.max,10);
+  assert.equal(per.capabilities.video.max,10);
+  assert.equal(selectEveRoute(fixed.id,models,{duration:30,resolution:'720p'}).quote.sourceCny,5.5);
+  assert.equal(selectEveRoute(per.id,models,{duration:30,resolution:'720p'}).quote.sourceCny,9.9);
+  assert.throws(()=>selectEveRoute(fixed.id,models,{duration:5,resolution:'720p',previewVideoSeconds:[3]},{forQuote:true}),/No available route/);
+  assert.throws(()=>selectEveRoute(per.id,models,{duration:5,resolution:'720p',aspectRatio:'adaptive',previewEveReferences:{imageRoles:['start_image'],audioCount:0}},{forQuote:true}),/No available route/);
+  const s=find('seedance-2-0-second-line-s');
+  assert.equal(eveQuote(s,{duration:10,resolution:'480p',videos:[videoSeconds(3)]}).sourceCny,1.56);
+  assert.equal(eveQuote(s,{duration:4,resolution:'4k',videos:[videoSeconds(3)]}).sourceCny,9.8);
+  assert.throws(()=>eveQuote(s,{duration:10,videos:[videoSeconds(8),videoSeconds(8)]}),/up to 15/);
+  assert.equal(eveQuote(find('seedance_2_0_fast'),{duration:15,resolution:'720p'}).sourceCny,.8);
+  assert.equal(eveQuote(find('seedance-2-5-request-line-y'),{duration:4,resolution:'480p'}).sourceCny,4.5);
+  assert.throws(()=>eveQuote(find('seedance-2-5-request-line-y'),{duration:4,videos:[videoSeconds(3)]}),/Unsupported video/);
 });
 
 test('verified EveAPIs Mini survives the retired model filter and appears under Fixed Price',()=>{
@@ -407,37 +313,34 @@ test('verified EveAPIs Mini survives the retired model filter and appears under 
       assert.equal(selectEveRoute(fixed.id,[mini],{duration,resolution}).quote.sourceCny,.5);
 });
 
-test('Seedance 2.5 Lines V and L import separately with reference-aware quotes',()=>{
-  const {eveSourcePrice,eveFamilyContains,selectEveRoute}=require('../src/eveapis_models');
-  const v='seedance-2-5-second-line-v',l='seedance-2-5-second-line-l';
-  const vExpr='u("resolution") == "480p" ? tier("480p", u("seconds") * 0.036986301369863014) : (u("resolution") == "720p" ? tier("720p", u("seconds") * 0.045205479452054795) : (u("resolution") == "1080p" ? (u("has_reference_video") == true ? tier("1080p-ref", u("seconds") * 0.176712328767123288) : tier("1080p", u("seconds") * 0.108219178082191781)) : (u("has_reference_video") == true ? tier("4k-ref", u("seconds") * 0.479452054794520548) : tier("4k", u("seconds") * 0.29726027397260274))))';
-  const lExpr='u("resolution") == "480p" ? tier("480p", u("seconds") * 0.03561643835616438) : u("resolution") == "720p" ? tier("720p", u("seconds") * 0.063013698630136986) : u("resolution") == "1080p" ? tier("1080p", u("seconds") * 0.13013698630136986) : tier("4k", u("seconds") * 0.27397260273972603)';
-  const live={...pricing,data:[pricingRow(v,vExpr),pricingRow(l,lExpr)]};
-  const ids={data:[{id:v},{id:l}]};
-  const routes=modelRows(ids,live,KEY).map(r=>serializeProviderModel({provider:'eveapis',provider_model_id:r.providerModelId,public_model_id:r.publicModelId,media_type:r.mediaType,label:r.label,enabled:1,available:1,options_json:JSON.stringify(r.options)}));
-  const lineV=routes.find(m=>m.providerModelId===v),lineL=routes.find(m=>m.providerModelId===l);
-  assert.equal(routes.length,2);
-  for(const m of routes){
-    assert.equal(eveFamilyContains('final_family_seedance_2_5_per_second',m.publicModelId),true);
-    assert.equal(eveFamilyContains('final_family_seedance_2_5_fixed',m.publicModelId),false);
-    assert.equal(m.referenceCapabilities.video.max,10);
-  }
+test('Line V prices use video presence rather than input duration',()=>{
+  const {eveSourcePrice}=require('../src/eveapis_models');
+  const v=find('seedance-2-5-second-line-v');
   for(const [resolution,base,withVideo] of [['480p',1.35,1.35],['720p',1.65,1.65],['1080p',3.95,6.45],['4k',10.85,17.5]]){
     const input={duration:5,resolution};
-    const quote=eveQuote(lineV,{...input,videos:[videoSeconds(3)]});
-    assert.equal(eveQuote(lineV,input).sourceCny,base);
-    assert.equal(quote.sourceCny,withVideo);
-    assert.equal(eveQuote(lineV,{...input,previewVideoSeconds:[3]},{forQuote:true}).sourceCny,withVideo);
-    assert.equal(eveSourcePrice(lineV,quote,quote.referenceSeconds),withVideo);
+    const q=eveQuote(v,{...input,videos:[videoSeconds(3)]});
+    assert.equal(eveQuote(v,input).sourceCny,base);
+    assert.equal(q.sourceCny,withVideo);
+    assert.equal(eveQuote(v,{...input,previewVideoSeconds:[3]},{forQuote:true}).sourceCny,withVideo);
+    assert.equal(eveSourcePrice(v,q,q.referenceSeconds),withVideo);
   }
-  assert.equal(eveQuote(lineL,{duration:5,resolution:'720p',videos:[videoSeconds(3)]}).sourceCny,2.3);
-  assert.throws(()=>eveQuote(lineL,{duration:5,resolution:'1080p',videos:[videoSeconds(3)]}),/480p or 720p/);
-  assert.throws(()=>eveQuote(lineL,{duration:5,resolution:'4k',previewVideoSeconds:[3]},{forQuote:true}),/480p or 720p/);
-  assert.equal(selectEveRoute('final_family_seedance_2_5_per_second',routes,{duration:5,resolution:'4k',previewVideoSeconds:[3]},{forQuote:true}).model.providerModelId,v);
-  const url='https://example.com/ref.mp4';
-  const options={duration:5,resolution:'1080p',aspectRatio:'16:9',prompt:'motion',referenceSeconds:3};
-  assert.deepEqual(evePayload(lineV,options,[{mimeType:'video/mp4',url}]),{model:v,prompt:'motion',resolution:'1080p',duration:5,ratio:'16:9',generate_audio:true,reference_assets:[{media_type:'video',url,role:'reference'}]});
-  assert.throws(()=>evePayload(lineV,{...options,referenceSeconds:0},[{mimeType:'video/mp4',url}]),/selection changed/);
-  assert.equal(modelRows({data:[{id:v}]},{...live,data:[pricingRow(v,vExpr+'+u("input_seconds")')]},KEY).length,0);
-  assert.equal(modelRows({data:[{id:l}]},live,KEY).length,1);
+  const row=pricing.data.find(r=>r.model_name===v.providerModelId);
+  assert.equal(modelRows({data:[{id:v.providerModelId}]},{...pricing,data:[{...row,billing_expr:row.billing_expr+'+u("input_seconds")'}]},KEY).length,0);
+});
+
+test('retired queued jobs are refunded only before a possible dispatch',async()=>{
+  const refunds=[];
+  const queue=new EveApisQueue({refund:async(...args)=>refunds.push(args)});
+  await queue.refundRetiredQueuedJobs({execute:async(sql,params)=>{
+    assert.match(sql,/provider_operation IS NULL/);
+    assert.equal(params.length,6);
+    assert.ok(params.includes('final_seedance_2_5_y'));
+    return [[{id:'old'}]];
+  }});
+  assert.equal(refunds.length,1);
+  assert.equal(refunds[0][0],'old');
+  const when=refunds[0][4].when;
+  assert.equal(when({status:'queued'}),true);
+  assert.equal(when({status:'queued',provider_operation:'{}'}),false);
+  assert.equal(when({status:'submitted',provider_job_id:'task_1'}),false);
 });
