@@ -49,3 +49,9 @@ test('shared submission errors distinguish provider access, invalid settings, th
   assert.match(submissionFailureMessage({statusCode:503}), /did not confirm/);
   assert.match(submissionFailureMessage({statusCode:400}), /rejected/);
 });
+
+test('specific image rejections are distinguishable from configuration rejection',()=>{
+  const {submissionFailureMessage}=require('../src/provider_errors.js');
+  assert.match(submissionFailureMessage({statusCode:400,code:'REMOTE_IMAGE_TIMEOUT'}),/could not retrieve/);
+  assert.match(submissionFailureMessage({statusCode:400,code:'REFERENCE_IMAGE_FORMAT_UNSUPPORTED'}),/JPEG, PNG or WebP/);
+});

@@ -2,6 +2,18 @@ const crypto = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isLongH3Duration, H3_LONG_MAX_SECONDS } = require('../pricing.js');
 const LONG_VIDEOS = '/v3/long-videos';
+const { imageType } = require('../remote_image.js');
+const { redact } = require('../activity_log.js');
+
+function referenceImageDataUrl(data) {
+  if (!Buffer.isBuffer(data) || !data.length)
+    throw Object.assign(new Error('Reference image is empty or missing.'),{statusCode:400,code:'REFERENCE_IMAGE_MISSING'});
+  if (data.length > 5*1024*1024)
+    throw Object.assign(new Error('Reference image exceeds 5 MiB.'),{statusCode:413,code:'INPUT_IMAGE_TOO_LARGE'});
+  const mime = imageType(data);
+  if (!mime) throw Object.assign(new Error('Reference image must contain valid JPEG, PNG or WebP bytes.'),{statusCode:400,code:'REFERENCE_IMAGE_FORMAT_UNSUPPORTED'});
+  return 'data:'+mime+';base64,'+data.toString('base64');
+}
 
 function normalizeBaseUrl(value) {
   return String(value || 'https://api.vgenv.com').replace(/\/$/, '');
@@ -69,11 +81,12 @@ class VgenvClient {
         payload?.message ||
         payload?.error ||
         ('vgenv HTTP ' + response.status);
-      const error = new Error(Array.isArray(message) ? message.join('; ') : typeof message === 'object' ? JSON.stringify(message) : String(message));
+      const error = new Error(redact(Array.isArray(message) ? message.join('; ') : typeof message === 'object' ? JSON.stringify(message) : String(message)));
       error.statusCode = response.status;
       const code = payload?.error?.code || payload?.code;
       if (typeof code === 'string') error.code = code;
       error.providerMessage = error.message;
+      if (payload?.details || payload?.error?.details) error.detail = redact(payload?.details || payload?.error?.details);
       error.requestMethod = options.method || 'GET';
       error.providerRequestId = response.headers.get('x-request-id') || response.headers.get('request-id') || undefined;
       const retryAfter = Number(response.headers.get('retry-after'));
@@ -296,5 +309,5 @@ class VgenvClient {
   }
 }
 
-module.exports = { VgenvClient, ASSET_TYPES };
+module.exports = { VgenvClient, ASSET_TYPES, referenceImageDataUrl };
 
