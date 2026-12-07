@@ -200,6 +200,14 @@ const modelFixtures=[
     assert.equal(await picker.locator('.custom-select-option:visible').count(),1);
     await picker.getByRole('option',{name:/Seedance 2.5/}).click();
     assert.equal(await page.locator('#model').inputValue(),'final_seedance_2_5_a');
+    await page.goto(origin+'/app#images');
+    await page.reload();
+    await page.locator('#images.active').waitFor();
+    await page.goto(origin+'/app#voices');
+    await page.reload();
+    await page.locator('#create.active').waitFor();
+    assert.equal(await page.locator('#voices.active').count(),0);
+    assert.equal(await page.locator('#voiceNav').isVisible(),false);
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');
   } finally {

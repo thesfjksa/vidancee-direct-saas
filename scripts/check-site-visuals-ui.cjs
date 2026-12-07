@@ -49,6 +49,25 @@ const out=join(process.cwd(),'artifacts','site-visuals');
     assert(visuals.every(img=>img.ok),name+' has a broken visual: '+JSON.stringify(visuals.filter(img=>!img.ok)));
     const doc=await tab.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:window.innerWidth}));
     assert(doc.scroll<=doc.width+3,name+' '+mode+' horizontal overflow '+JSON.stringify(doc));
+    if(name==='landing'){
+     assert.equal(await tab.locator('.hero-image').getAttribute('fetchpriority'),'high');
+     const cards=await tab.locator('.feature-card').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
+     assert.deepEqual(cards,['/app','/app#images','/app#voices']);
+     assert.equal(await tab.getByRole('link',{name:'View pricing'}).getAttribute('href'),'/pricing');
+     if(mode==='mobile'){
+      const menu=tab.locator('.mobile-nav');
+      await menu.locator('summary').press('Enter');
+      const studios=menu.getByRole('link',{name:'Studios'});
+      await studios.waitFor();
+      await studios.press('Escape');
+      assert.equal(await menu.getAttribute('open'),null);
+      await menu.locator('summary').click();
+      await studios.click();
+      assert.equal(new URL(tab.url()).hash,'#studios');
+      assert.equal(await menu.getAttribute('open'),null);
+      await tab.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+     }
+    }
     await tab.screenshot({path:join(out,name+'-'+mode+'.png'),fullPage:false,animations:'disabled'});
    }
   }

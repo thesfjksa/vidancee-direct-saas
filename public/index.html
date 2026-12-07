@@ -930,7 +930,12 @@ function enterApp(){
   updatePromptCounts();
   setupVideoReferenceDrop();
   setupImageGenerationDrop();
-  go(location.hash === '#video-tools' ? 'video-tools' : 'create');
+  const requestedStudio=location.hash.slice(1);
+  const availableStudios=['images','video-tools'];
+  if(config?.voice?.enabled)availableStudios.push('voices');
+  if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
+  if(config?.upscaler?.enabled)availableStudios.push('upscaler');
+  go(availableStudios.includes(requestedStudio)?requestedStudio:'create');
   loadAll().then(()=>window.openCheckoutFromUrl?.());
   clearInterval(poll);
   lastStatusRefresh=Date.now();

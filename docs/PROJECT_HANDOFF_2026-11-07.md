@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 7 December 2026 — cinematic public homepage
+
+- Redesign the signed-out homepage around an original blue-hour city scene, the CMM Tools logo and navy-and-teal palette, and image-led entry points for video, image and voice creation. The four original artwork files are optimized WebP assets in `public/assets/site-art`. The homepage links to the existing plans, comparison, developer and WhatsApp support destinations.
+- Link each studio card to its corresponding workspace after sign-in. The app honors known studio fragments and falls back to Video Studio when an optional workspace is unavailable. The signed-in root continues to open the app.
+- The browser checks cover asset loading, desktop and mobile layout, mobile navigation and studio links. Verify the public web deployment and the artwork URLs after merge.
+
 ## 7 December 2026 — prevent stranded EveAPIs and OpenPix video submissions
 
 - After the receipt fix went live, Admin confirmed both affected Seedance jobs failed with 5,241.6 credits refunded each. The original worker event recorded 402. The saved key later reported unlimited quota and an account balance of ¥27.20. The available evidence does not identify the past payment rejection's cause.

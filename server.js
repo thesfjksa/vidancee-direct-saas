@@ -1517,6 +1517,10 @@ const server=http.createServer(async (req,res)=>{
       '/assets/video-tools/character-swap.webp':['assets/video-tools/character-swap.webp','image/webp'],
       '/assets/video-tools/motion-control.webp':['assets/video-tools/motion-control.webp','image/webp'],
       '/assets/video-tools/object-swap.webp':['assets/video-tools/object-swap.webp','image/webp'],
+      '/assets/site-art/home-blue-hour.webp':['assets/site-art/home-blue-hour.webp','image/webp'],
+      '/assets/site-art/home-coastal-drive.webp':['assets/site-art/home-coastal-drive.webp','image/webp'],
+      '/assets/site-art/home-blue-glass.webp':['assets/site-art/home-blue-glass.webp','image/webp'],
+      '/assets/site-art/home-recording-booth.webp':['assets/site-art/home-recording-booth.webp','image/webp'],
       '/favicon.ico':['assets/cmmtools-icon.png','image/png'],
       '/assets/fonts/inter-latin-wght.woff2':['assets/fonts/inter-latin-wght.woff2','font/woff2'],
     };

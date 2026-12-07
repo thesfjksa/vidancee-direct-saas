@@ -10,6 +10,7 @@ const root=path.resolve(__dirname,'..');
 const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
 const pages=['landing.html','pricing.html','compare.html','index.html','developers.html','developer-docs.html','admin.html'];
 const artNames=['video','image','cartoon','voice','upscale','video-tools','library','developer','credits'];
+const homeArt=['home-blue-hour','home-coastal-drive','home-blue-glass','home-recording-booth'];
 const sprite=read('public/assets/site-art/glyphs.svg');
 
 test('site-wide pictorial system uses small local SVG illustrations and accessible glyphs',()=>{
@@ -30,14 +31,14 @@ test('site-wide pictorial system uses small local SVG illustrations and accessib
  assert.ok(fs.statSync(path.join(root,'public/assets/site-art/glyphs.svg')).size<14000);
 });
 
-test('all primary pages load the same responsive pictorial design and reference existing assets',()=>{
+test('primary pages use local artwork and shared styles where applicable',()=>{
  const css=read('public/site-visuals.css');
  assert.match(css,/@media\(max-width:680px\)/);
  assert.match(css,/@media\(max-width:740px\)/);
  assert.match(css,/prefers-reduced-motion:reduce/);
  for(const filename of pages){
   const html=read('public/'+filename);
-  assert.ok(html.includes('/site-visuals.css?v=20261123-visuals1'),'missing stylesheet from '+filename);
+  if(filename!=='landing.html')assert.ok(html.includes('/site-visuals.css?v=20261123-visuals1'),'missing stylesheet from '+filename);
   const assetRefs=[...html.matchAll(/\/assets\/site-art\/([\w-]+)\.svg/g)];
   assert.ok(assetRefs.length>0,'no illustrations or custom icons in '+filename);
   for(const [,name] of assetRefs){
@@ -60,10 +61,9 @@ test('creative studios, marketing cards, developer pages, and admin navigation r
  assert.match(app,/id="videoToolForm"/);
  for(const id of ['voices','library','plans','credits','claude','account'])assert.ok(app.includes('id="'+id+'"'));
  const landing=read('public/landing.html');
- for(const cls of ['t-video','t-image','t-cartoon','t-voice','t-upscale','t-enhance','t-claude']){
-  const start=landing.indexOf('<article class="tile '+cls);
-  assert.ok(start>=0,'missing tile '+cls);
-  assert.ok(landing.slice(start,start+470).includes('cmm-tile-art'),'missing pictorial tile '+cls);
+ for(const name of homeArt)assert.ok(landing.includes('/assets/site-art/'+name+'.webp'),'missing artwork '+name);
+ for(const route of ['/app','/app?signup=1','/app#images','/app#voices','/app#video-tools','/app#cartoon','/app#upscaler','/pricing','/compare','/developers']){
+  assert.ok(landing.includes('href="'+route+'"'),'missing landing link '+route);
  }
  for(const file of ['pricing.html','compare.html'])assert.match(read('public/'+file),/class="cmm-marketing-hero cmm-visual"/);
  assert.match(read('public/developers.html'),/class="cmm-dev-art cmm-visual"/);
@@ -75,7 +75,7 @@ test('creative studios, marketing cards, developer pages, and admin navigation r
  }
 });
 
-test('HTTP routes serve site SVGs and CSS with their correct MIME types',async t=>{
+test('HTTP routes serve the homepage and local artwork with correct MIME types',async t=>{
  process.env.PORT='0';process.env.HOST='127.0.0.1';process.env.WORKER_ENABLED='false';delete process.env.CANONICAL_URL;
  const db=require('../src/db.js');db.dbConfigured=()=>false;
  const server=require('../server.js');
@@ -91,6 +91,15 @@ test('HTTP routes serve site SVGs and CSS with their correct MIME types',async t
   assert.equal(r.status,200,'asset missing: '+name);
   assert.match(r.type,/image\/svg\+xml/,'wrong mime for '+name);
   assert.ok(r.body.toString('utf8').startsWith('<svg'),'not an SVG '+name);
+ }
+ const home=await get('/');
+ assert.equal(home.status,200);
+ assert.match(home.body.toString(),/Make what you imagine/);
+ for(const name of homeArt){
+  const r=await get('/assets/site-art/'+name+'.webp');
+  assert.equal(r.status,200,'asset missing: '+name);
+  assert.match(r.type,/image\/webp/);
+  assert.equal(r.body.toString('ascii',8,12),'WEBP');
  }
  const css=await get('/site-visuals.css?v=20261123-visuals1');
  assert.equal(css.status,200);assert.match(css.type,/text\/css/);
