@@ -898,7 +898,7 @@ class GenerationWorker {
       // Leave the reservation in place. Stale recovery can replay the same
       // assets and idempotency key to retrieve a task accepted before a timeout.
       if (error.videoEditSubmissionUncertain || error.longVideoSubmissionUncertain) return;
-      if (error.videoSubmissionUncertain) {
+      if (error.videoSubmissionUncertain || vgenvOperation(job).videoSubmissionUncertainAt) {
         // Keep the original reservation and idempotency key. Save the first
         // ambiguous submission time so stale recovery cannot retry forever.
         await db.execute("UPDATE generations SET provider_operation=JSON_SET(CASE WHEN JSON_VALID(provider_operation) THEN provider_operation ELSE '{}' END,'$.videoSubmissionUncertainAt',COALESCE(JSON_EXTRACT(CASE WHEN JSON_VALID(provider_operation) THEN provider_operation ELSE '{}' END,'$.videoSubmissionUncertainAt'),?)),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_job_id IS NULL AND refunded_at IS NULL",[Date.now(),job.id]);

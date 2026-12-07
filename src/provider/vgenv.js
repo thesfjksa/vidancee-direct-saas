@@ -203,11 +203,16 @@ class VgenvClient {
         // the exact same payload/key; longer Retry-After stays with recovery.
         if (![429,503].includes(status) || firstError.retryAfter > 2) throw firstError;
         await delay(Math.max(250, (firstError.retryAfter || 0) * 1000));
-        payload = await submit({ ...options, signal: AbortSignal.timeout(60000) });
+        try {
+          payload = await submit({ ...options, signal: AbortSignal.timeout(60000) });
+        } catch (retryError) {
+          if (status === 503) retryError.previousSubmissionUncertain = true;
+          throw retryError;
+        }
       }
       if (!payload?.id) throw new Error('vgenv returned no video ID.');
     } catch (error) {
-      if (!error.statusCode || error.statusCode < 400 ||
+      if (error.previousSubmissionUncertain || !error.statusCode || error.statusCode < 400 ||
           error.statusCode >= 500 || [408,409].includes(error.statusCode)) {
         if (videoEdit) error.videoEditSubmissionUncertain = true;
         else if (long) error.longVideoSubmissionUncertain = true;
