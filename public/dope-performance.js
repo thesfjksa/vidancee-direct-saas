@@ -13,29 +13,33 @@
   const sourceFor = id => sources[sourceName(id)];
   const metricsFor = id => sourceFor(id).snapshot?.models[id];
 
+  function cardWarnings(metrics) {
+    if (!metrics) return '';
+    const latencyMs = metrics.p95LatencyMs ?? metrics.averageLatencyMs;
+    const warnings = [];
+    if (Number.isFinite(latencyMs) && latencyMs > 600000)
+      warnings.push('<span class="model-picker-warning model-picker-warning-slow">Taking longer</span>');
+    if (Number.isFinite(metrics.successRate) && metrics.successRate < 60)
+      warnings.push('<span class="model-picker-warning model-picker-warning-turbulence">Having Turbulence</span>');
+    return warnings.join('');
+  }
+
   function describe(id, card = false) {
     const { snapshot } = sourceFor(id);
     const metrics = metricsFor(id);
+    if (card) return cardWarnings(metrics);
     const isLatest = sourceName(id)==='latest';
     const heading = isLatest?'24h provider-reported performance':sourceName(id)==='huiqu'&&metrics?.source!=='local'?'24h provider-reported performance': ['new','huiqu','newmodel'].includes(sourceName(id))?'24h CMMTools performance':'24h performance';
     if (!metrics) {
       const status = !snapshot ? 'Loading…' : snapshot.stale ? 'Unavailable' : ['huiqu','latest'].includes(sourceName(id))?'Not reported':'No data';
-      return card ? '<span class="model-picker-performance-heading">' + heading +
-        '</span><span>' + status + '</span>' : heading + ' · ' + status;
+      return heading + ' · ' + status;
     }
     const latencyMs = isLatest?metrics.p95LatencyMs:metrics.averageLatencyMs;
     const seconds = Math.round(latencyMs / 1000);
     const latency = latencyMs == null ? '—' :
       seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
     const success = metrics.successRate === null ? '—' : metrics.successRate.toFixed(2) + '%';
-    if (card) {
-      return '<span class="model-picker-performance-heading">' + heading + '</span>' +
-        '<span class="model-picker-metric">Success <strong>' + success + '</strong></span>' +
-        '<span class="model-picker-metric">'+(isLatest?'P95 latency':'Avg latency')+' <strong>' + latency + '</strong></span>' +
-        (snapshot.stale && (metrics.source!=='local'||sourceName(id)==='newmodel') ? '<span class="model-picker-performance-stale">Last known</span>' : '') +
-        (sourceName(id)==='newmodel' && Number.isInteger(metrics.samples) ? '<span class="model-picker-metric">'+metrics.samples+' jobs</span>' : '') +
-        (metrics.local ? '<span class="model-picker-metric">CMMTools: '+metrics.local.successRate.toFixed(2)+'% · '+metrics.local.samples+' jobs</span>' : '');
-    }
+
     return heading + ' · ' + success + ' success · ' + latency + (isLatest?' P95 latency':' avg latency') +
       (snapshot.stale ? ' · Last known' : '');
   }
@@ -107,7 +111,7 @@
     const id = String(modelId || '').replace(/^wxksai_/, 'dope_');
     if (!/^(dope|api888|new|huiqu|latest|newmodel)_[a-zA-Z0-9_]+$/.test(id)) return '';
     void refresh(sourceName(id));
-    if (card) return '<span class="model-picker-performance" data-dope-performance-card data-dope-performance="' +
+    if (card) return '<span class="model-picker-warnings" data-dope-performance-card data-dope-performance="' +
       id + '">' + describe(id, true) + '</span>';
     return '<small class="muted" style="display:block" data-dope-performance="' + id + '">' + describe(id) + '</small>';
   };
