@@ -499,3 +499,32 @@ test('price sorting uses comparable clip credits for All and credits/sec for met
   root.children.find(r=>r.dataset.index==='1').hidden=true;
   ctx.sortVideoPickerPrices(root,'cheapest','per_second');assert.deepEqual(root.children.slice(0,2).map(r=>+r.dataset.index),[2,0]);
 });
+
+test('Kling Flash catalog drives eleven-second-only UI and disables Generate without references',()=>{
+  const {mediaModels,VIDEO_GROUP}=require('../src/openpix_catalog');
+  const {serializeProviderModel,publicVideoModel}=require('../src/provider_models');
+  const id='kling-v4.0-flash';
+  const row=mediaModels({success:true,group_ratio:{[VIDEO_GROUP]:1},data:[{model_name:id,enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],quota_type:1,model_price:.08}]},{[VIDEO_GROUP]:{ids:new Set([id]),fingerprint:'v'}},.1)[0];
+  const model=publicVideoModel(serializeProviderModel({id:1,provider:'openpix',provider_model_id:id,public_model_id:row.publicModelId,label:row.label,media_type:'video',enabled:1,available:1,options_json:JSON.stringify(row.options)}));
+  const field=()=>({value:'',innerHTML:'',classList:{toggle(){},add(){},remove(){}}});
+  const fields=Object.fromEntries(['model','duration','ratio','resolution','resolutionControl','generateBtn','cost'].map(id=>[id,field()]));
+  fields.model.value=model.id;fields.duration.value='5';fields.resolution.value='720p';
+  const ctx=vm.createContext({config:{pricing:[model]},$:id=>fields[id],escapeHtml:String,
+    renderGatewayVideoSettings(){},showModelWarning(){},ensureCustomSelect(){},syncCustomSelect(){},
+    updateCost(){},currentVideoModel:()=>model,referenceItems:[],videoReferenceItems:[],audioReferenceItems:[],
+    videoSubmissionInFlight:false,videoReferenceRestoreInFlight:false,reviewedVideoPriceRequired:()=>false});
+  vm.runInContext(studio.slice(studio.indexOf('function renderDurations('),studio.indexOf('function renderGatewayVideoSettings(')),ctx);
+  vm.runInContext(studio.slice(studio.indexOf('function missingRequiredVideoReferences('),studio.indexOf('async function fetchQuote(')),ctx);
+  ctx.renderDurations(false,false);
+  assert.equal(fields.duration.value,'11');
+  assert.match(fields.duration.innerHTML,/value="11"/);
+  assert.doesNotMatch(fields.duration.innerHTML,/value="(?:5|10)"/);
+  assert.match(fields.ratio.innerHTML,/<option>1:1<\/option>/);
+  assert.equal(fields.generateBtn.disabled,true);
+  ctx.referenceItems.push({role:'image_references'});
+  ctx.syncVideoGenerateButton();
+  assert.equal(fields.generateBtn.disabled,false);
+  ctx.referenceItems.pop();
+  ctx.syncVideoGenerateButton();
+  assert.equal(fields.generateBtn.disabled,true);
+});

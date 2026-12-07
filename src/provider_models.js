@@ -216,6 +216,15 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
   if(row.provider==='openpix'&&row.media_type==='video'&&base.adapterSupported){
     const caps=require('./openpix_catalog').referenceCapabilities(row.provider_model_id);
     if(caps)base.referenceCapabilities=caps;
+    if(row.provider_model_id==='kling-v4.0-flash'){
+      // Apply the new selection contract immediately even to old synced rows.
+      const spec=require('./openpix_catalog').contract(row.provider_model_id);
+      base.durations=spec.durations;
+      base.defaultDuration=spec.defaultDuration;
+      base.aspectRatios=spec.aspectRatios;
+      base.supportedOperations=['reference-to-video'];
+      base.openpix={...base.openpix,...spec};
+    }
   }
   if(row.provider==='openpix'&&row.provider_model_id==='MiniMax-H3'&&row.media_type==='video'&&base.adapterSupported){
     // The old synced row already contains the long-duration tiers. Prefer the
