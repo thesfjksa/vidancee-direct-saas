@@ -2,7 +2,7 @@
 
 const {VercelQueue,savedOptions,videoSubmissionDiagnostic,VIDEO_SUBMISSION_REVIEW,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
 const {EveApisClient,taskId,videoReceipt}=require('./provider/eveapis');
-const {REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload,isEveFamily,eveFamilyContains}=require('./eveapis_models');
+const {MODELS,REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload,isEveFamily,eveFamilyContains}=require('./eveapis_models');
 const {refreshEveModels}=require('./eveapis_setup');
 const {getPool}=require('./db');
 const {stageVideo}=require('./staged_video');
@@ -37,7 +37,21 @@ class EveApisQueue extends VercelQueue {
         .catch(error=>this.log(null,'catalog.failed','Video catalog refresh failed.',{httpStatus:error.providerStatus||null},'warn'))
         .finally(()=>{this.refreshing=null;});
     }
+    await this.refundRetiredQueuedJobs(db);
     return super.runOnce(db,current);
+  }
+
+  async refundRetiredQueuedJobs(db) {
+    // Only unsent queued jobs on explicitly retired concrete routes. Never
+    // touch an existing provider receipt or a possible paid dispatch.
+    const allowed=MODELS.map(model=>model.publicId);
+    const [rows]=await db.execute(`SELECT id FROM generations WHERE provider='eveapis'
+      AND status='queued' AND refunded_at IS NULL AND provider_operation IS NULL
+      AND NULLIF(provider_job_id,'') IS NULL
+      AND (CASE WHEN LEFT(model,13)='final_family_' THEN JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(generation_options),generation_options,'{}'),'$.model.publicModelId')) ELSE model END)
+        NOT IN (${allowed.map(()=>'?').join(',')}) LIMIT 20`,allowed);
+    for(const {id} of rows)await this.refund(id,'failed','This EveAPIs route was retired. Credits were refunded.',0,
+      {when:row=>row.status==='queued'&&!row.refunded_at&&!row.provider_operation&&!row.provider_job_id});
   }
 
   async recoverInterrupted(db) {
