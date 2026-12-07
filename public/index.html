@@ -9,10 +9,10 @@
 <title>CMM Tools — Creation Studio</title>
 <link rel="preload" href="/assets/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
-<link rel="stylesheet" href="/studio.css?v=cmm-24">
+<link rel="stylesheet" href="/studio.css?v=cmm-25">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
-<script src="/dope-performance.js?v=10"></script>
+<script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1"></head>
 <body>
 
@@ -1438,10 +1438,10 @@ function modelPickerOptionHtml(id,o,i,selected){
     :id==='voiceModel'
       ?'<path d="M5 15V9M9.5 18V6M14.5 16V8M19 13v-2"/>'
       :'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/>';
-  const option='<button type="button" class="custom-select-option'+(performance?' has-performance-panel':'')+(selected?' selected':'')+'" data-index="'+i+'" role="option" aria-selected="'+(selected?'true':'false')+'">'+
+  const option='<button type="button" class="custom-select-option'+(selected?' selected':'')+'" data-index="'+i+'" role="option" aria-selected="'+(selected?'true':'false')+'">'+
     '<span class="model-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">'+icon+'</svg></span>'+
-    '<span class="model-picker-copy"><span class="model-picker-name">'+escapeHtml(o.textContent)+'</span>' +price+(tags?'<span class="model-picker-tags">'+tags+'</span>':'')+'</span>'+
-    performance+'<span class="model-picker-check">✓</span>'+
+    '<span class="model-picker-copy"><span class="model-picker-name">'+escapeHtml(o.textContent)+'</span>' +price+(tags?'<span class="model-picker-tags">'+tags+'</span>':'')+performance+'</span>'+
+    '<span class="model-picker-check">✓</span>'+
   '</button>';
   if(id!=='model')return option;
   const modelId=String(o.value||modelPickerSource(id,i)?.id||'');
