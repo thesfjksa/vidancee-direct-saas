@@ -37,7 +37,7 @@ test('version fallbacks share one status deadline and preserve paid submission b
   for (const call of calls) assert.equal(call.signal, calls[0].signal);
   await client.generateVideo({ prompt: 'test', duration: 4, aspectRatio: '9:16', idempotencyKey: 'stable-key' });
   assert.equal(calls[3].method, 'POST');
-  assert.equal(calls[3].signal, undefined);
+  assert.ok(calls[3].signal instanceof AbortSignal);
   assert.equal(calls[3].headers['Idempotency-Key'], 'stable-key');
 });
 

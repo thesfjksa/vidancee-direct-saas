@@ -77,4 +77,31 @@ function customerError(text) {
   return MAINTENANCE + '.' + (/refunded/i.test(text) ? ' Credits were refunded.' : '');
 }
 
-module.exports = { backendPaymentFailure, failureMessage, modelUnavailable, customerError, MAINTENANCE, backendFailureMessage, BACKEND_PAYMENT_FAILURE, VGENV_BALANCE_REJECTION };
+// Shared submission classification: preserve the upstream reason in admin Activity,
+// but show only actionable, provider-neutral messages to customers.
+function submissionFailureMessage(error, media = 'video', fallback) {
+  if (backendPaymentFailure(error)) return BACKEND_PAYMENT_FAILURE;
+  const status = Number(error?.statusCode ?? error?.providerStatus);
+  const code = String(error?.code || '').toUpperCase();
+  const reason = [error?.providerMessage, error?.message, error?.detail].filter(Boolean).join(' ');
+  const suffix = ' Credits were refunded.';
+  if (/NATIVE_MODEL_NOT_AVAILABLE|TURBO_NOT_ALLOWED|FORBIDDEN|UNAUTHORIZED/.test(code) || [401,403].includes(status))
+    return 'The selected model is not accessible with the current service credentials. Please contact admin.' + suffix;
+  if (/NATIVE_CONFIGURATION_UNSUPPORTED|UNSUPPORTED_CONFIGURATION|EXECUTION_RECIPE_UNAPPROVED|VIDEO_DURATION_MUST_BE/.test(code) || status === 422)
+    return 'The video service does not support the selected model settings. Try another duration, resolution or aspect ratio.' + suffix;
+  if (status === 413 || /PAYLOAD_TOO_LARGE/.test(code))
+    return 'A reference file is too large. Reduce its size and try again.' + suffix;
+  const known = KNOWN.find(([pattern]) => pattern.test(reason));
+  if (known) return known[1].replace('video', media) + '.' + suffix;
+  if (status === 429)
+    return 'The service is busy right now. Please try again in a few minutes.' + suffix;
+  if (status === 400 || /BAD_REQUEST|INVALID_ARGUMENT/.test(code))
+    return 'The service rejected the selected settings or reference media. Check your input or contact admin.' + suffix;
+  if (status === 404)
+    return 'The selected service or model is currently unavailable. Please contact admin.' + suffix;
+  if (status === 408 || status >= 500 || /TIMEOUT|CONNECTION|ECONN|ENOTFOUND/.test(code) || /fetch failed|network error|timeout/i.test(reason))
+    return 'The service did not confirm this submission. Contact admin before retrying.' + suffix;
+  return fallback || 'The ' + media + ' could not be submitted. Credits were refunded.';
+}
+
+module.exports = { submissionFailureMessage, backendPaymentFailure, failureMessage, modelUnavailable, customerError, MAINTENANCE, backendFailureMessage, BACKEND_PAYMENT_FAILURE, VGENV_BALANCE_REJECTION };

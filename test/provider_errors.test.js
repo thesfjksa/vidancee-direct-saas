@@ -39,3 +39,13 @@ test('stored raw source errors are replaced before customers see them', () => {
     'Model under maintenance. Please choose another model.');
   assert.equal(customerError('Video generation timed out. Credits were refunded.'), 'Video generation timed out. Credits were refunded.');
 });
+
+test('shared submission errors distinguish provider access, invalid settings, throttling and payment', () => {
+  const { submissionFailureMessage } = require('../src/provider_errors.js');
+  assert.match(submissionFailureMessage({code:'NATIVE_MODEL_NOT_AVAILABLE',statusCode:403}), /not accessible/);
+  assert.match(submissionFailureMessage({code:'NATIVE_CONFIGURATION_UNSUPPORTED',statusCode:422}), /does not support/);
+  assert.match(submissionFailureMessage({statusCode:429}), /busy/);
+  assert.match(submissionFailureMessage({statusCode:402}), /Backend payment failure/);
+  assert.match(submissionFailureMessage({statusCode:503}), /did not confirm/);
+  assert.match(submissionFailureMessage({statusCode:400}), /rejected/);
+});

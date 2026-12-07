@@ -5,7 +5,7 @@ const {getProviderSettings}=require('./settings.js');
 const {getProviderModelByPublicId}=require('./provider_models.js');
 const {VercelGatewayClient}=require('./provider/vercel.js');
 const {providerAssetUrl}=require('./provider/assets.js');
-const { backendFailureMessage, BACKEND_PAYMENT_FAILURE } = require('./provider_errors.js');
+const { backendFailureMessage, BACKEND_PAYMENT_FAILURE, submissionFailureMessage } = require('./provider_errors.js');
 const {refundGeneration}=require('./generations.js');
 const {saveVideoOutput}=require('./video_outputs.js');
 const {looksOutOfCredits}=require('./cartoon.js');
@@ -198,8 +198,9 @@ class VercelQueue {
     }
   }
   // What the customer reads when a job cannot be sent to the source.
-  submitFailureMessage(error) {
-    return error.message||'Generation failed. Credits were refunded.';
+  submitFailureMessage(error, job) {
+    return submissionFailureMessage(error, job?.media_type === 'image' ? 'image' : 'video',
+      typeof error?.message === 'string' && error.message.endsWith('Credits were refunded.') ? error.message : undefined);
   }
   async references(db,job) {
     if(job.media_type==='image'){

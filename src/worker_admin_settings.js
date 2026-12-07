@@ -33,7 +33,7 @@ const { moveImageJobToArgo } = require('./image_failover.js');
 const { logActivity, errorDetails } = require('./activity_log.js');
 const { getProviderModelByPublicId } = require('./provider_models.js');
 const { getProviderSettings } = require('./settings.js');
-const { backendFailureMessage } = require('./provider_errors.js');
+const { backendFailureMessage, submissionFailureMessage } = require('./provider_errors.js');
 const { refundGeneration } = require('./generations.js');
 const { sourceToCustomerCredits } = require('./billing.js');
 const { saveVideoOutput } = require('./video_outputs.js');
@@ -364,7 +364,7 @@ class GenerationWorker {
     for (const row of rows) {
       if (row.provider === 'vgenv') {
         const operation = vgenvOperation(row);
-        const approvedAt = operation.longQuoteApprovedAt || (videoEditOptions(row) && operation.editQuoteApprovedAt);
+        const approvedAt = operation.longQuoteApprovedAt || (videoEditOptions(row) && operation.editQuoteApprovedAt) || operation.videoSubmissionUncertainAt;
         if (approvedAt && Date.now() - approvedAt >= 30 * 60 * 1000) {
           await db.execute("UPDATE generations SET status='submit_error', error_message=?, updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_job_id IS NULL AND refunded_at IS NULL",
             ['Submission could not be confirmed. Contact admin before creating another request.', row.id]);
@@ -658,7 +658,8 @@ class GenerationWorker {
       );
     } catch (error) {
       if (videoEdit) error.videoEditSubmissionUncertain = true;
-      if (long) error.longVideoSubmissionUncertain = true;
+      else if (long) error.longVideoSubmissionUncertain = true;
+      else error.videoSubmissionUncertain = true;
       throw error;
     }
   }
@@ -897,9 +898,15 @@ class GenerationWorker {
       // Leave the reservation in place. Stale recovery can replay the same
       // assets and idempotency key to retrieve a task accepted before a timeout.
       if (error.videoEditSubmissionUncertain || error.longVideoSubmissionUncertain) return;
+      if (error.videoSubmissionUncertain) {
+        // Keep the original reservation and idempotency key. Save the first
+        // ambiguous submission time so stale recovery cannot retry forever.
+        await db.execute("UPDATE generations SET provider_operation=JSON_SET(CASE WHEN JSON_VALID(provider_operation) THEN provider_operation ELSE '{}' END,'$.videoSubmissionUncertainAt',COALESCE(JSON_EXTRACT(CASE WHEN JSON_VALID(provider_operation) THEN provider_operation ELSE '{}' END,'$.videoSubmissionUncertainAt'),?)),updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_job_id IS NULL AND refunded_at IS NULL",[Date.now(),job.id]);
+        return;
+      }
       const fallback = (videoEditOptions(job) || isLongH3Duration(job.duration)) && [409, 502].includes(error.statusCode) &&
-        error.message.endsWith('Credits were refunded.') ? error.message : 'Generation could not be submitted. Credits were refunded.';
-      await refundGeneration(job.id, 'submit_error', backendFailureMessage(error, fallback), null);
+        error.message.endsWith('Credits were refunded.') ? error.message : undefined;
+      await refundGeneration(job.id, 'submit_error', submissionFailureMessage(error, 'video', fallback), null);
     }
   }
 }
