@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 7 December 2026 — shorter public Pricing page
+
+- Remove the per-image model price table from `/pricing` and give video model prices the full content width. The existing per-second examples, plan prices and plan comparison stay available. Image Studio still displays exact generation costs.
+- The desktop and mobile Pricing checks supply video and image example data and verify that only video prices render. Verify the public page after the web deployment.
+
 ## 7 December 2026 — cinematic public homepage
 
 - Redesign the signed-out homepage around an original blue-hour city scene, the CMM Tools logo and navy-and-teal palette, and image-led entry points for video, image and voice creation. The four original artwork files are optimized WebP assets in `public/assets/site-art`. The homepage links to the existing plans, comparison, developer and WhatsApp support destinations.
