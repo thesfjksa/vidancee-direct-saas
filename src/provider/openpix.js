@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
+const {redact}=require('../activity_log');
 const {backendPaymentFailure}=require('../provider_errors');
 const fingerprint=key=>createHash('sha256').update(key).digest('hex');
 const safeId=id=>{if(!/^[a-zA-Z0-9_-]{1,191}$/.test(String(id)))throw Error('Invalid task ID');return id;};
@@ -19,13 +20,29 @@ function remoteTask(payload){
     payload?.error?.data?.task_id,payload?.error?.data?.remote_id];
   return candidates.find(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(id))||null;
 }
+
+// Persist only error fields. Prompts, reference URLs and response bodies stay out
+// of diagnostics, including when an upstream echoes them inside an error.
+function receiptDiagnostic(payload,httpStatus=null){
+  const error=payload?.error||payload?.data?.error;
+  const text=value=>typeof value==='string'?redact(value).replace(/https?:\/\/[^\s"'<>]+/gi,'[URL removed]').slice(0,1000):null;
+  const code=error?.code||payload?.code||payload?.data?.code;
+  return {
+    stage:'provider_response',httpStatus,
+    receiptState:text(payload?.state||payload?.data?.state),
+    errorCode:typeof code==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(code)?code:null,
+    providerMessage:text(typeof error==='string'?error:error?.message||payload?.message||payload?.data?.message),
+    providerRequestId:text(payload?.request_id||payload?.data?.request_id),
+  };
+}
+
 class OpenPixClient{
   constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
       let payload;
-      if(body&&[400,402,403,409,422,429,502,503,504].includes(response.status)){
+      if([400,401,402,403,404,408,409,413,415,422,429,500,502,503,504].includes(response.status)){
         try{payload=JSON.parse((await readBounded(response,64*1024)).toString('utf8'));}catch{}
       }else await response.body?.cancel?.();
       const retryHeader=response.headers.get('retry-after'),seconds=Number(retryHeader);
@@ -36,7 +53,8 @@ class OpenPixClient{
         !['accepted','unconfirmed','dispatching','unknown'].includes(state)&&
         backendPaymentFailure({providerStatus:response.status,providerResponse:payload}));
       const rejectedPrompt=[400,422].includes(response.status)&&!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
-      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{providerStatus:response.status,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId,paymentRejected});
+      const diagnostic=receiptDiagnostic(payload,response.status);
+      throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{...diagnostic,providerStatus:response.status,code:diagnostic.errorCode,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId,paymentRejected});
     }
     return response;
   }
@@ -59,4 +77,4 @@ class OpenPixClient{
   status(id,key){return this.json('/v2/videos/'+safeId(id),key);}
   async download(id,key){const response=await this.request('/v2/videos/'+safeId(id)+'/content',key);return stageVideo(response.body,{contentLength:response.headers.get('content-length'),maxBytes:256*1024*1024});}
 }
-module.exports={OpenPixClient,fingerprint,promptLengthError,remoteTask,PROMPT_LENGTH_MESSAGE};
+module.exports={OpenPixClient,fingerprint,promptLengthError,remoteTask,receiptDiagnostic,PROMPT_LENGTH_MESSAGE};

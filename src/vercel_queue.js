@@ -132,11 +132,11 @@ class VercelQueue {
       {httpStatus,...details},'warn');
     return refunded;
   }
-  async saveVideoReceipt(db,job,taskId,waitingMessage,{review=false,operation=null,rejection=null}={}) {
+  async saveVideoReceipt(db,job,taskId,waitingMessage,{review=false,operation=null,rejection=null,diagnostic=null}={}) {
     const reviewRequired=!taskId&&(review||rejection);
     const status=reviewRequired?VIDEO_SUBMISSION_REVIEW:'submitted';
     const message=taskId?null:reviewRequired?VIDEO_SUBMISSION_REVIEW_MESSAGE:waitingMessage;
-    const savedOperation=rejection?JSON.stringify({...operation,submissionRejection:rejection}):null;
+    const savedOperation=rejection||diagnostic?JSON.stringify({...operation,...(diagnostic?{submissionFailure:diagnostic}:{}),...(rejection?{submissionRejection:rejection}:{})}):null;
     for(let attempt=0;attempt<3;attempt++){
       try {
         const [result]=await db.execute(`UPDATE generations SET provider_job_id=?,error_message=?,status=?,

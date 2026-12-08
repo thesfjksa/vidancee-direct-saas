@@ -128,7 +128,7 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   assert.equal(inserted[10],cost);
   assert.equal(inserted[11],0.055);
   assert.equal(inserted[12],'usd');
-  assert.deepEqual(JSON.parse(inserted[13]),{studio:'cartoon',cartoonStyle:'clay',longVideoCredits:Math.ceil(usdToCredits(0.055))});
+  assert.deepEqual(JSON.parse(inserted[13]),{studio:'cartoon',cartoonStyle:'clay',longVideoCredits:Math.ceil(usdToCredits(0.055)),clientDevice:'desktop',vgenvImageTransport:'inline-v1'});
   assert.ok(quotes.every(q=>q.model==='cinematic'&&q.tier==='fast'&&q.duration===30&&q.resolution==='480p'));
   const latest=inserted;
   assert.equal((await post({...longInput,duration:31})).status,400);

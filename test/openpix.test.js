@@ -97,7 +97,11 @@ test('confirmed receipt and task prompt-length failures refund with a specific m
  const job={id:'job',provider_operation:JSON.stringify({requestId:'receipt'})};
  await queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'rejected',error:{message:'Prompt too long'}})},job);
  await queue.pollJob({execute:async()=>[{affectedRows:1}]}, {key:()=> 'test',receipt:async()=>({remote_id:'task'}),status:async()=>({status:'failed',error:{message:'Prompt too long'}})},job);
- await assert.rejects(queue.pollJob({}, {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job),/reconciliation/);
+ const writes=[];
+ await queue.pollJob({execute:async(sql,args)=>{writes.push({sql,args});return [{affectedRows:1}];}},
+   {key:()=> 'test',receipt:async()=>({state:'unknown',error:{message:'Prompt too long'}})},job);
+ assert.match(writes[0].sql,/submission_review/);
+ assert.equal(JSON.parse(writes[0].args[1]).receiptState,'unknown');
  assert.deepEqual(calls.map(args=>args.slice(0,3)),Array(2).fill(['job','failed',PROMPT_LENGTH_MESSAGE]));
  assert.equal(calls[0][4].when({status:'submission_review',provider_job_id:'already-linked'}),false);
 });
@@ -263,4 +267,74 @@ test('previously synced Kling rows expose only eleven seconds and required image
  assert.equal(picker.capabilities.audio.supported,false);
  assert.equal(quoteGateway(saved,{duration:11,aspectRatio:'1:1'}).sourceUsd,.008);
  assert.throws(()=>quoteGateway(saved,{duration:5}),/Unsupported duration/);
+});
+
+
+test('OpenPix preserves bounded rejection diagnostics without exposing credentials or reference URLs',async()=>{
+ const {receiptDiagnostic}=require('../src/provider/openpix');
+ const payload={state:'rejected',request_id:'original-request',
+   error:{code:'INVALID_MEDIA',message:'Cannot fetch https://example.test/private?sig=secret Bearer secretValue'},
+   prompt:'private prompt',media:[{url:'https://example.test/private'}]};
+ const diagnostic=receiptDiagnostic(payload,200);
+ assert.equal(diagnostic.receiptState,'rejected');
+ assert.equal(diagnostic.errorCode,'INVALID_MEDIA');
+ assert.doesNotMatch(JSON.stringify(diagnostic),/secretValue|https:|private prompt/);
+ const client=new OpenPixClient({},{fetchImpl:async()=>new Response(JSON.stringify(payload),{status:422})});
+ await assert.rejects(client.request('/v2/videos/requests/original-request','key',{}),error=>{
+   assert.equal(error.code,'INVALID_MEDIA');
+   assert.equal(error.providerStatus,422);
+   assert.match(error.providerMessage,/Cannot fetch/);
+   assert.doesNotMatch(error.providerMessage,/secretValue|https:/);
+   return true;
+ });
+});
+
+test('a rejected receipt releases active capacity and saves its reason without resubmitting or refunding',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const queue=new OpenPixQueue({refund:async()=>{throw Error('ambiguous receipts need settlement');}});
+ const writes=[],logs=[];
+ queue.log=(...args)=>logs.push(args);
+ const db={execute:async(sql,args)=>{writes.push({sql,args});return [{affectedRows:1}];}};
+ const job={id:'original-request',status:'submitted',provider_operation:JSON.stringify({requestId:'original-request',group:'video',credential:'fingerprint'})};
+ const client={key:()=> 'key',receipt:async()=>({state:'rejected',error:{code:'INVALID_MEDIA',message:'Reference download failed'}})};
+ await queue.pollJob(db,client,job);
+ assert.match(writes[0].sql,/NULLIF\(provider_job_id/);
+ assert.match(writes[0].sql,/refunded_at IS NULL/);
+ assert.equal(JSON.parse(writes[0].args[1]).errorCode,'INVALID_MEDIA');
+ assert.equal(logs[0][1],'submission.receipt_rejected');
+});
+
+test('receipt persistence retains diagnostics together with the original recovery identifiers',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const queue=new OpenPixQueue(),writes=[];
+ queue.log=()=>{};
+ const op={requestId:'original-request',group:'video',credential:'fingerprint'};
+ await queue.saveVideoReceipt({execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}];}},
+   {id:'original-request'},null,'Waiting',{operation:op,review:true,diagnostic:{receiptState:'rejected',errorCode:'INVALID_MEDIA'}});
+ assert.equal(writes[0][2],'submission_review');
+ const saved=JSON.parse(writes[0][3]);
+ assert.equal(saved.requestId,op.requestId);
+ assert.equal(saved.credential,op.credential);
+ assert.equal(saved.submissionFailure.errorCode,'INVALID_MEDIA');
+});
+
+
+test('an HTTP 200 rejected submission is saved for immediate review with its original reason',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const row=mediaModels(rows,accounts,.1)[0];
+ const queue=new OpenPixQueue({getModel:async()=>({ready:true,providerModelId:row.providerModelId,openpix:row.options.openpix})});
+ queue.models=async()=>[row];
+ queue.references=async()=>[{url:'https://example.test/image.jpg',mimeType:'image/jpeg'}];
+ queue.log=()=>{};
+ let submissions=0,saved;
+ queue.saveVideoReceipt=async(...args)=>{saved=args;};
+ const job={id:'original-request',model:row.publicModelId,provider_cost:1,prompt:'Boat',
+   generation_options:JSON.stringify({model:{providerModelId:row.providerModelId,openpix:row.options.openpix},duration:11,resolution:'720p',aspectRatio:'16:9'})};
+ await queue.submit({execute:async()=>[{affectedRows:1}]},job,
+   {key:()=> 'key',submit:async()=>{submissions++;return {state:'rejected',error:{code:'INVALID_MEDIA',message:'Reference rejected'}};}});
+ assert.equal(submissions,1);
+ assert.equal(saved[2],null);
+ assert.equal(saved[4].review,true);
+ assert.equal(saved[4].diagnostic.errorCode,'INVALID_MEDIA');
+ assert.equal(saved[4].operation.requestId,job.id);
 });
