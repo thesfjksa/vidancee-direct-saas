@@ -1777,12 +1777,16 @@ function normalizedClientCapabilities(model,mediaType){
       requiredRoles:[...new Set(requiredRoles)],
       maxBytes:Number(source.maxBytes||0),
       needsImage:source.needsImage===true,
+      minSeconds:Number(source.minSeconds||0),
+      maxSeconds:Number(source.maxSeconds||0),
+      maxTotalSeconds:Number(source.maxTotalSeconds||0),
       formats:Array.isArray(source.formats)?source.formats.map(f=>String(f).toLowerCase()):[],
     };
   };
 
   if(mediaType==='image'){
     return {
+      textOnly:raw?.textOnly!==false,
       totalMax:Number(raw?.totalMax||0),
       image:normalize('image',true,6,['image_references']),
       video:normalize('video',false,0,[]),
@@ -1791,6 +1795,7 @@ function normalizedClientCapabilities(model,mediaType){
   }
 
   return {
+    textOnly:raw?.textOnly!==false,
     totalMax:Number(raw?.totalMax||0),
     image:normalize('image',true,6,['image_references']),
     video:normalize('video',false,0,[]),
@@ -1910,9 +1915,9 @@ function renderVideoReferenceControls(modelChanged=false){
   const videoBlock=$('videoVideoReferenceBlock');
   const audioCap=caps.audio;
 
-  imageBlock.classList.toggle('hide',!imageCap.supported);
-  videoBlock.classList.toggle('hide',!videoCap.supported);
-  $('videoAudioReferenceBlock').classList.toggle('hide',!audioCap.supported);
+  imageBlock.classList.toggle('hide',!imageCap.supported&&!referenceItems.length);
+  videoBlock.classList.toggle('hide',!videoCap.supported&&!videoReferenceItems.length);
+  $('videoAudioReferenceBlock').classList.toggle('hide',!audioCap.supported&&!audioReferenceItems.length);
   // Make upload types discoverable. Previously the only visible picker was
   // the single mixed "Add references" area and hidden file controls.
   $('addImageReferenceButton').classList.toggle('hide',!imageCap.supported);
@@ -1948,7 +1953,7 @@ function renderVideoReferenceControls(modelChanged=false){
     parts.push('Sound: '+(audioCap.roles.includes('audio_track')?'1 file, drives the video or voices your reference video':
       'up to '+max+(audioCap.needsImage?', 2–15 s each, with an image'+(videoCap.supported?' or the video':''):'')+' (MP3, WAV · 15 MB)'));
   }
-  $('videoReferencesBlock').classList.toggle('hide',!kinds.length);
+  $('videoReferencesBlock').classList.toggle('hide',!kinds.length&&!referenceItems.length&&!videoReferenceItems.length&&!audioReferenceItems.length);
   const list=kinds.length>1?kinds.slice(0,-1).join(', ')+' or '+kinds.at(-1):kinds[0]||'';
   $('videoReferenceTitle').textContent=kinds.length===1&&!imageCap.roles.includes('image_references')&&imageCap.supported&&!videoCap.supported&&!audioCap.supported
     ?(imageCap.roles.includes('end_image')?'Start / end frames':'Start frame'):'References';
@@ -1962,16 +1967,7 @@ function renderVideoReferenceControls(modelChanged=false){
   ].filter(Boolean).join(',');
 
   let changed=false;
-  if(!imageCap.supported && referenceItems.length){
-    clearReferenceItems();
-    changed=true;
-  }else if(imageCap.supported){
-    const max=imageCap.max||6;
-    while(referenceItems.length>max){
-      const item=referenceItems.pop();
-      if(item?.kind==='fresh'&&item.url)URL.revokeObjectURL(item.url);
-      changed=true;
-    }
+  if(imageCap.supported){
     referenceItems.forEach((item,index)=>{
       if(!imageCap.roles.includes(item.role)){
         item.role=defaultImageRole(imageCap,index);
@@ -1981,16 +1977,7 @@ function renderVideoReferenceControls(modelChanged=false){
     renderReferencePreview();
   }
 
-  if(!videoCap.supported && videoReferenceItems.length){
-    clearVideoReferenceItems();
-    changed=true;
-  }else if(videoCap.supported){
-    const max=videoCap.max||1;
-    while(videoReferenceItems.length>max){
-      const item=videoReferenceItems.pop();
-      if(item?.url)URL.revokeObjectURL(item.url);
-      changed=true;
-    }
+  if(videoCap.supported){
     videoReferenceItems.forEach(item=>{
       if(!videoCap.roles.includes(item.role)){
         item.role=defaultVideoRole(videoCap);
@@ -2000,16 +1987,7 @@ function renderVideoReferenceControls(modelChanged=false){
     renderVideoReferenceList();
   }
 
-  if(!audioCap.supported && audioReferenceItems.length){
-    clearAudioReferenceItems();
-    changed=true;
-  }else if(audioCap.supported){
-    const max=audioCap.max||1;
-    while(audioReferenceItems.length>max){
-      const item=audioReferenceItems.pop();
-      if(item?.url)URL.revokeObjectURL(item.url);
-      changed=true;
-    }
+  if(audioCap.supported){
     audioReferenceItems.forEach(item=>{
       if(!audioCap.roles.includes(item.role)){item.role=audioCap.roles[0];changed=true;}
     });
@@ -2029,31 +2007,19 @@ function renderImageReferenceControls(modelChanged=false){
   const model=currentImageModel();
   if(!model)return;
   const cap=normalizedClientCapabilities(model,'image').image;
-  $('imageReferenceBlock').classList.toggle('hide',!cap.supported);
+  $('imageReferenceBlock').classList.toggle('hide',!cap.supported&&!imageReferenceItems.length);
 
   if(cap.supported){
     const max=cap.max||6;
     const required=cap.min>0||cap.requiredRoles.length>0;
     $('imageReferenceNote').textContent=(required?'Required':'Optional')+' · up to '+max+' image'+(max===1?'':'s');
     $('imageReferenceDropHelp').textContent='JPEG, PNG or WebP · max '+max+(cap.maxBytes?' · '+(cap.maxBytes/1024/1024)+' MB each':'');
-    if(imageReferenceItems.length>max){
-      while(imageReferenceItems.length>max){
-        const item=imageReferenceItems.pop();
-        if(item?.kind!=='reused'&&item?.url)URL.revokeObjectURL(item.url);
-      }
-      renderImageReferencePreview();
-      if(modelChanged){
-        $('imageGenMsg').className='msg muted';
-        $('imageGenMsg').textContent='References were adjusted to match the selected model.';
-      }
-    }
-  }else if(imageReferenceItems.length){
-    clearImageReferenceItems();
-    if(modelChanged){
-      $('imageGenMsg').className='msg muted';
-      $('imageGenMsg').textContent='This model uses text only, so reference images were removed.';
+    if(modelChanged&&imageReferenceItems.length>max){
+      $('imageGenMsg').className='msg err';
+      $('imageGenMsg').textContent='This model accepts at most '+max+' image references. Remove the extra files before generating.';
     }
   }
+
 }
 
 // Refresh the newly published subset without resetting the other studios.
@@ -2394,6 +2360,8 @@ function reusedReferenceItem(image,role=''){
     key:'reused-'+Number(image.id),
     kind:'reused',
     id:Number(image.id),
+    mimeType:image.mime_type,
+    byteLength:image.byte_length,
     filename:image.filename||'Reference image',
     url:image.url,
     role,
@@ -2415,7 +2383,7 @@ function addReferenceFiles(fileList){
   const invalid=all.length-incoming.length;
   const max=cap.max||6;
   const slots=Math.max(0,max-referenceItems.length);
-  const accepted=incoming.slice(0,slots);
+  const accepted=incoming;
 
   for(const file of accepted){
     const role=defaultImageRole(cap,referenceItems.length);
@@ -2780,7 +2748,7 @@ function addVideoReferenceFiles(fileList){
   const valid=all.filter(file=>types.includes(String(file.type||'').toLowerCase())&&file.size<=limit);
   const max=cap.max||1;
   const slots=Math.max(0,max-videoReferenceItems.length);
-  for(const file of valid.slice(0,slots)){
+  for(const file of valid){
     videoReferenceItems.push(videoReferenceItem(file,defaultVideoRole(cap)));
   }
   $('videoReferenceInput').value='';
@@ -2876,7 +2844,7 @@ function addAudioReferenceFiles(fileList){
   const valid=all.filter(audioFileOk);
   const max=cap.max||1;
   const slots=Math.max(0,max-audioReferenceItems.length);
-  for(const file of valid.slice(0,slots)){
+  for(const file of valid){
     // Files without a type (some browsers) are sent with the type their name gives.
     const typed=file.type?file:new File([file],file.name,{type:/\.wav$/i.test(file.name)?'audio/wav':'audio/mpeg'});
     audioReferenceItems.push({key:'a'+(++videoReferenceSeq),file:typed,filename:file.name||'reference-audio',url:URL.createObjectURL(typed),role:cap.roles[0]||'audio_references'});
@@ -3108,6 +3076,8 @@ function reusedImageRefItem(image,generationId){
     kind:'reused',
     id:Number(image.id),
     generationId,
+    mimeType:image.mime_type,
+    byteLength:image.byte_length,
     filename:image.filename||'Reference image',
     url:image.url,
   };
@@ -3147,7 +3117,7 @@ function addImageGenerationFiles(fileList){
   const valid=files.filter(file=>['image/jpeg','image/png','image/webp'].includes(String(file.type||'').toLowerCase())&&(!cap.maxBytes||file.size<=cap.maxBytes));
   const max=cap.max||6;
   const slots=Math.max(0,max-imageReferenceItems.length);
-  imageReferenceItems.push(...valid.slice(0,slots).map(imageRefItem));
+  imageReferenceItems.push(...valid.map(imageRefItem));
   $('imageGenInput').value='';
   renderImageReferencePreview();
 
@@ -3233,6 +3203,9 @@ function setupImageGenerationDrop(){
 function prepareGenerationPrompt(kind){
   const prompt=$(kind==='image'?'imagePrompt':'prompt').value;
   if(!prompt.trim())throw new Error('Enter a prompt before generating.');
+  const model=kind==='image'?currentImageModel():currentVideoModel();
+  const max=Number(model?.promptMaxChars)||50000;
+  if(prompt.length>max)throw new Error('This model accepts at most '+max.toLocaleString('en-US')+' prompt characters. Your prompt has '+prompt.length.toLocaleString('en-US')+'.');
   // Generation always uses the user's exact prompt without third-party rewriting.
   return prompt;
 }
@@ -3251,6 +3224,7 @@ async function createImageGeneration(){
     if(imageReferenceItems.length&&!imageCap.supported)throw new Error('This model does not accept reference images.');
     if(imageCap.max>0&&imageReferenceItems.length>imageCap.max)throw new Error('This model accepts at most '+imageCap.max+' reference images.');
     if(imageCap.min>0&&imageReferenceItems.length<imageCap.min)throw new Error('This model requires at least '+imageCap.min+' reference image'+(imageCap.min===1?'':'s')+'.');
+    await validateClientReferenceFiles(normalizedClientCapabilities(model,'image'),{image:imageReferenceItems});
     const prompt=await prepareGenerationPrompt('image',m);
     m.textContent='Submitting image generation...';
     const form=new FormData();
@@ -3318,7 +3292,7 @@ async function reuseImageGeneration(id){
   // nothing is downloaded or uploaded again.
   const applyReferences=references=>{
     const usable=references.filter(image=>['image/jpeg','image/png','image/webp'].includes(image.mime_type)&&(!cap.maxBytes||!image.byte_length||image.byte_length<=cap.maxBytes));
-    imageReferenceItems=usable.slice(0,cap.max||6).map(image=>reusedImageRefItem(image,String(g.id)));
+    imageReferenceItems=usable.map(image=>reusedImageRefItem(image,String(g.id)));
     renderImageReferencePreview();updateImageCost();
     if(references.length>imageReferenceItems.length)notes.push('Some reference images could not be restored; upload them again if needed.');
     else if(!references.length)notes.push('The original reference images are no longer stored; upload them again if needed.');
@@ -3642,8 +3616,56 @@ async function loadCredits(){
   }catch(e){}
 }
 
-function validateClientReferenceSelection(){
-  const caps=normalizedClientCapabilities(currentVideoModel(),'video');
+const referenceDurationCache=new WeakMap();
+function referenceFileDuration(file,kind){
+  if(referenceDurationCache.has(file))return referenceDurationCache.get(file);
+  const pending=new Promise((resolve,reject)=>{
+    const media=document.createElement(kind==='video'?'video':'audio');
+    const url=URL.createObjectURL(file);
+    const finish=error=>{
+      clearTimeout(timer);
+      const seconds=media.duration;
+      media.onloadedmetadata=null;media.onerror=null;
+      media.removeAttribute('src');media.load();URL.revokeObjectURL(url);
+      if(error||!Number.isFinite(seconds)||seconds<=0)reject(new Error('Cannot verify '+file.name+' duration. Upload a valid '+kind+' file.'));
+      else resolve(seconds);
+    };
+    const timer=setTimeout(()=>finish(true),10000);
+    media.onloadedmetadata=()=>finish(false);
+    media.onerror=()=>finish(true);
+    media.preload='metadata';media.src=url;
+  });
+  referenceDurationCache.set(file,pending);
+  pending.catch(()=>referenceDurationCache.delete(file));
+  return pending;
+}
+async function validateClientReferenceFiles(caps,groups){
+  for(const kind of ['image','video','audio']){
+    const cap=caps[kind]||{},items=groups[kind]||[];
+    let seconds=0;
+    for(const item of items){
+      const file=item.file,size=file?.size??item.byteLength,mime=String(file?.type||item.mimeType||'').toLowerCase();
+      const format=({'image/jpeg':'jpg','audio/mpeg':'mp3','audio/mp3':'mp3','audio/x-wav':'wav','audio/wave':'wav','audio/vnd.wave':'wav','video/quicktime':'mov'})[mime]||mime.split('/')[1];
+      if(cap.maxBytes>0&&size>cap.maxBytes)throw new Error('Each reference '+kind+' must be '+(cap.maxBytes/1024/1024)+' MB or smaller.');
+      if(format&&cap.formats?.length&&!cap.formats.some(f=>f.replace('jpeg','jpg')===format))throw new Error('Unsupported reference '+kind+' format. Allowed formats are '+cap.formats.join(', ')+'.');
+      if(file&&kind!=='image'&&(cap.minSeconds>0||cap.maxSeconds>0||cap.maxTotalSeconds>0)){
+        const duration=await referenceFileDuration(file,kind);
+        if(cap.minSeconds>0&&duration<cap.minSeconds-0.01)throw new Error('Each reference '+kind+' must be at least '+cap.minSeconds+' seconds.');
+        if(cap.maxSeconds>0&&duration>cap.maxSeconds+0.01)throw new Error('Each reference '+kind+' must be at most '+cap.maxSeconds+' seconds.');
+        seconds+=duration;
+      }
+    }
+    if(cap.maxTotalSeconds>0&&seconds>cap.maxTotalSeconds+0.01)throw new Error('Reference '+kind+' files must be at most '+cap.maxTotalSeconds+' seconds in total.');
+  }
+}
+async function validateClientReferenceSelection(){
+  const model=currentVideoModel();
+  const caps=normalizedClientCapabilities(model,'video');
+  const resolution=(model?.resolutions||[]).find(r=>r.id===$('resolution').value);
+  const durations=resolution?.durations||model?.durations||[];
+  if(durations.length&&!durations.some(d=>Number(d.seconds)===Number($('duration').value)))throw new Error('Choose a supported duration for this model and resolution.');
+  if(model?.resolutions?.length&&!resolution)throw new Error('Choose a supported resolution for this model.');
+  if(model?.aspectRatios?.length&&!model.aspectRatios.includes($('ratio').value))throw new Error('Choose a supported aspect ratio for this model.');
   const imageCap=caps.image;
   const videoCap=caps.video;
   const imageRoles=referenceItems.map(item=>String(item.role||''));
@@ -3660,6 +3682,8 @@ function validateClientReferenceSelection(){
   if(videoCap.min>0&&videoReferenceItems.length<videoCap.min)throw new Error('This model requires at least '+videoCap.min+' video reference'+(videoCap.min===1?'':'s')+'.');
   if(caps.totalMax>0&&referenceItems.length+videoReferenceItems.length+audioReferenceItems.length>caps.totalMax)throw new Error('This model accepts at most '+caps.totalMax+' total reference files.');
 
+  if(caps.audio.min>0&&audioReferenceItems.length<caps.audio.min)throw new Error('This model requires at least '+caps.audio.min+' sound references.');
+  if(!caps.textOnly&&!referenceItems.length&&!videoReferenceItems.length&&!audioReferenceItems.length)throw new Error('This model requires a reference file.');
   for(const role of imageCap.requiredRoles||[]){
     if(!imageRoles.includes(role))throw new Error('This model requires a '+roleLabel(role).toLowerCase()+'.');
   }
@@ -3672,6 +3696,7 @@ function validateClientReferenceSelection(){
   if(imageRoles.includes('end_image')&&imageCap.roles.includes('start_image')&&!imageRoles.includes('start_image')){
     throw new Error('End frame requires a start frame for this model.');
   }
+  await validateClientReferenceFiles(caps,{image:referenceItems,video:videoReferenceItems,audio:audioReferenceItems});
 }
 
 let videoSubmissionInFlight=false,videoReferenceRestoreInFlight=false;
@@ -3698,7 +3723,7 @@ async function createGeneration(){
   const sent={selection:videoSubmissionSelection(),prompt:$('prompt').value};
   let accepted=false;
   try{
-    validateClientReferenceSelection();
+    await validateClientReferenceSelection();
     const prompt=await prepareGenerationPrompt('video',m);
     assertVideoSubmissionSelection(sent.selection,prompt);
     m.textContent='Submitting generation...';
@@ -3840,7 +3865,7 @@ async function reuseGeneration(id){
   try{
     const d=await api('/api/generations/'+encodeURIComponent(id),{signal:AbortSignal.timeout(20000)});
     if(token!==videoReuseToken)return;
-    const restored=Array.isArray(d.generation?.reference_images)?d.generation.reference_images.slice(0,reuseCap.max||6):[];
+    const restored=Array.isArray(d.generation?.reference_images)?d.generation.reference_images:[];
     referenceItems=restored.map((image,index)=>reusedReferenceItem(image,defaultImageRole(reuseCap,index)));
     reusedReferenceGenerationId=referenceItems.length?String(g.id):null;
     renderReferencePreview();

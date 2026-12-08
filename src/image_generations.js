@@ -77,6 +77,7 @@ async function createImageGenerationForUser(userId, input, options = {}) {
       error.statusCode=400;
       throw error;
     }
+    require('./reference_limits').validateReferenceFiles(options.referenceCapabilities,{images});
   } else if (images.length > 6) {
     const error = new Error('A maximum of 6 reference images is allowed.');
     error.statusCode = 400;

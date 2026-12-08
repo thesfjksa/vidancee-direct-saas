@@ -375,6 +375,8 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
   }
   if (model.provider==='puream') require('./puream_models.js').validatePureamReferences(model,input,{forQuote});
   if (model.provider==='huiqu') require('./huiqu_models.js').validateHuiquReferences(model,input,{forQuote});
+  if(!forQuote)require('./reference_limits').validateReferenceFiles(caps,input);
+  if(!forQuote&&caps.audio?.needsImage&&audios.length&&!images.length&&!videos.length&&!reused)fail('Add an image or video reference to use audio with this model.');
   const roles=list(input.referenceOrder).map(r=>r.role);
   const frames=roles.some(r=>r==='start_image'||r==='end_image');
   const refs=roles.some(r=>r==='image_references')||videos.length>0;

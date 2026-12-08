@@ -292,7 +292,7 @@ test('exactly six approved models import and stale or unapproved routes cannot a
   const s=find('seedance-2-0-second-line-s');
   assert.equal(eveQuote(s,{duration:10,resolution:'480p',videos:[videoSeconds(3)]}).sourceCny,1.56);
   assert.equal(eveQuote(s,{duration:4,resolution:'4k',videos:[videoSeconds(3)]}).sourceCny,9.8);
-  assert.throws(()=>eveQuote(s,{duration:10,videos:[videoSeconds(8),videoSeconds(8)]}),/up to 15/);
+  assert.throws(()=>eveQuote(s,{duration:10,videos:[videoSeconds(8),videoSeconds(8)]}),/(up to|at most) 15/);
   assert.equal(eveQuote(find('seedance_2_0_fast'),{duration:15,resolution:'720p'}).sourceCny,.8);
   assert.equal(eveQuote(find('seedance-2-5-request-line-y'),{duration:4,resolution:'480p'}).sourceCny,4.5);
   assert.throws(()=>eveQuote(find('seedance-2-5-request-line-y'),{duration:4,videos:[videoSeconds(3)]}),/Unsupported video/);

@@ -432,6 +432,7 @@ function normalizedReferenceCapabilities(model) {
       ...(source.formats?{formats:source.formats}:{}),
       ...(source.needsImage?{needsImage:true}:{}),
       ...(source.minSeconds?{minSeconds:source.minSeconds}:{}),
+      ...(source.maxSeconds?{maxSeconds:source.maxSeconds}:{}),
       ...(source.maxTotalSeconds?{maxTotalSeconds:source.maxTotalSeconds}:{}),
     };
   };
