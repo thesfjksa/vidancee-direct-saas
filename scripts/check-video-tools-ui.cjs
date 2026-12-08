@@ -33,6 +33,7 @@ const modelFixtures=[
     const errors = [];
     const quotes = [];
     let submitted;
+    let generationPosts=0;
     const favorites=new Set();
     let recommended=['dope_seedance_2_0_mini_720p'];
     page.on('pageerror', error => errors.push(error.message));
@@ -72,6 +73,7 @@ const modelFixtures=[
         submitted = route.request().postData();
         return route.fulfill({ status: 201, json: { ok: true, user: { ...user, credits: 941 } } });
       }
+      if(path==='/api/generations'&&route.request().method()==='POST')generationPosts++;
       if (path === '/api/uploads/presign') return route.fulfill({ status: 409, json: { error: 'Fixture uses multipart uploads' } });
       if (path.startsWith('/api/')) {
         return route.fulfill({ json: { ok: true, user, pricing: [], imagePricing: [], signupsEnabled: true,
@@ -119,6 +121,19 @@ const modelFixtures=[
     // Both retired groups must stay absent even in a stale fixture catalog.
     await page.setViewportSize({width:1440,height:1010});
     await page.locator('[data-section="create"]').click();
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:1010});
+      await page.locator('#prompt').fill('A camera follows a boat');
+      await page.locator('#imageInput').setInputFiles(Array.from({length:4},(_,i)=>({
+        name:'ref-'+i+'.png',mimeType:'image/png',buffer:Buffer.from([1,2,3])
+      })));
+      assert.equal(await page.locator('#imagePreview .image-chip').count(),4);
+      await page.locator('#generateBtn').click();
+      await page.locator('#genMsg').getByText('This model accepts at most 3 image references.',{exact:true}).waitFor();
+      assert.equal(generationPosts,0,'Excessive references must stop before a generation POST');
+      for(let i=0;i<4;i++)await page.getByRole('button',{name:'Remove reference image',exact:true}).first().click();
+    }
+    await page.setViewportSize({width:1440,height:1010});
     const trigger=page.locator('#model').locator('..').locator('.custom-select-trigger');
     await trigger.click();
     const picker=page.locator('#modelPicker');

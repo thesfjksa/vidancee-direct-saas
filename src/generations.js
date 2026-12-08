@@ -481,6 +481,10 @@ async function createGenerationForUser(userId, input, options = {}) {
       }
     }
 
+    if(options.dynamicModel)require('./reference_limits').validateReferenceFiles(options.referenceCapabilities,{
+      images:orderedImages.map(entry=>({mimeType:entry.kind==='reused'?entry.image.mime_type:entry.image.mimeType,data:entry.kind==='reused'?entry.image.image_data:entry.image.data})),
+      videos:freshVideos,audios:freshAudios,
+    });
     if(typeof options.validatePreparedReferences==='function'){
       options.validatePreparedReferences({images:orderedImages.map(entry=>({kind:'image',mimeType:entry.kind==='reused'?entry.image.mime_type:entry.image.mimeType,data:entry.kind==='reused'?entry.image.image_data:entry.image.data})),videos:freshVideos,audios:freshAudios});
     }

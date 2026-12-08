@@ -141,8 +141,7 @@ const { publicPricing, getCost, ASPECT_RATIOS, H3_MODEL_IDS, isH3Model, isLongH3
 const { VgenvClient } = require('./src/provider/vgenv.js');
 const { quoteLongH3Video } = require('./src/vgenv_long_video.js');
 const { isCinematicUpscale, cinematicUpscaleAvailable, cinematicVideoView, quoteCinematicUpscale } = require('./src/vgenv_cinematic.js');
-const { H3_REFS, H3_AUDIO_CAPABILITY, H3_VIDEO_CAPABILITY, validateH3Media } = require('./src/h3_references.js');
-const { trimReferenceVideos } = require('./src/reference_trim.js');
+const { H3_AUDIO_CAPABILITY, H3_VIDEO_CAPABILITY, validateH3Media } = require('./src/h3_references.js');
 const { presignUpload, collectDirectUploads, removeDirectUploads } = require('./src/direct_uploads.js');
 const { isFalImageModel, verifyFalCatalogKey, PROVIDER: FAL_IMAGE_PROVIDER } = require('./src/fal_images.js');
 const { publicImagePricing, IMAGE_ASPECT_RATIOS } = require('./src/image_pricing.js');
@@ -1052,17 +1051,6 @@ async function resolveEveVideo(id,access,body,{forQuote=false,settings=null}={})
   return selectEveRoute(id,models,body,{forQuote});
 }
 
-// The longest reference video (total, or per clip) a video model accepts.
-async function referenceVideoLimit(id){
-  if(isEveFamily(id))return {}; // Do not silently trim before selecting a compatible route.
-  if(isH3Model(id))return {clipSeconds:H3_REFS.maxSeconds};
-  const provider=isEveModel(id)?'eveapis':isOmniBiuModel(id)?'omnibiu':isHuiquModel(id)?'huiqu':isPureamModel(id)?'puream':isWxksaiModel(id)?'wxksai':isApi888Model(id)?'api888':isArgoModel(id)?'argolink':isHiggsfieldModel(id)?'higgsfield':isGatewayModel(id)?'vercel':null;
-  if(!provider)return {};
-  const model=await getProviderModelByPublicId(provider,id,'video').catch(()=>null);
-  const caps=model?.referenceCapabilities||{};
-  return {totalSeconds:Number(caps.video?.maxTotalSeconds||caps.videoMaxTotalSeconds||model?.inputLimits?.video?.max_duration_seconds)||null};
-}
-
 // Video Studio and Cartoon Studio submissions (the website and the Claude connector).
 async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   // Record only a coarse device class for operational diagnostics, not the raw UA.
@@ -1081,9 +1069,7 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   if(isRetiredModel(requestedModel))throw httpError(404,'This model is no longer available.');
   const customerAccess=await getVisibleUserProviderAccess(user.id,providerSettings);
   let generation=null;
-  // Cut reference videos that are longer than the model accepts.
-  const referenceNotices=Array.isArray(body.videos)&&body.videos.length&&!body.cartoonStyle
-    ?trimReferenceVideos(body.videos,await referenceVideoLimit(requestedModel)):[];
+  const referenceNotices=[];
   // Cartoon Studio runs on MiniMax H3 (vgenv) or Seedance Lite (Sluice).
   const cartoonOptions=body.cartoonStyle?normalizeCartoonRequest(body):null;
 

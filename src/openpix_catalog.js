@@ -36,7 +36,7 @@ function contract(id){
   if(id==='kling-v2.6'||id==='kling-v2.1')return {durations:[5,10],resolutions:['720p'],images:1,kling:true,required:id==='kling-v2.1'};
   if(id==='MiniMax-H3')return {durations:[...range(2,15),20,30],resolutions:['768p','672p'],resolutionDurations:{'768p':range(2,15),'672p':[20,30]},defaultDuration:30,defaultResolution:'672p',images:9};
   if(id==='magi-2-line-a')return {durations:range(4,12),resolutions:['1080p'],images:10};
-  if(/^seedance-2\.5-line-[abch]$/.test(id))return {durations:range(4,30),resolutions:id.endsWith('-h')?['720p']:['480p','720p'],images:30};
+  if(/^seedance-2\.5-line-[abch]$/.test(id))return {durations:range(4,30),resolutions:id.endsWith('-h')?['720p']:['480p','720p'],images:id.endsWith('-h')?10:30};
   if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id))return {durations:range(5,15),resolutions:['480p','720p'],images:9};
   if(/^seedance-2\.0-fast-line-[fg]$/.test(id))return {durations:range(4,15),resolutions:id.endsWith('-g')?['480p']:['480p','720p'],images:9};
   return null;
@@ -49,7 +49,7 @@ function referenceCapabilities(id){
   let videos=0,audios=0,total=spec.images||0,videoTotalSeconds,audioTotalSeconds,minSeconds,needsImage=false;
   if(/^seedance-2\.5-line-[abh]$/.test(id)){
     videos=10;audios=10;total=50;
-    if(id.endsWith('-h')){videoTotalSeconds=30;minSeconds=2;}
+    if(id.endsWith('-h')){videos=5;audios=5;total=20;videoTotalSeconds=30;minSeconds=2;}
   }
   // Line C is not enumerated in the current v2 reference-limit table.
   if(id==='MiniMax-H3'){videos=3;audios=3;total=12;}

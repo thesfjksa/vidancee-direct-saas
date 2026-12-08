@@ -1,5 +1,13 @@
 # CMMTools project handoff
 
+## 8 December 2026 — block model-limit violations before generation
+
+- Correct OpenPix seedance-2.5-line-h (Flash D alias) to 10 images, 5 videos, 5 audio files and 20 total references. Existing synced records receive the corrected limits through serialization. The reported 16-image request exceeds this published limit.
+- Apply the selected model's declared reference byte, format, individual duration and combined duration limits before provider submission. Verify actual uploaded and reused bytes before the video reservation. Validate model settings and prompt length in the client, and inspect constrained audio/video metadata before reference uploads. Missing or unreadable constrained durations produce an input error. Existing count, role, model-specific and image API checks continue at the server entry points.
+- Preserve selected references when changing models or restoring an older generation so users can remove the excess themselves. Reject excessive reference duration at generation time instead of silently trimming it. H3 now measures MP3 durations and exposes its 2–15-second clip bounds.
+- Regression checks cover the corrected Flash D alias, stale catalog records, ten provider capability sets, excessive and unreadable media durations and client prompt/file rejection. Run Node and browser CI, merge and verify main. Production web/worker deployment and a naturally submitted valid output remain unverified. No paid test submitted.
+
+
 ## 8 December 2026 — OpenPix rejected receipt diagnostics
 
 - Live Admin confirms two 30-second requests on 8 December at 18:48 and 18:57 PKT returned rejected receipts with no task. Both were already reconciled by Admin and refunded 2,646 credits each. The inspected request was desktop. Its Activity recorded only missing_task_id, so the original rejection reason cannot be established from retained records. Other OpenPix jobs continued to complete.

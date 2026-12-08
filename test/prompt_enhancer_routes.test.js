@@ -31,7 +31,7 @@ test('original image/video prompts reach generation unchanged without an enhance
   assert.ok(start>=0 && end>start);
   const calls=[];
   const fields={imagePrompt:{value:'  Keep @Image1 exactly as written.\n'},prompt:{value:'  A cat moves past @Video1.\n'}};
-  const ctx=vm.createContext({ $: id=>{calls.push(id);return fields[id];} });
+  const ctx=vm.createContext({ currentImageModel:()=>({promptMaxChars:50000}),currentVideoModel:()=>({promptMaxChars:50000}), $: id=>{calls.push(id);return fields[id];} });
   vm.runInContext(studio.slice(start,end),ctx);
   assert.equal(ctx.prepareGenerationPrompt('image'),fields.imagePrompt.value);
   assert.equal(ctx.prepareGenerationPrompt('video'),fields.prompt.value);
