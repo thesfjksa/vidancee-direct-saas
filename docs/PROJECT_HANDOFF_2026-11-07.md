@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 8 December 2026 — OpenPix rejected receipt diagnostics
+
+- Live Admin confirms two 30-second requests on 8 December at 18:48 and 18:57 PKT returned rejected receipts with no task. Both were already reconciled by Admin and refunded 2,646 credits each. The inspected request was desktop. Its Activity recorded only missing_task_id, so the original rejection reason cannot be established from retained records. Other OpenPix jobs continued to complete.
+- Retain bounded, redacted OpenPix error code, message, HTTP status and receipt state in Admin Activity and generation submissionDiagnostics, including HTTP 200 rejected receipts. Preserve the original request and credential identifiers for recovery. Rejected or unknown receipts move directly to Needs review and release queue capacity. Receipt checks continue and a late task can still be linked. Uncertain receipts require settlement before refund or resubmission, per the published OpenPix receipt guidance.
+- Local OpenPix and shared queue regression checks cover rejected HTTP 200 responses, credential and media URL redaction, durable diagnostics, late task linking and safe refunds. Deploy web and worker after merge. Existing refunded attempts cannot recover a discarded historical error response. Verify the next naturally submitted affected request through Admin Details. No paid test submitted.
+
 ## 7 December 2026 — shorter public Pricing page
 
 - Remove the per-image model price table from `/pricing` and give video model prices the full content width. The existing per-second examples, plan prices and plan comparison stay available. Image Studio still displays exact generation costs.
