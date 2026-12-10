@@ -6,6 +6,7 @@ const {MODELS,REFRESH_MS,freshEveModel,keyFingerprint,eveSourcePrice,evePayload,
 const {refreshEveModels}=require('./eveapis_setup');
 const {getPool}=require('./db');
 const {stageVideo}=require('./staged_video');
+const {typedProviderMediaUrl}=require('./provider/assets');
 
 const MAX_OUTPUT=256*1024*1024;
 const REJECTED_STATUSES=new Set([400,401,403,404,413,415,422,429]);
@@ -81,6 +82,11 @@ class EveApisQueue extends VercelQueue {
     return super.pollVideos(db,client);
   }
 
+  async references(db,job) {
+    const refs=await super.references(db,job);
+    return refs.map(ref=>({...ref,url:typedProviderMediaUrl(ref.url,ref.mimeType)}));
+  }
+
   async submit(db,job,client) {
     const options=savedOptions(job);
     const routeId=isEveFamily(job.model)?options.model?.publicModelId:job.model;
@@ -112,7 +118,16 @@ class EveApisQueue extends VercelQueue {
           providerCode:error.providerCode||null,requestId:error.providerRequestId||null,model:model.providerModelId,
         }};
       } else if(!id&&!error.ambiguousReceipt&&REJECTED_STATUSES.has(error.providerStatus)) {
-        rejection={kind:'request'};
+        const details={
+          ...videoSubmissionDiagnostic(error),
+          providerCode:error.providerCode||null,requestId:error.providerRequestId||null,
+          reason:error.rejectionReason||null,model:model.providerModelId,
+          duration:options.duration,resolution:options.resolution,aspectRatio:options.aspectRatio,
+        };
+        rejection={kind:'request',httpStatus:error.providerStatus,details};
+        // Keep only structured, non-secret diagnostics. Never log raw prompts,
+        // media URLs, tokens, or provider response bodies.
+        this.log(job,'submission.request_rejected','EveAPIs rejected the original video request.',details,'warn');
       }
       submissionError=error;
     }

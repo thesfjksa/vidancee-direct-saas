@@ -7,6 +7,8 @@ const {EveApisClient}=require('../src/provider/eveapis');
 const {EveApisQueue}=require('../src/eveapis_queue');
 const {serializeProviderModel}=require('../src/provider_models');
 
+const {setActivitySink}=require('../src/activity_log');
+
 const KEY='eve-test-key';
 const pricingRow=(id,billing_expr)=>({
   model_name:id,billing_mode:'tiered_expr',billing_expr,enable_groups:['default'],
@@ -343,4 +345,58 @@ test('retired queued jobs are refunded only before a possible dispatch',async()=
   assert.equal(when({status:'queued'}),true);
   assert.equal(when({status:'queued',provider_operation:'{}'}),false);
   assert.equal(when({status:'submitted',provider_job_id:'task_1'}),false);
+});
+
+test('EveAPIs reference URLs retain signed authorization and identify actual media type',()=>{
+  const {typedProviderMediaUrl,providerMediaExtension}=require('../src/provider/assets');
+  const url='https://cmmtools.example/provider-media/0a46edf8-06ec-4808-b656-6b06c77c1b3b/2?sig=original';
+  for(const [mime,ext] of [['image/jpeg','jpg'],['image/png','png'],['image/webp','webp'],['video/mp4','mp4'],['video/quicktime','mov'],['audio/mpeg','mp3'],['audio/wav','wav']]){
+    const typed=typedProviderMediaUrl(url,mime);
+    assert.equal(typed,url.replace('/2?','/2.'+ext+'?'));
+    assert.equal(providerMediaExtension(mime),ext);
+    assert.equal(typedProviderMediaUrl(typed,mime),typed);
+    assert.equal(new URL(typed).searchParams.get('sig'),'original');
+  }
+  assert.equal(typedProviderMediaUrl(url,'application/octet-stream'),url);
+  assert.equal(typedProviderMediaUrl('https://example.com/image.png','image/png'),'https://example.com/image.png');
+});
+test('EveAPIs Mini preserves actionable rejection diagnostics without storing private response text',async()=>{
+  const model=find('seedance_2_0_mini');
+  const options=eveQuote(model,{duration:15,resolution:'720p'});
+  const job={id:'job-mini',model:'final_family_seedance_2_0_mini_fixed',media_type:'video',prompt:'A sunrise',
+    generation_options:JSON.stringify({...options,model}),provider_cost:options.sourceCny};
+  const writes=[],refunds=[],events=[];
+  const queue=new EveApisQueue({getModel:async(provider,id)=>{assert.equal(id,model.publicModelId);return model;},
+    getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY}),
+    refund:async(...args)=>{refunds.push(args);return true;}});
+  queue.references=async()=>[];
+  const client=new EveApisClient({apiKey:KEY,fetchImpl:async()=>Response.json({error:{
+    code:'invalid_media',message:'The file extension does not identify a supported upload media type https://example.com/private?sig=secret'
+  }},{status:400,headers:{'x-oneapi-request-id':'request123'}})});
+  setActivitySink(row=>events.push(row));
+  try {
+    await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,client);
+  } finally {
+    setActivitySink(null);
+  }
+  assert.equal(refunds.length,1);
+  const rejection=JSON.parse(writes[1].params[3]).submissionRejection;
+  assert.equal(rejection.kind,'request');
+  assert.equal(rejection.httpStatus,400);
+  assert.equal(rejection.details.providerCode,'invalid_media');
+  assert.equal(rejection.details.requestId,'request123');
+  assert.equal(rejection.details.reason,'reference_media_type');
+  assert.equal(rejection.details.model,'seedance_2_0_mini');
+  assert.equal(rejection.details.duration,15);
+  assert.equal(rejection.details.resolution,'720p');
+  const rejectedEvents=events.filter(row=>row.event==='submission.request_rejected');
+  assert.equal(rejectedEvents.length,1);
+  assert.equal(rejectedEvents[0].generationId,job.id);
+  assert.equal(rejectedEvents[0].provider,'eveapis');
+  assert.equal(rejectedEvents[0].level,'warn');
+  assert.deepEqual(JSON.parse(rejectedEvents[0].details),rejection.details);
+  const privateFields=/example\.com|sig=secret|A sunrise|The file extension does not identify/;
+  assert.doesNotMatch(JSON.stringify(events),privateFields);
+  assert.doesNotMatch(JSON.stringify(rejection),privateFields);
+  assert.equal(refunds[0][4].when({status:'submitted',provider_job_id:'existing-task'}),false);
 });
