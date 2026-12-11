@@ -21,6 +21,7 @@ const MODELS=[
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('happywan','happywan_per_second','HappyWan · Per second',['480p','720p','1080p'],4,45,[50,10,10],{billing:'seconds',frames:true,totalMax:50,billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true,happywanRates:true,needsAudioVisual:true}),
   spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...SEEDANCE_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true,referenceVideoMax:15,wanMedia:true,defaultResolution:'1080p',defaultAspectRatio:'adaptive'}),
 ];
 const byPublicId=new Map(MODELS.map(model=>[model.publicId,model]));
@@ -32,6 +33,7 @@ const FAMILIES=[
   ['final_family_seedance_2_0','Seedance 2.0',id=>id==='final_seedance_2_0'||(id.startsWith('final_seedance_2_0_')&&!/^final_seedance_2_0_(fast|mini)/.test(id))],
   ['final_family_seedance_2_0_fast','Seedance 2.0 Fast',id=>id.startsWith('final_seedance_2_0_fast')],
   ['final_family_seedance_2_0_mini','Seedance 2.0 Mini',id=>id.startsWith('final_seedance_2_0_mini')],
+  ['final_family_happywan','HappyWan',id=>id==='final_happywan_per_second'],
   ['final_family_wan','Wan',id=>id.startsWith('final_wan_')],
 ];
 const familyById=new Map(FAMILIES.map(([id,label,matches])=>[id,{label,matches}]));
@@ -104,6 +106,7 @@ function selectEveRoute(family,routes,input,{forQuote=false}={}) {
       if(frameRoles.length&&spec.videoRateTiers&&input.aspectRatio==='adaptive')continue;
       if(frameRoles.length&&(!spec.frames||frameRoles.length!==counts[0]||counts[1]||counts[2]||!frameRoles.includes('start_image')||new Set(frameRoles).size!==frameRoles.length))continue;
       if((spec.needsImage&&(counts[1]||counts[2])||spec.needsAudioImage&&counts[2])&&!counts[0])continue;
+      if(spec.needsAudioVisual&&counts[2]&&!counts[0]&&!counts[1])continue;
       if(spec.lowerResolutionVideoOnly&&counts[1]&&!HD.includes(input.resolution||model.defaultResolution))continue;
       const quote=eveQuote(model,input,{forQuote});
       candidates.push({model,quote});
@@ -132,6 +135,22 @@ function pricingRates(spec,row) {
   // conversion. Parse only constant per-video/per-second resolution tiers.
   // Never evaluate a provider expression or give unknown terms a zero price.
   if(row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string'||row.billing_expr.length>3000)return null;
+  if(spec.happywanRates){
+    // HappyWan charges the same resolution rate for output and input video seconds.
+    // Accept only the documented constant expression, never arbitrary pricing code.
+    const tiers=[],conditions=[];
+    const syntax=row.billing_expr.replace(/\s/g,'')
+      .replace(/tier\("([A-Za-z0-9]+)",u\("seconds"\)\*(\d+(?:\.\d+)?)\+u\("input_seconds"\)\*(\d+(?:\.\d+)?)\)/g,(_match,label,output,input)=>{
+        tiers.push({label,output:Number(output),input:Number(input)});
+        return 'T';
+      })
+      .replace(/u\("resolution"\)=="([A-Za-z0-9]+)"\?/g,(_match,label)=>{conditions.push(label);return '?';})
+      .replace(/[()]/g,'');
+    if(syntax!=='?T:?T:T'||tiers.map(t=>t.label.toLowerCase()).join(',')!=='480p,720p,1080p'||
+      conditions.length!==2||conditions.some((label,i)=>label!==tiers[i].label)||
+      tiers.some(t=>!Number.isFinite(t.output)||t.output<=0||t.input!==t.output))return null;
+    return Object.fromEntries(tiers.map(t=>[t.label.toLowerCase(),roundYuanCredits(t.output*7.3)]));
+  }
   if(spec.videoRateTiers){
     // Match the documented decision tree, not arbitrary executable expressions.
     const tiers=[];
@@ -184,7 +203,7 @@ function modelRows(account,pricing,key,now=Date.now()) {
       video:{supported:video>0,max:video,min:0,maxBytes:25*MIB,formats:['mp4'],
         roles:video?['video_references']:[],...((spec.referenceVideoMax||spec.billReferenceVideo)?{maxTotalSeconds:spec.referenceVideoMax||15}:{})},
       audio:{supported:audio>0,max:audio,min:0,maxBytes:15*MIB,formats:['mp3','wav'],
-        roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage||spec.needsAudioImage)},
+        roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage||spec.needsAudioImage||spec.needsAudioVisual)},
     };
     return [{providerModelId:spec.id,publicModelId:spec.publicId,label:spec.label,mediaType:'video',
       options:{catalogVerified:true,adapterSupported:true,
@@ -244,6 +263,7 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
     fail('Choose a start frame with an optional end frame, or use reference files.');
   if(spec.needsImage && (videos||audios) && !images)fail('Add a reference image to use video or audio references with this model.');
   if(spec.needsAudioImage && audios && !images)fail('Add a reference image to use audio references with this model.');
+  if(spec.needsAudioVisual&&audios&&!images&&!videos)fail('Add a reference image or video to use audio references with this model.');
   if(spec.lowerResolutionVideoOnly&&videos&&!HD.includes(input.resolution||model.defaultResolution))
     fail('Use 480p or 720p for this model when adding a video reference.');
 }
@@ -282,7 +302,7 @@ function evePayload(model,options,refs) {
     if(!spec.counts[['image','video','audio'].indexOf(kind)])fail('Unsupported '+kind+' references for this model.');
     if(spec.wanMedia)assets.push({type:frame||'reference_'+kind,url:url.href});
     else if(spec.assets)assets.push({media_type:kind,url:url.href,role:frame||'reference'});
-    else if(frame)payload[frame+'_image']=url.href;
+    else if(frame)payload[spec.happywanRates?frame:frame+'_image']=url.href;
     else (payload[fields[kind]]??=[]).push(url.href);
   }
   if(spec.wanMedia){
