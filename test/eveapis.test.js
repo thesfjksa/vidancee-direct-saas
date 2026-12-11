@@ -267,13 +267,13 @@ test('EveAPIs admin recovery checks the original key and task before attaching a
   assert.equal(refunds,1);
 });
 
-test('exactly six approved models import and stale or unapproved routes cannot appear or dispatch',()=>{
+test('only approved models import and stale or unapproved routes cannot appear or dispatch',()=>{
   const {MODELS,groupEveCatalog,selectEveRoute,isEveModel,freshEveModel}=require('../src/eveapis_models');
   const {publicVideoModel}=require('../src/provider_models');
   const retired=pricingRow('seedance-2-5-flash-second-line-l','tier("video", u("seconds") * 0.1)');
   const live={...pricing,data:[...pricing.data,retired]};
   assert.deepEqual(modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY).map(r=>r.providerModelId).sort(),pricing.data.map(r=>r.model_name).sort());
-  assert.equal(MODELS.length,6);
+  assert.equal(MODELS.length,7);
   const stale={...find('seedance-2-5-second-line-v'),publicModelId:'final_seedance_2_5_l',providerModelId:'seedance-2-5-second-line-l'};
   assert.equal(isEveModel(stale.publicModelId),false);
   assert.equal(freshEveModel(stale,KEY),false);
@@ -399,4 +399,33 @@ test('EveAPIs Mini preserves actionable rejection diagnostics without storing pr
   assert.doesNotMatch(JSON.stringify(events),privateFields);
   assert.doesNotMatch(JSON.stringify(rejection),privateFields);
   assert.equal(refunds[0][4].when({status:'submitted',provider_job_id:'existing-task'}),false);
+});
+
+test('HappyWan is a separate per-second route with 45-second output and separately billed references',()=>{
+  const {groupEveCatalog,selectEveRoute}=require('../src/eveapis_models');
+  const {publicVideoModel}=require('../src/provider_models');
+  const rate=(res,price)=>'tier("'+res+'", u("seconds") * '+price+' + u("input_seconds") * '+price+')';
+  const expr='u("resolution") == "480p" ? '+rate('480p',.14/7.3)+' : (u("resolution") == "720p" ? '+rate('720p',.25/7.3)+' : '+rate('1080p',.44/7.3)+')';
+  const row=pricingRow('happywan',expr);
+  const account={data:[{id:'happywan'}]};
+  const catalog={...pricing,data:[row]};
+  const [discovered]=modelRows(account,catalog,KEY);
+  assert.equal(discovered.publicModelId,'final_happywan_per_second');
+  assert.deepEqual(discovered.options.eveapis.rates,{'480p':.14,'720p':.25,'1080p':.44});
+  const model=serializeProviderModel({provider:'eveapis',provider_model_id:discovered.providerModelId,public_model_id:discovered.publicModelId,media_type:'video',label:discovered.label,enabled:1,available:1,options_json:JSON.stringify(discovered.options)});
+  assert.deepEqual(model.resolutions,['480p','720p','1080p']);
+  assert.equal(model.durations.at(-1),45);
+  const [family]=groupEveCatalog([publicVideoModel(model)],{splitBilling:true});
+  assert.equal(family.id,'final_family_happywan_per_second');
+  assert.equal(selectEveRoute(family.id,[model],{duration:45,resolution:'720p'}).quote.sourceCny,11.25);
+  const input={duration:45,resolution:'720p',aspectRatio:'9:16',videos:[videoSeconds(30)]};
+  assert.equal(eveQuote(model,input).sourceCny,18.75);
+  assert.throws(()=>eveQuote(model,{...input,videos:[videoSeconds(31)]}),/30/);
+  assert.throws(()=>eveQuote(model,{duration:46,resolution:'720p'}),/duration/i);
+  const url='https://example.com/frame.png';
+  assert.deepEqual(evePayload(model,{...input,prompt:'Scene'},[{role:'start_image',mimeType:'image/png',url}]),{model:'happywan',prompt:'Scene',seconds:45,resolution:'720p',aspect_ratio:'9:16',first_frame:url});
+  assert.deepEqual(evePayload(model,{...input,prompt:'Scene'},[{mimeType:'video/mp4',url:'https://example.com/ref.mp4'}]).reference_videos,['https://example.com/ref.mp4']);
+  assert.equal(modelRows(account,{...catalog,data:[{...row,billing_expr:expr.replace('u("input_seconds")','u("unknown_seconds")')}]},KEY).length,0);
+  assert.equal(modelRows(account,{...catalog,data:[{...row,billing_expr:expr+'+u("tokens")'}]},KEY).length,0);
+  assert.equal(modelRows({data:[{id:'happywan-prime'}]},catalog,KEY).length,0);
 });
