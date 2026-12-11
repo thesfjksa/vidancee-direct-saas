@@ -334,9 +334,15 @@ test('retired queued jobs are refunded only before a possible dispatch',async()=
   const refunds=[];
   const queue=new EveApisQueue({refund:async(...args)=>refunds.push(args)});
   await queue.refundRetiredQueuedJobs({execute:async(sql,params)=>{
+    const {MODELS}=require('../src/eveapis_models');
     assert.match(sql,/provider_operation IS NULL/);
-    assert.equal(params.length,6);
+    assert.match(sql,/NULLIF\(provider_job_id,''\) IS NULL/);
+    assert.match(sql,/refunded_at IS NULL/);
+    assert.deepEqual(params,MODELS.map(model=>model.publicId));
+    assert.equal(new Set(params).size,params.length);
     assert.ok(params.includes('final_seedance_2_5_y'));
+    assert.ok(params.includes('final_happywan_per_second'));
+    assert.ok(sql.includes(`NOT IN (${params.map(()=>'?').join(',')})`));
     return [[{id:'old'}]];
   }});
   assert.equal(refunds.length,1);
@@ -344,6 +350,8 @@ test('retired queued jobs are refunded only before a possible dispatch',async()=
   const when=refunds[0][4].when;
   assert.equal(when({status:'queued'}),true);
   assert.equal(when({status:'queued',provider_operation:'{}'}),false);
+  assert.equal(when({status:'queued',provider_job_id:'task_1'}),false);
+  assert.equal(when({status:'queued',refunded_at:'2026-01-01'}),false);
   assert.equal(when({status:'submitted',provider_job_id:'task_1'}),false);
 });
 
