@@ -2,7 +2,7 @@
 const {createHash}=require('node:crypto');
 const BASE_URL='https://openpix.cc';
 const OPENPIX_PROMPT_CHARS=10000;
-const VIDEO_GROUP='视频分组', SEEDANCE_GROUP='seedance视频分组';
+const VIDEO_GROUP='视频分组', SEEDANCE_GROUP='seedance视频分组', DISCOUNT_GROUP='seedance视频特惠分组（随时死）';
 const publicId=id=>'latest_'+createHash('sha256').update(id).digest('hex').slice(0,24);
 const isOpenPixModel=id=>/^latest_[a-f0-9]{24}$/.test(String(id));
 function priceFor(row){
@@ -19,20 +19,20 @@ function priceFor(row){
 function inventory(pricing){
   if(pricing?.success!==true||!Array.isArray(pricing.data))throw Error('Video catalog unavailable');
   return pricing.data.filter(row=>row.supported_endpoint_types?.includes('openai-video')).map(row=>{
-    const group=[VIDEO_GROUP,SEEDANCE_GROUP].find(g=>row.enable_groups?.includes(g));
+    const group=(row.model_name==='seedance-2.0-mini-line-e'?[DISCOUNT_GROUP]:[VIDEO_GROUP,SEEDANCE_GROUP]).find(g=>row.enable_groups?.includes(g));
     return {id:publicId(row.model_name),providerModelId:row.model_name,group,price:group&&Number(pricing.group_ratio?.[group])===1?priceFor(row):null};
   });
 }
-module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,publicId,isOpenPixModel,priceFor,inventory};
+module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,publicId,isOpenPixModel,priceFor,inventory};
 // Conservative documented text/first-frame modes. Unsupported modes remain
 // in admin inventory, rather than being advertised as working.
 // Keep the retired Line D contract for existing receipts/history, but never
 // offer it for a new generation or re-enable it on catalog synchronization.
 const RETIRED_LINE_D='seedance-2.5-line-h';
 const RETIRED_LINE_D_PUBLIC_ID=publicId(RETIRED_LINE_D);
-const FAST_LINE_D='seedance-2.0-fast-line-h';
-const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D]);
-const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D'};
+const FAST_LINE_D='seedance-2.0-fast-line-h', MINI_LINE_E='seedance-2.0-mini-line-e';
+const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E]);
+const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D',[MINI_LINE_E]:'Seedance 2.0 Mini E'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
   if(id==='kling-v4.0-flash')return {durations:[11],resolutions:['720p'],aspectRatios:['16:9','9:16','1:1'],images:10,kling:true,required:true,defaultDuration:11};
@@ -43,7 +43,7 @@ function contract(id){
   if(id==='magi-2-line-a')return {durations:range(4,12),resolutions:['1080p'],images:10};
   if(/^seedance-2\.5-line-[abch]$/.test(id))return {durations:range(4,30),resolutions:id.endsWith('-h')?['720p']:['480p','720p'],images:id.endsWith('-h')?10:30};
   if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id))return {durations:range(5,15),resolutions:['480p','720p'],images:9};
-  if(id===FAST_LINE_D)return {durations:range(4,15),resolutions:['720p'],aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],images:9,defaultDuration:15,defaultResolution:'720p'};
+  if(id===FAST_LINE_D||id===MINI_LINE_E)return {durations:range(4,15),resolutions:['720p'],aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],images:9,defaultDuration:15,defaultResolution:'720p'};
   if(/^seedance-2\.0-fast-line-[fg]$/.test(id))return {durations:range(4,15),resolutions:id.endsWith('-g')?['480p']:['480p','720p'],images:9};
   return null;
 }
@@ -62,8 +62,9 @@ function referenceCapabilities(id){
   if(id==='magi-2-line-a'){videos=3;audios=3;total=16;videoTotalSeconds=90;audioTotalSeconds=90;needsImage=true;}
   if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id)){videos=3;audios=3;total=15;}
   if(/^seedance-2\.0-fast-line-[fg]$/.test(id)){audios=3;total=12;audioTotalSeconds=15;}
+  if(id===MINI_LINE_E){videos=3;audios=3;total=12;}
   const ref=(max,role,formats,maxBytes,min=0)=>({supported:max>0,max,min,roles:max?[role]:[],formats,maxBytes});
-  return {textOnly:!spec.required,totalMax:total,
+  return {textOnly:!spec.required,totalMax:total,...(id===MINI_LINE_E?{videoAudioMax:3}:{}),
     image:ref(spec.images||0,'image_references',['jpg','jpeg','png'],10*1024*1024,spec.required?1:0),
     video:{...ref(videos,'video_references',['mp4','mov'],25*1024*1024),...(videoTotalSeconds?{maxTotalSeconds:videoTotalSeconds}:{}),...(minSeconds?{minSeconds}:{})},
     audio:{...ref(audios,'audio_references',['mp3','wav'],15*1024*1024),...(audioTotalSeconds?{maxTotalSeconds:audioTotalSeconds}:{}),...(minSeconds?{minSeconds}:{}),...(needsImage?{needsImage:true}:{})}};
@@ -71,7 +72,7 @@ function referenceCapabilities(id){
 function mediaModels(pricing,accounts,usdPerCredit){
   return inventory(pricing).map(row=>{
     const spec=contract(row.providerModelId),account=accounts[row.group],accessible=!!account?.ids.has(row.providerModelId);
-    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':row.providerModelId==='MiniMax-H3'&&row.price.unit!=='request'?'MiniMax H3 requires verified per-video pricing':row.providerModelId===FAST_LINE_D&&row.price.unit!=='request'?'Seedance 2.0 Fast D requires verified per-video pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
+    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':row.providerModelId==='MiniMax-H3'&&row.price.unit!=='request'?'MiniMax H3 requires verified per-video pricing':[FAST_LINE_D,MINI_LINE_E].includes(row.providerModelId)&&row.price.unit!=='request'?'Seedance 2.0 discount routes require verified per-video pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
     const durations=spec?.durations||[5],resolutions=spec?.resolutions||['720p'];
     const limit=spec?.images||0;
     const refs=referenceCapabilities(row.providerModelId)||{textOnly:true,totalMax:0,image:{supported:false,max:0,min:0,roles:[]},video:{supported:false,max:0,min:0,roles:[]},audio:{supported:false,max:0,min:0,roles:[]}};
@@ -109,6 +110,7 @@ function validateCounts(model,duration,counts){
   for(const [kind,count] of Object.entries({image,video,audio})){
     if(count>caps[kind].max)throw Error('Too many '+kind+' references for this model.');
   }
+  if(caps.videoAudioMax&&video+audio>caps.videoAudioMax)throw Error('At most '+caps.videoAudioMax+' combined video and audio references are supported.');
   if(image+video+audio>caps.totalMax)throw Error('Too many total reference files for this model.');
   if(audio&&caps.audio.needsImage&&!image&&!video)throw Error('This model needs an image or video reference with audio.');
   validateMode(model,duration,image);
@@ -158,4 +160,5 @@ function fixedRequestPrice(model,id){
 }
 const fixedH3Price=model=>fixedRequestPrice(model,'MiniMax-H3');
 const fixedFastDPrice=model=>fixedRequestPrice(model,FAST_LINE_D);
-Object.assign(module.exports,{FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
+const fixedMiniEPrice=model=>fixedRequestPrice(model,MINI_LINE_E);
+Object.assign(module.exports,{MINI_LINE_E,fixedMiniEPrice,FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
