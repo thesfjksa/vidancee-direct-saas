@@ -475,7 +475,7 @@ test('EveAPIs Mini Line L imports only the exact entitled route, bills output se
   const expected={model:id,prompt:'Scene',seconds:15,resolution:'720p',aspect_ratio:'9:16',reference_assets:refs.map(ref=>({media_type:ref.mimeType.split('/')[0],url:ref.url,role:'reference'}))};
   assert.deepEqual(evePayload(model,options,refs),expected);
   assert.throws(()=>evePayload(model,options,[{...refs[0],role:'start_image'}]),/start\/end frames/);
-  const job={id:'line-l-fixture',model:per.id,media_type:'video',generation_options:JSON.stringify({...options,model}),provider_cost:1.8};
+  const job={id:'line-l-fixture',model:per.id,media_type:'video',prompt:'Scene',generation_options:JSON.stringify({...options,model}),provider_cost:1.8};
   const writes=[];
   const queue=new EveApisQueue({getModel:async(provider,route)=>{assert.equal(route,model.publicModelId);return model;},getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY})});
   queue.references=async()=>refs;
