@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
+const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const {redact}=require('../activity_log');
@@ -37,7 +37,7 @@ function receiptDiagnostic(payload,httpStatus=null){
 }
 
 class OpenPixClient{
-  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey};}
+  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey,[DISCOUNT_GROUP]:settings.openpixDiscountKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
@@ -62,7 +62,8 @@ class OpenPixClient{
   async models(){
     const pricing=await this.json('/api/pricing'),accounts={};
     await Promise.all(Object.entries(this.keys).filter(([,key])=>key).map(async([group,key])=>{
-      const result=await this.json('/v1/models',key);
+      let result;
+      try{result=await this.json('/v1/models',key);}catch(error){if(group===DISCOUNT_GROUP&&[401,403].includes(error.providerStatus))return;throw error;}
       if(!Array.isArray(result.data))throw Error('Invalid account model catalog');
       accounts[group]={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
     }));
