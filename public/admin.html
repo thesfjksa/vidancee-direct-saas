@@ -205,9 +205,10 @@
   <div class="provider-model-visibility"><label><input id="modelsVisible-openpix" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-openpix').disabled=false"> Show models to all customers by default</label><button id="saveModelsVisible-openpix" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('openpix')">Save visibility</button><span id="modelsVisibleMsg-openpix" role="status"></span></div>
   <div class="source-head"><h3>Video Studio · OpenPix</h3><label class="source-switch"><input id="openpixEnabled" type="checkbox" aria-label="Enable OpenPix" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
   <div id="openpixEnabledText" class="source-state"></div>
-  <p>Save separate keys from the Video and Seedance Video groups. Import performs read-only model access and pricing checks. No video is generated.</p>
+  <p>Save separate keys from the Video, Seedance Video and Seedance Discount groups. Import performs read-only model access and pricing checks. No video is generated.</p>
   <div class="field"><label for="openpixVideoKey">Video group key (视频分组)</label><input id="openpixVideoKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixSeedanceKey">Seedance video group key (seedance视频分组)</label><input id="openpixSeedanceKey" type="password" autocomplete="new-password"></div>
+  <div class="field"><label for="openpixDiscountKey">Seedance discount group key (seedance视频特惠分组（随时死）)</label><input id="openpixDiscountKey" type="password" autocomplete="new-password"><p class="muted">Unstable route; may be withdrawn without notice.</p></div>
   <div class="field"><label for="openpixUsdPerCredit">Actual USD paid per provider quota credit</label><input id="openpixUsdPerCredit" type="number" min="0" step="any"></div>
   <div id="openpixSecretStatus" class="muted"></div>
   <button class="secondary" onclick="syncOpenPix(this)">Check and import catalog</button>
@@ -1551,9 +1552,9 @@ async function loadProviderSettings(){try{
   $('api888SecretStatus').textContent=s.api888?.apiKeyConfigured?'Saved login: configured':'Saved login: not configured';
   loadApi888ModelSummary();
   $('openpixEnabled').checked=s.openpix?.enabled===true;
-  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';
+  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';
   $('openpixUsdPerCredit').value=s.openpix?.usdPerCredit||0;
-  $('openpixSecretStatus').textContent=s.openpix?.configured?'Saved key: configured':'Saved key: not configured';
+  $('openpixSecretStatus').textContent=(s.openpix?.configured?'Saved key: configured':'Saved key: not configured')+' · Discount key: '+(s.openpix?.discountKeyConfigured?'configured':'not configured');
   $('vidanceeEnabled').checked=s.vidancee?.enabled!==false;
   $('vidanceeEmail').value='';$('vidanceePassword').value='';$('clearVidanceeApiKey').checked=false;$('clearVidanceePassword').checked=false;
   $('vidanceeSecretStatus').textContent=s.vidancee?.apiKeyConfigured?'Saved login: configured':'Saved login: not configured';
@@ -1581,7 +1582,7 @@ async function saveProviderSettings(){
     vgenvEnabled:$('vgenvEnabled').checked,vibiEnabled:$('vibiEnabled').checked,
     vgenvBaseUrl:$('vgenvBaseUrl').value.trim(),vgenvApiKey:$('vgenvApiKey').value.trim(),clearVgenvApiKey:$('clearVgenvApiKey').checked,vgenvMaxInflight:Number($('vgenvInflight').value),
     api888Enabled:$('api888Enabled').checked,api888MaxInflight:Number($('api888Inflight').value),api888ApiKey:$('api888ApiKey').value.trim(),clearApi888ApiKey:$('clearApi888ApiKey').checked,
-    openpixEnabled:$('openpixEnabled').checked,openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
+    openpixEnabled:$('openpixEnabled').checked,openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
     vidanceeEnabled:$('vidanceeEnabled').checked,vidanceeEmail:$('vidanceeEmail').value.trim(),clearVidanceeEmail:$('clearVidanceeApiKey').checked,vidanceePassword:$('vidanceePassword').value,clearVidanceePassword:$('clearVidanceePassword').checked,vidanceeMaxInflight:Number($('vidanceeInflight').value),
     falEnabled:$('falEnabled').checked,clearFalApiKey:$('clearFalApiKey').checked,falMaxInflight:Number($('falInflight').value),falCustomerCreditsPerUsd:Number($('falCreditsPerUsd').value),
     vibiBaseUrl:$('vibiBaseUrl').value.trim(),vibiApiKey:$('vibiApiKey').value.trim(),clearVibiApiKey:$('clearVibiApiKey').checked,vibiMaxInflight:Number($('vibiInflight').value),vibiCloneSourceCost:Number($('vibiCloneCost').value||0),

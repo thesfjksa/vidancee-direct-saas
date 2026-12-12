@@ -240,11 +240,12 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
       base.defaultResolution=spec.defaultResolution;
     }
   }
-  if(row.provider==='openpix'&&row.provider_model_id===require('./openpix_catalog').FAST_LINE_D&&row.media_type==='video'&&base.adapterSupported){
-    const {contract,fixedFastDPrice}=require('./openpix_catalog');
-    if(!fixedFastDPrice(base)){
+  if(row.provider==='openpix'&&[require('./openpix_catalog').FAST_LINE_D,require('./openpix_catalog').MINI_LINE_E].includes(row.provider_model_id)&&row.media_type==='video'&&base.adapterSupported){
+    const {contract,fixedFastDPrice,fixedMiniEPrice,MINI_LINE_E,DISCOUNT_GROUP}=require('./openpix_catalog');
+    const mini=row.provider_model_id===MINI_LINE_E;
+    if(!(mini?fixedMiniEPrice(base)&&base.openpix?.group===DISCOUNT_GROUP:fixedFastDPrice(base))){
       base.adapterSupported=false;
-      base.setupReason='Seedance 2.0 Fast D requires verified per-video pricing. Refresh the OpenPix catalog.';
+      base.setupReason='Seedance 2.0 route requires verified per-video pricing and group. Refresh the OpenPix catalog.';
     }else{
       const spec=contract(row.provider_model_id);
       base.durations=spec.durations;
@@ -467,6 +468,7 @@ function normalizedReferenceCapabilities(model) {
   return {
     textOnly: Boolean(raw.textOnly) || (!image.supported && !video.supported && !audio.supported),
     totalMax,
+    ...(raw.videoAudioMax>0?{videoAudioMax:Number(raw.videoAudioMax)}:{}),
     image,
     video,
     audio,
