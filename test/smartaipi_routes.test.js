@@ -5,7 +5,7 @@ const { SMART_IMAGE_MODELS, DEFAULT_SMART_CUSTOMER_CREDITS_PER_USD, SMART_IMAGE_
 const model = SMART_IMAGE_MODELS[0].id;
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 
-test('real HTTP routes enforce source controls, encrypted settings, billing and private image ownership', async t => {
+test('retired SmartAIPI rejects new jobs and preserves private historical images', async t => {
   process.env.PORT = '0'; process.env.HOST = '127.0.0.1'; process.env.WORKER_ENABLED = 'false'; process.env.ADMIN_TOKEN = 'test-admin-only';
   const users = new Map([1, 2].map(id => [id, { id, email: 'test'+id+'@example.com', credits: 2000, status: 'active', plan_code: 'pro', role: 'user' }]));
   const values = new Map(); const jobs = new Map(); const outputs = new Map(); const access = new Map(); const transactions = []; const references = [];
@@ -72,101 +72,36 @@ test('real HTTP routes enforce source controls, encrypted settings, billing and 
     return { status: response.status, data: await response.json() };
   }
   assert.equal((await request('/admin/smartaipi/check', { method: 'POST' })).status, 401);
-  values.set('smartaipi_credits_per_usd', { setting_key: 'smartaipi_credits_per_usd', setting_value: '100', is_secret: 0 });
-  values.set('smartaipi_customer_credits_per_usd', { setting_key: 'smartaipi_customer_credits_per_usd', setting_value: '9400', is_secret: 0 });
-  let saved = await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiApiKey: 'test-secret-only', smartAipiEnabled: true, allowProviderCharges: true } });
-  assert.equal(saved.status, 200); assert.equal(saved.data.settings.smartaipi.customerCreditsPerUsd, 6720); assert.equal(saved.data.settings.smartaipi.apiKeyConfigured, true);
-  assert.equal(JSON.stringify(saved.data).includes('test-secret-only'), false);
-  assert.match(values.get('smartaipi_api_key').setting_value, /^v1:/);
-  assert.equal(values.get('smartaipi_api_key').is_secret, 1);
-  let config = await request('/api/config'); assert.equal(config.data.imagePricing.filter(m=>m.id.endsWith('_studio')).length, 5);
-  assert.equal(JSON.stringify(config.data).includes('test-secret-only'), false);
-  assert.equal(config.data.imagePricing.find(m=>m.id===model).costByQuality.medium['1:1'],187.95);
-  const input = { model, prompt: 'A flower', aspectRatio: '3:2' };
-  const result = await request('/api/image-generations', { method: 'POST', body: input });
-  assert.equal(result.status, 201); assert.equal(result.data.generation.credits_cost, 281.4);
-  assert.equal(result.data.user.credits, 1718.6); assert.equal(transactions.length, 1);
-  const job = jobs.get(result.data.generation.id); assert.equal(job.provider, 'smartaipi'); assert.equal(job.provider_cost_unit, 'usd-estimate');
-  assert.equal(job.image_quality, 'medium'); assert.equal(result.data.generation.quality, 'medium');
-  assert.equal(job.status, 'queued'); // Queue reservation must not call the paid provider.
-  for (const body of [{ ...input, aspectRatio: '4:1' }, { ...input, quality: 'ultra' }, { ...input, prompt: '' }, { ...input, images: [{ data: 'not bytes' }] }]) {
-    assert.equal((await request('/api/image-generations', { method: 'POST', body })).status, 400);
-  }
-  assert.equal(users.get(1).credits, 1718.6);
-  const form = new FormData();
-  for (const [key, value] of Object.entries({ ...input, aspectRatio: '9:16', quality: 'high' })) form.append(key, value);
-  form.append('images', new Blob([png], { type: 'image/png' }), 'saved-reference.png');
-  const highResponse = await fetch(origin+'/api/image-generations', { method: 'POST', body: form });
-  assert.equal(highResponse.status, 201); const high = await highResponse.json();
-  assert.equal(high.generation.quality, 'high'); assert.equal(high.generation.credits_cost, 942.9);
-  assert.equal(jobs.get(high.generation.id).image_quality, 'high');
-  const detailPath = '/api/image-generations/'+high.generation.id;
-  const beforeReuse = [users.get(1).credits, jobs.size, transactions.length];
-  const detail = await request(detailPath);
-  assert.equal(detail.status, 200);
-  assert.equal(detail.data.generation.prompt, input.prompt);
-  assert.equal(detail.data.generation.aspect_ratio, '9:16');
-  assert.equal(detail.data.generation.quality, 'high');
-  assert.equal(detail.data.generation.reference_images.length, 1);
-  const reference = detail.data.generation.reference_images[0];
-  assert.equal(reference.filename, 'saved-reference.png');
-  assert.equal(reference.image_data, undefined);
-  const referenceResponse = await fetch(origin+reference.url);
-  assert.equal(referenceResponse.status, 200);
-  assert.deepEqual(Buffer.from(await referenceResponse.arrayBuffer()), png);
-  assert.equal((await request(detailPath, { user: 2 })).status, 404);
-  assert.equal((await request(reference.url, { user: 2 })).status, 404);
-  assert.deepEqual([users.get(1).credits, jobs.size, transactions.length], beforeReuse);
-  for (const selectedModel of [SMART_IMAGE_MODELS[0].id, SMART_IMAGE_MODELS[2].id]) {
-    const portrait = await request('/api/image-generations', { method:'POST', body:{model:selectedModel,prompt:'Portrait canvas',aspectRatio:'4:5',quality:'medium'} });
-    assert.equal(portrait.status,201);
-    assert.equal(portrait.data.generation.aspect_ratio,'4:5');
-    assert.equal(portrait.data.generation.model,selectedModel);
-    assert.equal(portrait.data.generation.credits_cost,234.15);
-    assert.equal(jobs.get(portrait.data.generation.id).aspect_ratio,'4:5');
-  }
-  const squareInput = { ...input, model: SMART_IMAGE_MODELS[2].id, aspectRatio: '1:1', quality: 'medium' };
-  const square = await request('/api/image-generations', { method: 'POST', body: squareInput, user: 2 });
-  assert.equal(square.status, 201); assert.equal(square.data.generation.credits_cost,187.95);
-  // Every saved job triggers wake-up, without delaying HTTP 201 for a cold worker.
-  // The pending health request is shared across submissions and cannot bill a model.
-  assert.equal(wakeCalls, 1); assert.equal(typeof finishWake, 'function');
-  assert.equal(square.data.user.credits,1812.05);
-  users.get(2).credits = 7; // one credit short of the 8-credit price
-  const counts = [jobs.size, transactions.length];
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: squareInput, user: 2 })).status,402);
-  assert.equal(users.get(2).credits,7); assert.deepEqual([jobs.size, transactions.length],counts);
-  const balance = users.get(1).credits;
-  const repriced = await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiCustomerCreditsPerUsd: 10000 } });
-  assert.equal(repriced.status, 200); assert.equal(repriced.data.settings.smartaipi.customerCreditsPerUsd, 6720); // fixed at cost
-  assert.equal(values.get('smartaipi_customer_credits_per_usd').setting_value, '10000');
-  assert.equal(values.get('smartaipi_pricing_revision').setting_value, SMART_IMAGE_PRICING_REVISION);
-  assert.equal((await request('/api/config')).data.imagePricing.find(m=>m.id===model).costByQuality.medium['1:1'], 187.95); // the saved rate no longer changes prices
-  assert.equal(jobs.get(job.id).credits_cost,281.4); // Existing reservations retain their price.
-  assert.equal((await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiCustomerCreditsPerUsd: 0 } })).status,400);
-  await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiCustomerCreditsPerUsd: DEFAULT_SMART_CUSTOMER_CREDITS_PER_USD } });
-
-  const disabledQuality = await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiModels: { [model]: { enabled: true, qualitySourceUsd: { low: 0.003, medium: 0.0265, high: 0 } } } } });
-  assert.equal(disabledQuality.status, 200);
-  assert.equal(disabledQuality.data.settings.smartaipi.models.find(m=>m.id===model).qualitySourceUsd.high, 0);
-  assert.deepEqual((await request('/api/config')).data.imagePricing.find(m=>m.id===model).qualities, ['low', 'medium']);
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: { ...input, quality: 'high' } })).status, 400);
-  assert.equal(users.get(1).credits, balance);
-  job.status = 'completed'; job.output_url = 'db:image'; outputs.set(job.id, { mime_type: 'image/png', image_data: png });
-  const mediaPath = '/api/image-generations/'+job.id+'/media';
-  const media = await fetch(origin+mediaPath); assert.equal(media.status, 200); assert.equal(media.headers.get('content-type'), 'image/png');
-  assert.match(media.headers.get('content-disposition'), /\.png"/); assert.deepEqual(Buffer.from(await media.arrayBuffer()), png);
-  assert.equal((await request(mediaPath, { user: 2 })).status, 404);
-  assert.equal((await request('/admin/users/1/providers', { admin: true, method: 'PUT', body: { providers: { smartaipi: false } } })).status, 200);
-  assert.equal((await request('/api/config')).data.imagePricing.filter(m=>m.id.endsWith('_studio')).length, 0);
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: input })).status, 503);
-  access.clear();
-  await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiModels: { [model]: { enabled: false, sourceUsd: 0.0265 } } } });
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: input })).status, 400);
-  await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiEnabled: false } });
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: input })).status, 503);
-  await request('/admin/provider-settings', { admin: true, method: 'POST', body: { smartAipiEnabled: true, allowProviderCharges: false } });
-  assert.equal((await request('/api/image-generations', { method: 'POST', body: input })).status, 503);
-  await request('/admin/provider-settings', { admin: true, method: 'POST', body: { clearSmartAipiApiKey: true } });
-  assert.equal(values.has('smartaipi_api_key'), false); assert.equal(users.get(1).credits, balance);
+  // A previously saved connection and explicit grant must not reactivate the source.
+  values.set('smartaipi_api_key',{setting_key:'smartaipi_api_key',setting_value:'old-fixture-key',is_secret:0});
+  values.set('smartaipi_enabled',{setting_key:'smartaipi_enabled',setting_value:'true',is_secret:0});
+  access.set(1,[{provider:'smartaipi',enabled:2}]);
+  const saved=await request('/admin/provider-settings',{admin:true,method:'POST',body:{smartAipiApiKey:'replacement-secret',smartAipiEnabled:true,allowProviderCharges:true}});
+  assert.equal(saved.status,200);assert.equal(saved.data.settings.smartaipi,undefined);
+  assert.equal(values.get('smartaipi_api_key').setting_value,'old-fixture-key');
+  assert.doesNotMatch(JSON.stringify(saved),/old-fixture-key|replacement-secret/);
+  assert.equal((await request('/admin/smartaipi/check',{admin:true,method:'POST'})).status,410);
+  assert.equal((await request('/admin/users/1/providers',{admin:true,method:'POST',body:{providers:{smartaipi:true}}})).status,400);
+  const config=await request('/api/config');
+  assert.equal(config.data.imagePricing.some(m=>SMART_IMAGE_MODELS.some(spec=>spec.id===m.id)),false);
+  const input={model,prompt:'A flower',aspectRatio:'3:2'};
+  assert.ok([400,403,503].includes((await request('/api/image-generations',{method:'POST',body:input})).status));
+  assert.ok([400,403,404,503].includes((await request('/api/model-cost',{method:'POST',body:{...input,mediaType:'image'}})).status));
+  assert.equal(jobs.size,0);assert.equal(transactions.length,0);assert.equal(users.get(1).credits,2000);assert.equal(wakeCalls,0);
+  // A previously completed image and its references remain accessible only to its owner.
+  const id='6f9619ff-8b86-4011-b42d-00c04fc964ff';
+  jobs.set(id,{id,user_id:1,provider:'smartaipi',media_type:'image',mode:'reference-to-image',model,prompt:'A flower',aspect_ratio:'3:2',image_quality:'high',status:'completed',output_url:'db:image',credits_cost:281.4});
+  outputs.set(id,{mime_type:'image/png',image_data:png});
+  references.push({id:1,generation_id:id,position_index:0,filename:'saved-reference.png',mime_type:'image/png',image_data:png});
+  const detailPath='/api/image-generations/'+id;
+  const detail=await request(detailPath);assert.equal(detail.status,200);
+  const reference=detail.data.generation.reference_images[0];assert.equal(reference.filename,'saved-reference.png');
+  assert.equal(reference.image_data,undefined);
+  const ref=await fetch(origin+reference.url);assert.equal(ref.status,200);assert.deepEqual(Buffer.from(await ref.arrayBuffer()),png);
+  assert.equal((await request(detailPath,{user:2})).status,404);
+  assert.equal((await request(reference.url,{user:2})).status,404);
+  const mediaPath=detailPath+'/media';const media=await fetch(origin+mediaPath);
+  assert.equal(media.status,200);assert.equal(media.headers.get('content-type'),'image/png');
+  assert.deepEqual(Buffer.from(await media.arrayBuffer()),png);
+  assert.equal((await request(mediaPath,{user:2})).status,404);
 });

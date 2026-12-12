@@ -438,7 +438,8 @@ function adminAuthorized(req) {
 }
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
 const {isEveModel,isEveFamily,groupEveCatalog,selectEveRoute,freshEveModel,eveQuote}=require('./src/eveapis_models');
-const {ACTIVE_PROVIDERS:CUSTOMER_PROVIDER_KEYS,isRetiredProvider,activeAdminSettings,activeProviderPatch,retiredAdminRoute,retiredPublicRoute}=require('./src/retired_providers');
+const {isRetiredProvider,activeAdminSettings,activeProviderPatch,retiredAdminRoute,retiredPublicRoute}=require('./src/retired_providers');
+const CUSTOMER_PROVIDER_KEYS=require('./src/retired_providers').ACTIVE_PROVIDERS;
 const { visibleProviderAccess, storedProviderAccess, EXPLICIT_GRANT } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -3707,10 +3708,8 @@ function bootstrap() {
       if(await getSettingValue('r2_cors_ok','').catch(()=>'')!=='true')enableBrowserUploads().catch(()=>{});
       if (migrated) console.log('Legacy provider settings migrated into Admin-managed storage.');
       await enableVoiceForCustomersOnce().catch(error=>console.error('Voice access default failed:',error.message));
-      await enableHiggsfieldForCustomersOnce().catch(error=>console.error('Higgsfield access for all failed:',error.message));
       await enableVgenvForCustomersOnce().catch(error=>console.error('vgenv access for all failed:',error.message));
       await enableApi888ForCustomersOnce().catch(error=>console.error('888API access for all failed:',error.message));
-      await enableDopeForCustomersOnce().catch(error=>console.error('Dope access for all failed:',error.message));
       await require('./src/puream_access.js').enablePureamForEveryoneOnce(getPool()).catch(error=>console.error('Puream access for all failed:',error.message));
       await ensureGatewayCatalog().catch(error=>console.error('Gateway catalog initialization failed:',error.message));
       await ensureArgoCatalog().catch(error=>console.error('ArgoLink catalog initialization failed:',error.message));

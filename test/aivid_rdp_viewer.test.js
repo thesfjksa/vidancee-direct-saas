@@ -104,11 +104,12 @@ test('Gateway information requires CMMTools authentication and returns no RDP cr
   });
 });
 
-test('Studio model picker links selected Premium models to the interactive Windows workspace',()=>{
+test('Studio model picker no longer links to the retired interactive Windows workspace',()=>{
   const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
-  assert.match(html,/id="premiumDesktopLink" href="\/aivid-interactive-studio" target="_blank" rel="noopener noreferrer"/);
-  assert.match(html,/desktopLink\.classList\.toggle\('hide',!m\?\.premium\)/);
+  assert.doesNotMatch(html,/id="premiumDesktopLink"|href="\/aivid-interactive-studio"/);
+  assert.doesNotMatch(html,/desktopLink\.classList\.toggle/);
   const server=fs.readFileSync(require.resolve('../server.js'),'utf8');
+  assert.match(server,/retiredPublicRoute\(routePath\)/);
   assert.match(server,/require\('\.\/src\/aivid_rdp_viewer\.js'\)\.handle/);
   assert.match(server,/require\('\.\/src\/aivid_native_desktop\.js'\)\.handle/);
   assert.doesNotMatch(server,/require\('\.\/src\/aivid_embed\.js'\)\.handle/);

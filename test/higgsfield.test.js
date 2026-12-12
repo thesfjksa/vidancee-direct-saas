@@ -252,11 +252,13 @@ test('the Higgsfield queue uploads references, saves the request, then stores, u
   await assert.rejects(queue.pollJob(db, client, { ...polled, provider_operation: JSON.stringify({ requestId: 'x' }) }), /could not be resumed/);
 });
 
-test('only retired Atlas, Yotta and CreatePulse jobs are refunded; current Vidancee and Higgsfield jobs survive', async () => {
+test('retired providers refund only definitely unsent jobs; retained Vidancee survives', async () => {
   const { GenerationWorker } = require('../src/worker_admin_settings.js');
   const w = new GenerationWorker();
-  let query = '', moved = '';
-  await w.retireRemovedSources({ query: async sql => { query = sql; return [[]]; }, execute: async sql => { moved = sql; return [{ affectedRows: 0 }]; } });
+  let query = '', moved = '', retiredQuery, retiredKeys;
+  await w.retireRemovedSources({ query: async sql => { query = sql; return [[]]; }, execute: async (sql,args) => { if(sql.startsWith('SELECT id FROM generations')){retiredQuery=sql;retiredKeys=args;return [[]];}moved=sql;return [{affectedRows:0}]; } });
+  assert.match(retiredQuery,/status='queued'/);assert.match(retiredQuery,/provider_operation IS NULL/);
+  assert.ok(retiredKeys.includes('higgsfield'));assert.ok(!retiredKeys.includes('vidancee'));
   assert.match(query, /provider IN \('atlascloud','yotta','createpulse'\)/);
   assert.doesNotMatch(query, /higgsfield|vidancee/);
   // Legacy queued MiniMax H3 work can still be migrated; new Vidancee Omni Flash

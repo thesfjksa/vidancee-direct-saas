@@ -5,7 +5,7 @@ const {mediaModels}=require('../src/vercel_models.js');
 const source=require('../src/provider/vercel_catalog.json');
 const {describeFalImageModel}=require('../src/fal_images.js');
 
-test('priced provider HTTP routes enforce account/model controls, reserve quoted credits and protect media',async t=>{
+test('retired Gateway routes reject new jobs, historical playback works, and retained fal.ai still quotes and reserves',async t=>{
   process.env.PORT='0';process.env.HOST='127.0.0.1';process.env.WORKER_ENABLED='false';process.env.ADMIN_TOKEN='admin-test-only';process.env.WORKER_WAKE_URL='';
   process.env.APP_URL='https://studio.example.com';
   const users=new Map([1,2].map(id=>[id,{id,email:'user'+id+'@example.com',credits:50000,status:'active',plan_code:'pro',role:'user'}]));
@@ -90,24 +90,23 @@ test('priced provider HTTP routes enforce account/model controls, reserve quoted
   }
   assert.equal((await request('/admin/vercel/check',{method:'POST'})).status,401);
   assert.equal((await request('/api/model-cost',{method:'POST',user:null,body:{model:modelRows[0].public_model_id}})).status,401);
-  let saved=await request('/admin/provider-settings',{admin:true,method:'POST',body:{vercelApiKey:'gateway-secret-only',vercelEnabled:true,vercelCustomerCreditsPerUsd:1000,allowProviderCharges:true}});
-  assert.equal(saved.status,200);assert.equal(saved.data.settings.vercel.apiKeyConfigured,true);
-  assert.equal(JSON.stringify(saved).includes('gateway-secret-only'),false);assert.match(values.get('vercel_api_key').setting_value,/^v1:/);assert.equal(values.get('vercel_api_key').is_secret,1);
+  values.set('vercel_api_key',{setting_key:'vercel_api_key',setting_value:'old-gateway-key',is_secret:0});
+  values.set('vercel_enabled',{setting_key:'vercel_enabled',setting_value:'true',is_secret:0});
+  access.set(1,[{provider:'vercel',enabled:2}]);
+  const saved=await request('/admin/provider-settings',{admin:true,method:'POST',body:{vercelApiKey:'gateway-secret-only',vercelEnabled:true,vercelCustomerCreditsPerUsd:1000,allowProviderCharges:true}});
+  assert.equal(saved.status,200);assert.equal(saved.data.settings.vercel,undefined);
+  assert.doesNotMatch(JSON.stringify(saved),/gateway-secret-only|old-gateway-key/);
+  assert.equal(values.get('vercel_api_key').setting_value,'old-gateway-key');
   const config=await request('/api/config');
-  assert.equal(config.data.imagePricing.filter(m=>m.id.startsWith('studio_gw_')).length,2);
-  // Video Studio runs on ArgoLink only; gateway video models are not offered.
-  assert.equal(config.data.pricing.filter(m=>m.id.startsWith('studio_gw_')).length,0);
+  assert.equal(config.data.imagePricing.some(m=>m.id.startsWith('studio_gw_')),false);
+  assert.equal(config.data.pricing.some(m=>m.id.startsWith('studio_gw_')),false);
   const nano=modelRows.find(m=>m.provider_model_id==='google/gemini-nano-banana-2.1');
   const input={model:nano.public_model_id,prompt:'A flower',aspectRatio:'4:5',imageSize:'2K'};
-  const quote=await request('/api/model-cost',{method:'POST',body:{...input,mediaType:'image'}});assert.equal(quote.data.cost,355.95);
-  const image=await request('/api/image-generations',{method:'POST',body:input});assert.equal(image.status,201);assert.equal(image.data.generation.credits_cost,355.95);assert.equal(image.data.generation.imageSize,'2K');assert.equal(image.data.generation.quality,null);
-  const savedImage=jobs.get(image.data.generation.id);assert.equal(savedImage.provider,'vercel');assert.equal(savedImage.provider_cost_unit,'usd-estimate');assert.equal(JSON.parse(savedImage.generation_options).model.providerModelId,nano.provider_model_id);
-  const balance=users.get(1).credits;
-  for(const bad of [{...input,aspectRatio:'7:3'},{...input,imageSize:'8K'},{...input,quality:'high'}])assert.equal((await request('/api/image-generations',{method:'POST',body:bad})).status,400);
-  assert.equal(users.get(1).credits,balance);
+  assert.ok([400,403,404,503].includes((await request('/api/model-cost',{method:'POST',body:{...input,mediaType:'image'}})).status));
+  assert.ok([400,403,503].includes((await request('/api/image-generations',{method:'POST',body:input})).status));
   const veo=modelRows.find(m=>m.provider_model_id==='google/veo-3.0-fast-generate-001');
-  const videoInput={model:veo.public_model_id,prompt:'A sunrise',duration:8,resolution:'720p',aspectRatio:'16:9',generateAudio:true};
-  assert.equal((await request('/api/generations',{method:'POST',body:videoInput})).status,400);
+  assert.ok([400,403,404,503].includes((await request('/api/generations',{method:'POST',body:{model:veo.public_model_id,prompt:'A sunrise',duration:8,resolution:'720p',aspectRatio:'16:9'}})).status));
+  assert.equal(transactions.length,0);assert.equal(jobs.size,0);
   // A gateway video made before the change still plays.
   const videoId='6f9619ff-8b86-4011-b42d-00c04fc964ff';
   jobs.set(videoId,{id:videoId,user_id:1,provider:'vercel',model:veo.public_model_id,media_type:'video',status:'completed',output_url:'db:video',duration:8,aspect_ratio:'16:9',prompt:'A sunrise',credits_cost:1200});
@@ -117,22 +116,11 @@ test('priced provider HTTP routes enforce account/model controls, reserve quoted
   const playback=await fetch(origin+mediaPath,{headers:{'x-test-user':'1',range:'bytes=4-7'}});assert.equal(playback.status,206);assert.deepEqual(Buffer.from(await playback.arrayBuffer()),bytes.subarray(4,8));
   assert.equal((await request(mediaPath,{user:2})).status,404);
   const gpt=modelRows.find(m=>m.provider_model_id==='openai/gpt-image-2');
-  // GPT Image is priced from OpenAI's published per-image table without an Admin rate.
-  assert.equal((await request('/api/model-cost',{method:'POST',body:{model:gpt.public_model_id,mediaType:'image',quality:'high',aspectRatio:'1:1'}})).data.cost,1488.9); // $0.211 x 6,720, rounded up
-  const rate=await request('/admin/vercel/models/'+gpt.id+'/price',{admin:true,method:'POST',body:{price:{low:0.01,medium:0.03,high:0.1}}});assert.equal(rate.status,200);assert.equal(rate.data.model.ready,true);
-  assert.equal((await request('/api/model-cost',{method:'POST',body:{model:gpt.public_model_id,mediaType:'image',quality:'high',aspectRatio:'4:5'}})).data.cost,882); // $0.125 x 6,720
-  assert.equal((await request('/admin/provider-models/'+gpt.id,{admin:true,method:'POST',body:{provider:'vercel',enabled:false}})).status,200);
-  assert.equal((await request('/api/model-cost',{method:'POST',body:{model:gpt.public_model_id,mediaType:'image'}})).status,404);
-  access.set(1,[{provider:'vercel',enabled:0}]);
-  assert.equal((await request('/api/model-cost',{method:'POST',body:{...input,mediaType:'image'}})).status,403);
-  assert.equal((await request('/api/image-generations',{method:'POST',body:input})).status,503);
-  assert.equal((await request('/api/config')).data.imagePricing.filter(m=>m.id.startsWith('studio_gw_')).length,0);
-  assert.equal(transactions.length,1);
-  await request('/admin/provider-settings',{admin:true,method:'POST',body:{vercelApiKey:''}});assert.equal(values.has('vercel_api_key'),true);
-  assert.equal((await request('/admin/vercel/check',{admin:true,method:'POST'})).data.balance,'12.00');
-  const invalid=await request('/admin/provider-settings',{admin:true,method:'POST',body:{vercelApiKey:'replacement-secret',vercelCustomerCreditsPerUsd:0}});assert.equal(invalid.status,400);
-  saved=await request('/admin/provider-settings',{admin:true,method:'POST',body:{clearVercelApiKey:true}});assert.equal(saved.data.settings.vercel.apiKeyConfigured,false);assert.equal(values.has('vercel_api_key'),false);
-
+  assert.equal((await request('/admin/vercel/models/'+gpt.id+'/price',{admin:true,method:'POST',body:{price:{low:0.01}}})).status,410);
+  assert.equal((await request('/admin/provider-models/'+gpt.id,{admin:true,method:'POST',body:{provider:'vercel',enabled:true}})).status,410);
+  assert.equal((await request('/admin/vercel/check',{admin:true,method:'POST'})).status,410);
+  assert.equal((await request('/admin/users/1/providers',{admin:true,method:'POST',body:{providers:{vercel:true}}})).status,400);
+  assert.equal(transactions.length,0);
   const falSettings=await request('/admin/provider-settings',{admin:true,method:'POST',body:{falApiKey:'fal-test-only',falEnabled:true}});
   assert.equal(falSettings.status,200);
   const falCatalog=(await request('/api/config')).data.imagePricing;
@@ -143,7 +131,7 @@ test('priced provider HTTP routes enforce account/model controls, reserve quoted
   const editQuote=await request('/api/model-cost',{method:'POST',body:{...editInput,mediaType:'image'}});
   assert.equal(editQuote.status,200);
   assert.equal((await request('/api/image-generations',{method:'POST',body:editInput})).status,400);
-  assert.equal(transactions.length,1);
+  assert.equal(transactions.length,0);
 
   const form=new FormData();
   for(const [key,value] of Object.entries(editInput))form.append(key,value);
@@ -154,7 +142,7 @@ test('priced provider HTTP routes enforce account/model controls, reserve quoted
   const savedEdit=(await editResponse.json()).generation;
   assert.equal(savedEdit.mode,'reference-to-image');
   assert.equal(savedEdit.credits_cost,editQuote.data.cost);
-  assert.equal(transactions.length,2);
+  assert.equal(transactions.length,1);
   const {FalImageQueue}=require('../src/fal_image_queue.js');
   const [reference]=await new FalImageQueue().references(db,jobs.get(savedEdit.id));
   const url=new URL(reference.url);

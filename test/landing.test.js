@@ -30,14 +30,13 @@ test('signed-out visitors get the landing page at /, the studio stays at /app', 
   assert.equal(pricing.status, 200);
   assert.match(pricing.body, /Creator[\s\S]*Studio[\s\S]*Enterprise/);
   assert.match(landing.body, /href="\/pricing"/);
-  // Dope is now a default-on source for existing/new customers, but the
-  // customer config must keep its white-label name rather than WXKSAI.
+  // Retired Dope stays off in the public compatibility flag.
   const config = JSON.parse((await page('/api/config')).body);
   assert.equal(config.providerAccess.api888, true);
-  assert.equal(config.providerAccess.dope, true);
+  assert.equal(config.providerAccess.dope, false);
   assert.equal(Object.hasOwn(config.providerAccess,'wxksai'), false);
   assert.doesNotMatch(JSON.stringify(config),/wxksai/i);
-  assert.ok(Object.values(config.providerAccess).every(Boolean));
+  assert.ok(Object.entries(config.providerAccess).filter(([key])=>key!=='dope').every(([,value])=>value===true));
   assert.equal(config.providerAccess.vibi, true);
   assert.equal(Object.hasOwn(config,'promptEnhancer'),false);
 });

@@ -102,17 +102,17 @@ test('browser actions use POST routes that the hosting firewall accepts', async 
   // Startup turns Voice back on once for customers who had it off under the old default.
   for (let i = 0; i < 100 && !settingsSaved.includes('voice_access_default_on_at'); i++) await new Promise(r => setTimeout(r, 20));
   assert.ok(settingsSaved.includes('voice_access_default_on_at'));
-  const saved = await post('/admin/users/1/providers', { providers: { vercel: false } }, true);
+  const saved = await post('/admin/users/1/providers', { providers: { fal: false } }, true);
   assert.equal(saved.status, 200);
-  assert.equal(saved.data.provider_access.vercel, false);
+  assert.equal(saved.data.provider_access.fal, false);
   assert.equal(saved.data.provider_access.api888, true);
   const optedOut=await post('/admin/users/1/providers',{providers:{api888:false}},true);
   assert.equal(optedOut.status,200);
   assert.equal(optedOut.data.provider_access.api888,false);
   assert.equal((await post('/admin/users/1/providers',{providers:{api888:true}})).status,401);
   assert.equal(saved.data.provider_access.vibi, true);
-  assert.equal(saved.data.provider_access.argolink, true);
-  assert.equal((await post('/admin/users/1/providers', { providers: { vercel: true } })).status, 401);
+  assert.equal(saved.data.provider_access.argolink, undefined);
+  assert.equal((await post('/admin/users/1/providers', { providers: { fal: true } })).status, 401);
 
   const status = await post('/admin/users/1', { status: 'disabled' }, true);
   assert.equal(status.status, 200);

@@ -69,7 +69,8 @@ test('creative studios, marketing cards, developer pages, and admin navigation r
  assert.match(read('public/developers.html'),/class="cmm-dev-art cmm-visual"/);
  assert.match(read('public/developer-docs.html'),/class="cmm-doc-art cmm-visual"/);
  const admin=read('public/admin.html');
- for(const name of ['overview','users','generations','plans','credits','storage','provider','activity','aividHistory','longAiVideoTests']){
+ assert.doesNotMatch(admin,/data-tab="(?:aividHistory|longAiVideoTests)"/);
+ for(const name of ['overview','users','generations','plans','credits','storage','provider','activity']){
   const re=new RegExp('data-tab="'+name+'"[^>]*>[\\s\\S]{0,150}glyphs\\.svg#');
   assert.match(admin,re,'admin menu missing icon: '+name);
  }
