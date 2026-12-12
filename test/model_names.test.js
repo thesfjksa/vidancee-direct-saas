@@ -47,8 +47,8 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
   const cinematic=config.pricing.find(m=>m.id==='minimax_h3_cinematic');
   assert.equal(cinematic.label,'MiniMax H3 Cinematic · up to 30 s');
   assert.ok(cinematic.durations.length&&cinematic.aspectRatios.length&&cinematic.capabilities.image.supported);
-  assert.deepEqual(config.cartoon.pricing.map(m=>m.id),['minimax_h3_cinematic','minimax_h3_origin','minimax_beast']);
-  assert.ok(config.pricing.some(m=>m.id==='minimax_beast'));
+  assert.deepEqual(config.cartoon.pricing.map(m=>m.id),['minimax_h3_cinematic','minimax_h3_origin']);
+  assert.ok(!config.pricing.some(m=>m.id==='minimax_beast'));
   assert.ok(!config.pricing.some(m => m.id === 'minimax_h3_origin_standard'));
   const retiredStandardQuote = await fetch(origin + '/api/model-cost', {
     method:'POST',headers:{'content-type':'application/json'},
@@ -75,7 +75,7 @@ test('Video Studio lists MiniMax H3 and the admin can rename any model', async t
     body:JSON.stringify({model:'seedance_2_0_mini',mediaType:'video',duration:10,resolution:'768p',aspectRatio:'16:9'}),
   });
   assert.equal(oldSkuQuote.status,404);
-  assert.ok(config.cartoon.pricing.some(m => m.id === 'minimax_beast' && m.label === 'Minimax Beast'));
+  assert.ok(!config.cartoon.pricing.some(m => m.id === 'minimax_beast'));
 
   const list = await (await fetch(origin + '/admin/model-names', { headers: admin })).json();
   assert.ok(list.models.some(m => m.key === 'video:minimax_h3_cinematic' && m.vendor === 'vgenv' && m.defaultName === 'MiniMax H3 Cinematic · up to 30 s' && m.name === ''));

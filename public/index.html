@@ -1684,7 +1684,7 @@ function rebuildCustomSelect(id){
   optionsRoot.querySelectorAll('.custom-select-option').forEach(node=>node.remove());
   const mainOptions=[],minimaxOptions=[];
   [...select.options].forEach((o,i)=>{
-    if(id==='model'&&(/^(new|huiqu)_/.test(o.value)||['minimax_h3','cmmtools_origin_2_0','latest_61adf63b61dd21f06c9ca00b'].includes(o.value)))return;
+    if(id==='model'&&(/^(new|huiqu)_/.test(o.value)||['minimax_h3','minimax_beast','cmmtools_origin_2_0'].includes(o.value)))return;
     const selected=i===select.selectedIndex;
     const html=customSelectSearchable(id)
       ?modelPickerOptionHtml(id,o,i,selected)

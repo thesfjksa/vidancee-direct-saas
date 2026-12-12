@@ -1,5 +1,15 @@
 # CMMTools project handoff
 
+## 12 December 2026 — restore OpenPix MiniMax H3, fixed per video
+
+- Owner requested restoring exact OpenPix `MiniMax-H3` (public ID `latest_61adf63b61dd21f06c9ca00b`), not the retired native Base/Beast/Origin Standard. Remove its prior retirement and picker exclusions. OpenPix current video v2 docs confirm 768p 2–15s, 672p 20/30s, fixed per request (https://openpix.cc/docs/video-v2.html). Preserve default 30s/672p, existing reference adapter and receipt/recovery. Current public pricing must parse as a fixed per-request price with exact key entitlement, group multiplier 1 and configured USD per quota credit. Reject metered formulas, old incomplete/variable price tables or overrides on saved H3 rows. No hard-coded provider or customer price. Existing manual enabled flags remain authoritative; if previously disabled enable in Admin after catalog sync. No other model revived.
+- Combined with pending Beast-removal PR #374 to avoid conflicting retirement/picker edits; first CI browser passed but one old model-name expectation failed, corrected here. Regression covers fixed-cost parity across every resolution/duration pair, bad pricing/entitlement, cached picker inclusion, retirement isolation and previously requested Beast removal. New CI and Hostinger rollout pending; actual production entitlement, price and generation unverified. No paid request performed. Refresh OpenPix catalog after deployment.
+
+## 12 December 2026 — retire MiniMax Beast
+
+- Owner requested removal of MiniMax Beast (exact SKU `minimax_beast`). Add it to the existing model retirement guard used by customer video/cartoon catalogs, pricing comparisons, API cost quotes and new submissions. Hide stale Beast picker entries client-side. Keep MiniMax H3 Origin and Cinematic untouched. Preserve the historical pricing and Origin Quality mapping to allow already reserved jobs to finish/recover without changing their charges; no new customer requests accepted. Existing completed media and history stay intact. No provider account or API key changes.
+- Regression covers exact-ID retirement even after a custom rename, Video/Cartoon Studio catalog exclusion, 404 quote and creation rejection before debit, stale picker exclusion, and historical pricing/tier preservation. CI and Hostinger web/worker deployment verification pending. No paid generation performed. The previously distributed pricing PDF is not modified by this code change.
+
 ## 12 December 2026 — CMM Tools cinematic redesign
 
 - Rebuilt the public homepage around a new six-second, silent Lahore lantern film. The 1920×1080 H.264 loop uses the existing blue-hour scene and newly rendered moving lanterns, light and particles. The old 960×540 rooftop preview remains part of the 13-clip showcase. Keep the new film separate from the gallery, with only the three new public assets allowlisted in the server.

@@ -227,6 +227,10 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
     }
   }
   if(row.provider==='openpix'&&row.provider_model_id==='MiniMax-H3'&&row.media_type==='video'&&base.adapterSupported){
+    if(!require('./openpix_catalog').fixedH3Price(base)){
+      base.adapterSupported=false;
+      base.setupReason='MiniMax H3 requires verified per-video pricing. Refresh the OpenPix catalog.';
+    }
     // The old synced row already contains the long-duration tiers. Prefer the
     // supported long pair immediately, without changing access or price data.
     const spec=require('./openpix_catalog').contract(row.provider_model_id);

@@ -121,6 +121,7 @@ test('MiniMax H3 defaults to the supported 30s at 672p with unchanged short tier
  const old={...row.options,defaultDuration:5,defaultResolution:'768p'};
  const saved=serializeProviderModel({id:1,provider:'openpix',provider_model_id:modelId,public_model_id:row.publicModelId,label:row.label,media_type:'video',enabled:1,available:1,options_json:JSON.stringify(old)});
  const picker=publicVideoModel(saved);
+ assert.equal(saved.ready,true);assert.equal(picker.billingMode,'per_request');
  assert.equal(picker.defaultDuration,30);assert.equal(picker.defaultResolution,'672p');
  assert.deepEqual(picker.resolutions.find(r=>r.id==='672p').durations.map(d=>d.seconds),[20,30]);
  assert.equal(Math.max(...picker.resolutions.find(r=>r.id==='768p').durations.map(d=>d.seconds)),15);
@@ -375,4 +376,33 @@ test('retire OpenPix Line D from new jobs and catalog without touching original 
  assert.equal(when(base),true);
  for(const variant of [{model:publicId(other)},{provider:'eveapis'},{provider_operation:'{}'},{provider_job_id:'accepted-task'},{status:'submission_review'},{refunded_at:'now'}])assert.equal(when({...base,...variant}),false);
  await assert.rejects(q.submit({}, {model:publicId(id)}, {}),/retired/);
+});
+
+
+test('OpenPix H3 restores only verified constant per-video prices and current group entitlement',async()=>{
+ const {fixedH3Price}=require('../src/openpix_catalog');
+ const {isRetiredModel}=require('../src/retired_models');
+ const {serializeProviderModel}=require('../src/provider_models');
+ const {quoteGateway}=require('../src/vercel_models');
+ const id='MiniMax-H3',publicModelId=publicId(id);
+ const entry={model_name:id,enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 0.30)'};
+ const price={success:true,group_ratio:{[VIDEO_GROUP]:1},data:[entry]};
+ const entitled={[VIDEO_GROUP]:{ids:new Set([id]),fingerprint:'fixture'}};
+ const discovered=mediaModels(price,entitled,.1)[0];
+ assert.equal(discovered.options.adapterSupported,true);
+ assert.equal(isRetiredModel(publicModelId),false);
+ const dbRow={id:1,provider:'openpix',provider_model_id:id,public_model_id:publicModelId,label:'MiniMax H3',media_type:'video',enabled:1,available:1,options_json:JSON.stringify(discovered.options)};
+ const saved=serializeProviderModel(dbRow);
+ assert.equal(saved.ready,true);
+ assert.equal(fixedH3Price(saved),true);
+ for(const [resolution,durations] of Object.entries(saved.openpix.resolutionDurations)){
+   for(const duration of durations)assert.equal(quoteGateway(saved,{resolution,duration}).sourceUsd,.03);
+ }
+ assert.equal(mediaModels(price,{},.1)[0].options.adapterSupported,false);
+ assert.equal(mediaModels(price,entitled,0)[0].options.adapterSupported,false);
+ const metered={...price,data:[{...entry,billing_expr:'u("resolution") == "480p" ? tier("480p", u("seconds") * 0.23) : tier("720p", u("seconds") * 0.35)'}]};
+ assert.equal(mediaModels(metered,entitled,.1)[0].options.adapterSupported,false);
+ const bad={...discovered.options,pricing:{video_duration_prices:discovered.options.pricing.video_duration_prices.slice(1)}};
+ assert.equal(serializeProviderModel({...dbRow,options_json:JSON.stringify(bad)}).ready,false);
+ assert.equal(serializeProviderModel({...dbRow,price_override:JSON.stringify({perSecond:.1})}).ready,false);
 });

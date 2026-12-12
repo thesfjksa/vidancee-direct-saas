@@ -25,7 +25,7 @@ test('Video Studio groups only MiniMax Variants and leaves other sources flat',(
   const options={querySelector:()=>null,querySelectorAll:()=>[],insertAdjacentHTML:(_p,html)=>{markup=html;}};
   const menu={querySelector:s=>s.includes('.model-picker-options')?options:null};
   const wrap={querySelector:s=>s==='.custom-select-menu'?menu:null,classList:{toggle(){}}};
-  const select={options:models,selectedIndex:3,closest:()=>wrap};
+  const select={options:models,selectedIndex:2,closest:()=>wrap};
   const ctx=vm.createContext({$:()=>select,customSelectSearchable:()=>true,syncCustomSelect(){},
     modelPickerSource:(_,i)=>i===11?{pickerGroup:'minimax'}:null,
     modelPickerOptionHtml:(_id,m,i,selected)=>'<button data-index="'+i+'" aria-selected="'+selected+'">'+m.textContent+'</button>',
@@ -34,10 +34,11 @@ test('Video Studio groups only MiniMax Variants and leaves other sources flat',(
   assert.equal((markup.match(/<details/g)||[]).length,1);
   assert.match(markup,/data-group-label="Minimax Variants"/);
   const [group,flat]=markup.split('</details>');
-  for(const i of [1,2,3,11])assert.ok(group.includes(models[i].textContent));
+  for(const i of [1,2,5,11])assert.ok(group.includes(models[i].textContent));
   for(const i of [6,7,8,9,10])assert.ok(flat.includes(models[i].textContent));
-  assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[1,2,3,11,6,7,8,9,10]);
-  assert.match(group,/data-index="3" aria-selected="true">Minimax Beast/);
+  assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[1,2,5,11,6,7,8,9,10]);
+  assert.match(group,/data-index="2" aria-selected="true">MiniMax H3 Origin/);
+  assert.doesNotMatch(markup,/Minimax Beast/);
   assert.equal(sorted,true);
 });
 

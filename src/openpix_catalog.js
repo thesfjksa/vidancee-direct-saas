@@ -69,7 +69,7 @@ function referenceCapabilities(id){
 function mediaModels(pricing,accounts,usdPerCredit){
   return inventory(pricing).map(row=>{
     const spec=contract(row.providerModelId),account=accounts[row.group],accessible=!!account?.ids.has(row.providerModelId);
-    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
+    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':row.providerModelId==='MiniMax-H3'&&row.price.unit!=='request'?'MiniMax H3 requires verified per-video pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
     const durations=spec?.durations||[5],resolutions=spec?.resolutions||['720p'];
     const limit=spec?.images||0;
     const refs=referenceCapabilities(row.providerModelId)||{textOnly:true,totalMax:0,image:{supported:false,max:0,min:0,roles:[]},video:{supported:false,max:0,min:0,roles:[]},audio:{supported:false,max:0,min:0,roles:[]}};
@@ -143,4 +143,15 @@ function validateInputReferences(model,input){
     if(caps[kind].maxTotalSeconds&&total>caps[kind].maxTotalSeconds+0.01)throw Error('Total reference '+kind+' duration exceeds '+caps[kind].maxTotalSeconds+' seconds.');
   }
 }
-Object.assign(module.exports,{RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
+// A saved catalog row must also prove one constant positive price for every
+// supported resolution/duration pair; do not revive an old metered row.
+function fixedH3Price(model){
+  const p=model.pricing||{},tiers=p.video_duration_prices;
+  if(model.priceOverride||p.video_duration_pricing?.length||!Array.isArray(tiers))return false;
+  const spec=contract('MiniMax-H3'),expected=Object.entries(spec.resolutionDurations).flatMap(([resolution,durations])=>durations.map(duration=>resolution+'|'+duration));
+  const rate=Number(tiers[0]?.cost);
+  return Number.isFinite(rate)&&rate>0&&tiers.length===expected.length&&
+    new Set(tiers.map(t=>t.resolution+'|'+t.duration)).size===expected.length&&
+    tiers.every(t=>expected.includes(t.resolution+'|'+t.duration)&&Number(t.cost)===rate);
+}
+Object.assign(module.exports,{fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
