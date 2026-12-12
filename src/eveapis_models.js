@@ -17,6 +17,7 @@ function spec(id,slug,label,resolutions,min,max,counts,options={}) {
 // Only reviewed standard-video contracts whose prices can be reserved up front.
 const MODELS=[
   spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('seedance-2-5-flash-second-line-l','seedance_2_5_flash_l','Seedance 2.5 Flash · Line L',HD,4,30,[10,5,5],{billing:'seconds',assets:true,totalMax:20,promptMax:15000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
   spec('seedance-2-5-request-line-y','seedance_2_5_y','Seedance 2.5 · Line Y',HD,4,30,[30,0,10],{frames:true,totalMax:40,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
@@ -261,6 +262,7 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
   const images=(input.images||[]).length+reused.length;
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder||'[]'):input.referenceOrder||[];
   const frames=order.filter(ref=>ref.role==='start_image'||ref.role==='end_image');
+  if(frames.length&&!spec.frames)fail('This model does not support first/last frames.');
   if(frames.length&&spec.videoRateTiers&&input.aspectRatio==='adaptive')fail('Choose a fixed aspect ratio for first/last frames.');
   if(frames.length&&(frames.length!==images||videos||audios||frames.every(ref=>ref.role==='end_image')))
     fail('Choose a start frame with an optional end frame, or use reference files.');
