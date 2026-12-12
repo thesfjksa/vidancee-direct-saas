@@ -23,6 +23,7 @@ const MODELS=[
   // Admin setup must list this route even before the saved key and live price are verified.
   // Both deployed web and worker processes must use this same model registry.
   spec('happywan','happywan_per_second','HappyWan · Per second',['480p','720p','1080p'],4,45,[50,10,10],{billing:'seconds',frames:true,totalMax:50,billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true,happywanRates:true,needsAudioVisual:true}),
+  spec('happywan-request','happywan_fixed','HappyWan · Per video',['480p','720p','1080p'],4,45,[50,10,10],{frames:true,totalMax:70,billReferenceVideo:true,referenceVideoMin:1.8,referenceVideoMax:45.2,referenceAudioMax:45.2,separateReferenceLimit:true,happywanFixedRates:true,needsAudioVisual:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],defaultResolution:'1080p'}),
   spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...SEEDANCE_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true,referenceVideoMax:15,wanMedia:true,defaultResolution:'1080p',defaultAspectRatio:'adaptive'}),
 ];
 const byPublicId=new Map(MODELS.map(model=>[model.publicId,model]));
@@ -34,7 +35,7 @@ const FAMILIES=[
   ['final_family_seedance_2_0','Seedance 2.0',id=>id==='final_seedance_2_0'||(id.startsWith('final_seedance_2_0_')&&!/^final_seedance_2_0_(fast|mini)/.test(id))],
   ['final_family_seedance_2_0_fast','Seedance 2.0 Fast',id=>id.startsWith('final_seedance_2_0_fast')],
   ['final_family_seedance_2_0_mini','Seedance 2.0 Mini',id=>id.startsWith('final_seedance_2_0_mini')],
-  ['final_family_happywan','HappyWan',id=>id==='final_happywan_per_second'],
+  ['final_family_happywan','HappyWan',id=>['final_happywan_per_second','final_happywan_fixed'].includes(id)],
   ['final_family_wan','Wan',id=>id.startsWith('final_wan_')],
 ];
 const familyById=new Map(FAMILIES.map(([id,label,matches])=>[id,{label,matches}]));
@@ -136,6 +137,19 @@ function pricingRates(spec,row) {
   // conversion. Parse only constant per-video/per-second resolution tiers.
   // Never evaluate a provider expression or give unknown terms a zero price.
   if(row.billing_mode!=='tiered_expr'||typeof row.billing_expr!=='string'||row.billing_expr.length>3000)return null;
+  if(spec.happywanFixedRates){
+    // Exact published three-way tree: one output clip plus measured input
+    // video seconds. Never execute provider expressions or ignore extra terms.
+    const tiers=[];
+    const syntax=row.billing_expr.replace(/\s/g,'').replace(/tier\("([A-Za-z0-9]+)",u\("videos"\)\*(\d+(?:\.\d+)?)\+u\("input_seconds"\)\*(\d+(?:\.\d+)?)\)/g,(_match,label,base,input)=>{
+      tiers.push({label,base:Number(base),input:Number(input)});return 'T';
+    });
+    const expected='u("resolution")=="480p"?T:(u("resolution")=="720p"?T:T)';
+    if(syntax!==expected||tiers.map(t=>t.label).join(',')!=='480p,720p,1080p'||
+       tiers.some(t=>!Number.isFinite(t.base)||!Number.isFinite(t.input)||t.base<=0||t.input<=0))return null;
+    const rates=Object.fromEntries(tiers.flatMap(t=>[[t.label,roundYuanCredits(t.base*7.3)],[t.label+'-input',roundYuanCredits(t.input*7.3)]]));
+    return Object.values(rates).every(rate=>Number.isFinite(rate)&&rate>0)?rates:null;
+  }
   if(spec.happywanRates){
     // HappyWan charges the same resolution rate for output and input video seconds.
     // Accept only the documented constant expression, never arbitrary pricing code.
@@ -222,7 +236,7 @@ function modelRows(account,pricing,key,now=Date.now(),onDiagnostic=()=>{}) {
       video:{supported:video>0,max:video,min:0,maxBytes:25*MIB,formats:['mp4'],
         roles:video?['video_references']:[],...((spec.referenceVideoMax||spec.billReferenceVideo)?{maxTotalSeconds:spec.referenceVideoMax||15}:{})},
       audio:{supported:audio>0,max:audio,min:0,maxBytes:15*MIB,formats:['mp3','wav'],
-        roles:audio?['audio_references']:[],needsImage:Boolean(spec.needsImage||spec.needsAudioImage||spec.needsAudioVisual)},
+        roles:audio?['audio_references']:[],...(spec.referenceAudioMax?{maxTotalSeconds:spec.referenceAudioMax}:{}),needsImage:Boolean(spec.needsImage||spec.needsAudioImage||spec.needsAudioVisual)},
     };
     return [{providerModelId:spec.id,publicModelId:spec.publicId,label:spec.label,mediaType:'video',
       options:{catalogVerified:true,adapterSupported:true,
@@ -240,6 +254,7 @@ function freshEveModel(model,key,now=Date.now()) {
   return Boolean(key&&spec?.id===model?.providerModelId&&model?.ready&&model.available&&model.enabled&&
     // Reject an old Line B row immediately, even while its old quote is within TTL.
     (spec.id!=='seedance-2-5-request-line-b'||(model.resolutions?.join(',')===spec.resolutions.join(',')&&model.durations?.[0]===spec.min&&model.durations?.at(-1)===spec.max&&spec.resolutions.every(r=>model.eveapis?.rates?.[r]>0)))&&
+    (!spec.happywanFixedRates||(model.eveapis?.billing==='videos'&&spec.resolutions.every(r=>Number.isFinite(model.eveapis?.rates?.[r])&&model.eveapis.rates[r]>0&&Number.isFinite(model.eveapis?.rates?.[r+'-input'])&&model.eveapis.rates[r+'-input']>0)))&&
     model.eveapis?.credential===keyFingerprint(key)&&now-model.eveapis.checkedAt<PRICE_TTL_MS);
 }
 
@@ -268,6 +283,13 @@ function eveSourcePrice(model,chosen,referenceSeconds=0) {
   const maxRefs=spec.referenceVideoMax||15;
   if(!Number.isFinite(refs)||refs<0||refs>maxRefs)fail(spec.separateReferenceLimit?'Reference video can total up to '+maxRefs+' seconds.':'Reference video can total up to '+maxRefs+' seconds, with up to 30 seconds for input and output combined.');
   if(!spec.separateReferenceLimit&&chosen.duration+refs>30)fail('Reference video can total up to 15 seconds, with up to 30 seconds for input and output combined.');
+  if(spec.happywanFixedRates){
+    const inputRate=model.eveapis?.rates?.[chosen.resolution+'-input'];
+    if(!Number.isFinite(inputRate)||inputRate<=0)fail('This model reference video price is unavailable.');
+    // Reserve conservatively to a whole reference second, as with HappyWan
+    // per-second. Output duration does not affect the fixed base price.
+    return roundYuanCredits(rate+inputRate*Math.ceil(refs));
+  }
   return roundYuanCredits(rate*(spec.billing==='seconds'?chosen.duration+Math.ceil(refs):1));
 }
 
@@ -287,6 +309,14 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
   if(spec.needsImage && (videos||audios) && !images)fail('Add a reference image to use video or audio references with this model.');
   if(spec.needsAudioImage && audios && !images)fail('Add a reference image to use audio references with this model.');
   if(spec.needsAudioVisual&&audios&&!images&&!videos)fail('Add a reference image or video to use audio references with this model.');
+  if(spec.referenceAudioMax){
+    // WAV duration can be measured locally. MP3 duration is checked upstream,
+    // consistent with the other video adapters; audio does not affect billing.
+    const {wavSeconds}=require('./media_info');
+    const measured=(input.audios||[]).map(file=>wavSeconds(file.data)).filter(seconds=>seconds!==null);
+    if(measured.some(seconds=>seconds<1.8||seconds>spec.referenceAudioMax)||measured.reduce((a,b)=>a+b,0)>spec.referenceAudioMax)
+      fail('Reference audio must be 1.8–45.2 seconds per clip and at most 45.2 seconds total.');
+  }
   if(spec.lowerResolutionVideoOnly&&videos&&!HD.includes(input.resolution||model.defaultResolution))
     fail('Use 480p or 720p for this model when adding a video reference.');
 }

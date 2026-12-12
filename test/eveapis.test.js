@@ -264,13 +264,13 @@ test('EveAPIs admin recovery checks the original key and task before attaching a
   assert.equal(refunds,1);
 });
 
-test('only the six requested EveAPIs routes can import or dispatch',()=>{
+test('only the seven requested EveAPIs routes can import or dispatch',()=>{
   const {MODELS,groupEveCatalog,selectEveRoute,isEveModel,isListedEveModel,freshEveModel}=require('../src/eveapis_models');
   const {publicVideoModel}=require('../src/provider_models');
   const retired=[['seedance-2-5-request-line-y','final_seedance_2_5_y'],['seedance-2-0-second-line-s','final_seedance_2_0_s'],['seedance_2_0_fast','final_seedance_2_0_fast'],['seedance_2_0_mini','final_seedance_2_0_mini']];
   const live={...pricing,data:[...pricing.data,...retired.map(([id])=>pricingRow(id,'tier("video", u("videos") * 0.1)'))]};
   assert.deepEqual(modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY).map(r=>r.providerModelId).sort(),pricing.data.map(r=>r.model_name).sort());
-  assert.deepEqual(MODELS.map(m=>m.id).sort(),['seedance-2-5-second-line-v','seedance-2-5-flash-second-line-l','seedance-2-5-request-line-b','seedance-2-0-mini-second-line-l','happywan','wan3-second'].sort());
+  assert.deepEqual(MODELS.map(m=>m.id).sort(),['seedance-2-5-second-line-v','seedance-2-5-flash-second-line-l','seedance-2-5-request-line-b','seedance-2-0-mini-second-line-l','happywan','happywan-request','wan3-second'].sort());
   const b=find('seedance-2-5-request-line-b');
   for(const [providerModelId,publicModelId] of retired){
     assert.equal(isListedEveModel(providerModelId),false);
@@ -316,6 +316,7 @@ test('retired queued jobs are refunded only before a possible dispatch',async()=
     assert.ok(!params.includes('final_seedance_2_5_y'));
     assert.ok(params.includes('final_seedance_2_5_b'));
     assert.ok(params.includes('final_happywan_per_second'));
+    assert.ok(params.includes('final_happywan_fixed'));
     assert.ok(sql.includes(`NOT IN (${params.map(()=>'?').join(',')})`));
     return [[{id:'old'}]];
   }});
@@ -595,4 +596,54 @@ test('EveAPIs catalog diagnostics distinguish entitlement, price, endpoint and m
   const diagnostics=[];
   modelRows(ent,{...pricing,data:[{...row,billing_expr:'https://example.com/private?api_key=secret'}]},KEY,Date.now(),d=>diagnostics.push(d));
   assert.equal(diagnostics.find(d=>d.id===id).formula,null);
+});
+
+
+test('HappyWan fixed has separate billing family, constant output price and measured reference surcharge',()=>{
+ const {groupEveCatalog,selectEveRoute,eveSourcePrice}=require('../src/eveapis_models');
+ const {publicVideoModel}=require('../src/provider_models');
+ const id='happywan-request';
+ const expr='u("resolution") == "480p" ? tier("480p", u("videos") * 0.547945205479452 + u("input_seconds") * 0.019178082191780823) : (u("resolution") == "720p" ? tier("720p", u("videos") * 1.095890410958904 + u("input_seconds") * 0.03424657534246575) : tier("1080p", u("videos") * 2.0547945205479454 + u("input_seconds") * 0.06027397260273973))';
+ const row=pricingRow(id,expr),catalog={...pricing,data:[row]},entitlement={data:[{id}]};
+ const [found]=modelRows(entitlement,catalog,KEY);
+ assert.equal(found.publicModelId,'final_happywan_fixed');
+ assert.deepEqual(found.options.eveapis.rates,{'480p':4,'480p-input':.14,'720p':8,'720p-input':.25,'1080p':15,'1080p-input':.44});
+ const model=serializeProviderModel({provider:'eveapis',provider_model_id:id,public_model_id:found.publicModelId,media_type:'video',label:found.label,enabled:1,available:1,options_json:JSON.stringify(found.options)});
+ assert.equal(freshEveModel(model,KEY),true);
+ assert.equal(model.defaultResolution,'1080p');
+ assert.equal(model.durations.length,42);
+ assert.ok(model.aspectRatios.includes('adaptive'));
+ assert.equal(model.referenceCapabilities.totalMax,70);
+ const [family]=groupEveCatalog([publicVideoModel(model)],{splitBilling:true});
+ assert.equal(family.id,'final_family_happywan_fixed');
+ assert.equal(family.billingMode,'per_request');
+ assert.equal(selectEveRoute(family.id,[model],{duration:45,resolution:'720p'}).quote.sourceCny,8);
+ assert.throws(()=>selectEveRoute('final_family_happywan_per_second',[model],{duration:45,resolution:'720p'}),/No available route/);
+ for(const [resolution,base,input] of [['480p',4,.14],['720p',8,.25],['1080p',15,.44]]){
+   for(const duration of [4,15,45]){
+     assert.equal(eveQuote(model,{resolution,duration}).sourceCny,base);
+     const q=eveQuote(model,{resolution,duration,videos:[videoSeconds(3.1)]});
+     assert.equal(q.sourceCny,Number((base+4*input).toFixed(2)));
+     assert.equal(eveSourcePrice(model,q,q.referenceSeconds),q.sourceCny);
+     assert.equal(eveQuote(model,{resolution,duration,previewVideoSeconds:[3.1]},{forQuote:true}).sourceCny,q.sourceCny);
+   }
+ }
+ assert.equal(eveQuote(model,{duration:45,resolution:'720p',videos:[videoSeconds(45.2)]}).sourceCny,19.5);
+ assert.throws(()=>eveQuote(model,{duration:45,videos:[videoSeconds(45.3)]}),/45.2/);
+ assert.throws(()=>eveQuote(model,{duration:45,videos:[videoSeconds(1.7)]}),/1.8/);
+ assert.throws(()=>eveQuote(model,{duration:46}),/duration/i);
+ assert.throws(()=>eveQuote(model,{duration:3}),/duration/i);
+ const url='https://example.com/frame.png',opts={duration:45,resolution:'720p',aspectRatio:'adaptive',prompt:'Scene'};
+ assert.deepEqual(evePayload(model,opts,[{role:'start_image',mimeType:'image/png',url}]),{model:id,prompt:'Scene',seconds:45,resolution:'720p',aspect_ratio:'adaptive',first_frame_image:url});
+ const video='https://example.com/ref.mp4';
+ assert.deepEqual(evePayload(model,opts,[{mimeType:'video/mp4',url:video}]).reference_videos,[video]);
+ for(const bad of [expr.replace('u("videos")','u("seconds")'),expr.replace('u("input_seconds")','u("tokens")'),expr+'+1',expr.replace('0.019178082191780823','0')]){
+   assert.equal(modelRows(entitlement,{...catalog,data:[{...row,billing_expr:bad}]},KEY).length,0);
+ }
+ assert.equal(modelRows({data:[]},catalog,KEY).length,0);
+ assert.equal(modelRows(entitlement,{...catalog,group_ratio:{default:2}},KEY).length,0);
+ const rates={...model.eveapis.rates};delete rates['720p-input'];
+ const stale={...model,eveapis:{...model.eveapis,rates}};
+ assert.equal(freshEveModel(stale,KEY),false);
+ assert.throws(()=>eveQuote(stale,{duration:45,resolution:'720p'}),/reference video price/);
 });

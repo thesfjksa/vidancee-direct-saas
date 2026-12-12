@@ -18,7 +18,7 @@ async function setupView(db=getPool(),diagnostics=[]) {
     models:MODELS.map(spec=>{
       const model=models.find(row=>row.providerModelId===spec.id);
       const ready=freshEveModel(model,settings.eveapisApiKey);
-      return {id:spec.id,label:spec.label,ready,rates:ready?model.eveapis.rates:{},billing:spec.billing,diagnostic:diagnostics.find(d=>d.id===spec.id)||null};
+      return {id:spec.id,label:spec.label,ready,rates:ready?Object.fromEntries(Object.entries(model.eveapis.rates).filter(([name])=>!name.endsWith('-input'))):{},referenceRates:ready&&spec.happywanFixedRates?Object.fromEntries(spec.resolutions.map(r=>[r,model.eveapis.rates[r+'-input']])):{},billing:spec.billing,diagnostic:diagnostics.find(d=>d.id===spec.id)||null};
     }),
   };
 }
