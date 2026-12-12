@@ -455,37 +455,13 @@ test('Seedance 2.0 Fast D is a distinct 720p fixed-price route with image-only r
   assert.equal(serializeProviderModel({...db,price_override:JSON.stringify({perSecond:.1})}).ready,false);
 });
 
-test('OpenPix Mini E uses its separate discount group and constant pricing with a combined AV limit',async()=>{
- const {MINI_LINE_E,DISCOUNT_GROUP,referenceCapabilities,buildMedia,fixedMiniEPrice}=require('../src/openpix_catalog');
- const {serializeProviderModel,publicVideoModel}=require('../src/provider_models');
- const {quoteGateway,selection}=require('../src/vercel_models');
- const {fingerprint}=require('../src/provider/openpix');
- const id=MINI_LINE_E,entry={model_name:id,enable_groups:[DISCOUNT_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 0.50)'};
- const feed={success:true,group_ratio:{[DISCOUNT_GROUP]:1},data:[entry]};
- const keys={[DISCOUNT_GROUP]:{ids:new Set([id]),fingerprint:fingerprint('discount-fixture')}};
- const row=mediaModels(feed,keys,.1)[0];
- assert.equal(row.options.adapterSupported,true);
- assert.equal(row.options.openpix.group,DISCOUNT_GROUP);
- assert.equal(mediaModels(feed,{[SEEDANCE_GROUP]:keys[DISCOUNT_GROUP]},.1)[0].options.adapterSupported,false);
- assert.equal(mediaModels({...feed,group_ratio:{[DISCOUNT_GROUP]:2}},keys,.1)[0].options.adapterSupported,false);
- const db={id:1,provider:'openpix',provider_model_id:id,public_model_id:row.publicModelId,label:row.label,media_type:'video',enabled:1,available:1,options_json:JSON.stringify(row.options)};
- const saved=serializeProviderModel(db);
- assert.equal(saved.ready,true);assert.equal(fixedMiniEPrice(saved),true);
- assert.equal(publicVideoModel(saved).billingMode,'per_request');
- assert.equal(publicVideoModel(saved).capabilities.videoAudioMax,3);
- assert.equal(selection(saved,{}).duration,15);
- for(const duration of saved.durations)assert.equal(quoteGateway(saved,{duration,resolution:'720p'}).sourceUsd,.05);
- const caps=referenceCapabilities(id);assert.equal(caps.image.max,9);assert.equal(caps.video.max,3);assert.equal(caps.audio.max,3);assert.equal(caps.videoAudioMax,3);
- const refs=['image/png','video/mp4','audio/wav'].map((mimeType,i)=>({mimeType,url:'https://example.test/'+i}));
- assert.equal(buildMedia(saved,15,[...Array(9).fill(refs[0]),refs[1],refs[2],refs[2]]).length,12);
- assert.throws(()=>buildMedia(saved,15,[refs[1],refs[1],refs[2],refs[2]]),/combined video and audio/);
- const calls=[];const client=new OpenPixClient({openpixDiscountKey:'discount-fixture',openpixUsdPerCredit:.1},{fetchImpl:async(url,opts)=>{calls.push({url,opts});return Response.json(url.endsWith('/api/pricing')?feed:url.endsWith('/v1/models')?{data:[{id}]}:{remote_id:'task'});}});
- const discovered=(await client.models())[0];assert.equal(discovered.options.adapterSupported,true);
- assert.equal(client.key(discovered.options.openpix),'discount-fixture');
- await client.submit('receipt',saved,{duration:15,resolution:'720p',aspectRatio:'16:9',prompt:'test'},refs,client.key(saved.openpix));
- assert.deepEqual(JSON.parse(calls[2].opts.body).media,refs.map((r,i)=>({role:['reference_image','reference_video','reference_audio'][i],url:r.url})));
- assert.equal(calls[1].opts.headers.authorization,'Bearer discount-fixture');
- assert.equal(calls[2].opts.headers.authorization,'Bearer discount-fixture');
- const bad={...row.options,pricing:{video_duration_prices:row.options.pricing.video_duration_prices.slice(1)}};
- assert.equal(serializeProviderModel({...db,options_json:JSON.stringify(bad)}).ready,false);
+test('OpenPix Mini E is retired even with an entitled discount key',()=>{
+ const {MINI_LINE_E,DISCOUNT_GROUP}=require('../src/openpix_catalog');
+ const {isRetiredModel}=require('../src/retired_models');
+ const feed={success:true,group_ratio:{[DISCOUNT_GROUP]:1},data:[{model_name:MINI_LINE_E,enable_groups:[DISCOUNT_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 0.50)'}]};
+ const row=mediaModels(feed,{[DISCOUNT_GROUP]:{ids:new Set([MINI_LINE_E]),fingerprint:'fixture'}},.1)[0];
+ assert.equal(row.options.adapterSupported,false);
+ assert.equal(isRetiredModel(publicId(MINI_LINE_E)),true);
+ assert.equal(isRetiredModel({provider:'openpix',providerModelId:MINI_LINE_E}),true);
+ assert.equal(isRetiredModel(publicId('seedance-2.0-fast-line-h')),false);
 });
