@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 12 December 2026 — retire eleven provider connections
+
+- Owner requested retirement of AIVID, ArgoLink, Higgsfield, Dope/WXKSAI, Puream, Huiqu Cloud, OmniBiu, Sluice, LONG AI, Vercel AI Gateway and SmartAIPI. Keep 888API, Vidancee, OpenPix, EveAPIs, MiniMax/vgenv, fal.ai and Vibi. Active catalog, global and per-customer access, connection directory, admin imports and paid checks are restricted to retained sources. Existing explicit customer grants cannot override retirement. Preserve historical provider records, encrypted credentials and media for recovery; do not erase customer history or delete provider accounts. No new generation claims or retired-source failover. Recovery-only queues can settle already accepted or uncertain jobs; refund only queued rows with no provider receipt/operation, checking again in the refund transaction. Existing AIVID RDP collection may continue; no new pairing, paid reservation or interactive studio. Existing manual deliveries and authorized historical reconciliation remain available. Do not remove unrelated models.
+- Includes previously requested EveAPIs diagnostic update from #371, whose browser CI failed on an AIVID UI timeout. Replaced retired UI browser coverage with absence/retained-provider checks; keep historical low-level adapter tests. Node and browser CI, both Hostinger deployments and outstanding-job reconciliation remain to be verified. No paid request or credential deletion performed.
+
 ## 12 December 2026 — expose precise EveAPIs catalog rejection reasons
 
 - Owner confirmed the six-route web deployment after #370 but Line B and Wan 3.0 still fail catalog verification. Public model price and raw pricing endpoints were inaccessible from this session; production key entitlement and raw pricing formula remain unknown. Do not assume the previous resolution mismatch was the sole cause.

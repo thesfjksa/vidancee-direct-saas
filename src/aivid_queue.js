@@ -55,7 +55,7 @@ class AividQueue extends VercelQueue {
     this.collectionWaitingForAgent = false;
     if (config.mode === 'rdp' ? !config.rdpDevice?.tokenHash : !config.connectUrl) return;
     const current = settings || await this.getSettings();
-    this.sourceReady = Boolean(config.enabled && config.maxSourceCredits > 0 && current.allowProviderCharges);
+    this.sourceReady = Boolean(!this.retired && config.enabled && config.maxSourceCredits > 0 && current.allowProviderCharges);
     const rdp=config.mode==='rdp'?require('./aivid_rdp.js').publicDevice(config.rdpDevice||{}):null;
     if(rdp&&(!rdp.online||rdp.status!=='ready'))this.sourceReady=false;
     const client = this.clientFactory(config);
@@ -164,7 +164,7 @@ class AividQueue extends VercelQueue {
       const result = await client.startVideo({ ...options, jobId: job.id, prompt: job.prompt, duration: job.duration,
         aspectRatio: job.aspect_ratio, resolution: job.resolution }, references, { beforeClick: async ({ price }) => {
           stage = 'reservation_precheck';
-          if (this.stopped) throw new Error('Worker is stopping before submission.');
+          if (this.stopped || this.retired) throw new Error('Worker is stopping before submission.');
           const latest = await this.getSettings();
           const config = await this.getConfig();
           if (!latest.allowProviderCharges || !config.enabled || price > config.maxSourceCredits ||

@@ -1,7 +1,7 @@
 'use strict';
 const { AividRdpService, CHUNK, failure } = require('./aivid_rdp.js');
 let singleton;
-function service() { return singleton ||= new AividRdpService(); }
+function service() { if(!singleton){singleton=new AividRdpService();singleton.collectionOnly=true;}return singleton; }
 function json(res, code, value) {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(JSON.stringify(value));
@@ -12,6 +12,7 @@ async function handle(req, res, path, { readJson, requireDatabase, instance = nu
     requireDatabase();
     const api = instance || service();
     if (path === '/api/aivid-rdp/pair' && req.method === 'POST') {
+      if(api.collectionOnly)throw failure('AIVID is retired; no new pairing is allowed.',410);
       const input = await readJson(req);
       json(res, 200, { ok: true, ...await api.pair(input.code) }); return true;
     }

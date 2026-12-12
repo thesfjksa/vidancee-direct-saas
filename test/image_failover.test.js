@@ -54,24 +54,11 @@ test('new requests go to ArgoLink only while the first source is out of credits'
   assert.equal(await run('vercel', 'Nano Banana Pro'), null); // the mark expired
 });
 
-test('a claimed job moves to ArgoLink and keeps its customer price', async () => {
-  writes.length = 0; access = []; refCount = 1;
-  const job = { id: 'g1', user_id: 3, provider: 'smartaipi', media_type: 'image', model: 'gpt_image_2_studio', aspect_ratio: '3:2', image_quality: 'high', generation_options: null };
-  assert.equal(await failover.moveImageJobToArgo(db, job, settings), true);
-  const [sql, args] = writes[0];
-  assert.match(sql, /SET provider='argolink',model=\?,generation_options=\?,image_quality=\?,provider_cost=\?/);
-  assert.doesNotMatch(sql, /credits_cost/);
-  assert.equal(args[0], 'argo_gpt_image_2');
-  assert.equal(JSON.parse(args[1]).model.providerModelId, 'gpt-image-2');
-  assert.deepEqual([args[2], args[3], args[4], args[5]], ['high', 0.015, 'g1', 'smartaipi']);
-  // Not moved: customer has no ArgoLink access, too many references, or no equivalent model.
-  access = [{ enabled: 0 }];
-  assert.equal(await failover.moveImageJobToArgo(db, job, settings), false);
-  access = []; refCount = 5;
-  assert.equal(await failover.moveImageJobToArgo(db, { ...job, provider: 'vercel', generation_options: JSON.stringify({ model: { label: 'Grok Imagine Image' } }) }, settings), false);
-  refCount = 0;
-  assert.equal(await failover.moveImageJobToArgo(db, { ...job, provider: 'vercel', generation_options: JSON.stringify({ model: { label: 'Seedream 5.0 Lite' } }) }, settings), false);
-  assert.equal(await failover.moveImageJobToArgo(db, { ...job, media_type: 'video' }, settings), false);
+test('retired ArgoLink cannot accept a claimed image job even with a legacy grant',async()=>{
+  writes.length=0;access=[{enabled:2}];refCount=1;
+  const job={id:'g1',user_id:3,provider:'smartaipi',media_type:'image',model:'gpt_image_2_studio',aspect_ratio:'3:2',image_quality:'high',generation_options:null};
+  assert.equal(await failover.moveImageJobToArgo(db,job,settings),false);
+  assert.equal(writes.length,0);
 });
 
 test('the AI Gateway queue hands an image job to ArgoLink when it runs out of credits', async () => {
