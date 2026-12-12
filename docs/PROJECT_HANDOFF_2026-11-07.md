@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 12 December 2026 — EveAPIs Seedance 2.0 Mini Line L
+
+- Owner requested only `seedance-2-0-mini-second-line-l`; retain the existing fixed-price Mini and other routes, and do not add the paused Line U. The new exact route is `final_seedance_2_0_mini_l` in Final → Per second → Seedance 2.0 Mini.
+- [Official price and contract](https://www.eveapis.com/pricing/seedance-2-0-mini-second-line-l): 480p ¥0.06/s, 720p ¥0.12/s, output-second billing, 5–15 seconds, five fixed aspect ratios, up to 9 images/3 videos/3 audios and 12 combined. Structured reference_assets, no first/last frames. Image sides 300–6000 px and long/short ratio at most 2.5; prompt at most 30,000 characters and 64 KiB. Existing conservative file size/format limits remain.
+- Import uses the saved key's exact model list and verified live constant per-second prices. Existing customer permissions, price adjustment, typed signed URLs, receipt recovery and refund guards remain unchanged. Mock regression covers exact import, quote, bounds, payload and worker task receipt. CI and actual web/worker rollout must be verified; account entitlement and paid output are unverified. No paid generation submitted.
+
 ## 8 December 2026 — block model-limit violations before generation
 
 - Correct OpenPix seedance-2.5-line-h (Flash D alias) to 10 images, 5 videos, 5 audio files and 20 total references. Existing synced records receive the corrected limits through serialization. The reported 16-image request exceeds this published limit.

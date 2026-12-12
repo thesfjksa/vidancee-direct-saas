@@ -15,6 +15,16 @@ function validateReferenceFiles(capabilities,input){
       const format=({'image/jpeg':'jpg','audio/mpeg':'mp3','audio/mp3':'mp3','audio/x-wav':'wav','audio/wave':'wav','audio/vnd.wave':'wav','video/quicktime':'mov'})[mime]||mime.split('/')[1];
       if(cap.formats?.length&&!cap.formats.some(f=>String(f).toLowerCase().replace('jpeg','jpg')===format))
         fail('Unsupported reference '+kind+' format. Allowed formats are '+cap.formats.join(', ')+'.');
+      if(kind==='image'&&(cap.minPixels||cap.maxPixels||cap.maxAspectRatio)){
+        let shape;
+        try{shape=require('./image_canvas').dimensions(file.data,mime);}catch{}
+        if(!shape||!shape.width||!shape.height)fail('Cannot verify reference image dimensions. Upload a valid image.');
+        const {width,height}=shape;
+        if((cap.minPixels&&Math.min(width,height)<cap.minPixels)||(cap.maxPixels&&Math.max(width,height)>cap.maxPixels))
+          fail('Reference images must have each side between '+cap.minPixels+' and '+cap.maxPixels+' pixels.');
+        if(cap.maxAspectRatio&&Math.max(width,height)/Math.min(width,height)>cap.maxAspectRatio)
+          fail('Reference image long-to-short side ratio must be at most '+cap.maxAspectRatio+':1.');
+      }
       if(kind==='image'||!(cap.minSeconds>0||cap.maxSeconds>0||cap.maxTotalSeconds>0))continue;
       let seconds;
       try{
