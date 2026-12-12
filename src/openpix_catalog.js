@@ -26,7 +26,11 @@ function inventory(pricing){
 module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,publicId,isOpenPixModel,priceFor,inventory};
 // Conservative documented text/first-frame modes. Unsupported modes remain
 // in admin inventory, rather than being advertised as working.
-const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','seedance-2.5-line-h','magi-2-line-a','seedance-2.5-line-c']);
+// Keep the retired Line D contract for existing receipts/history, but never
+// offer it for a new generation or re-enable it on catalog synchronization.
+const RETIRED_LINE_D='seedance-2.5-line-h';
+const RETIRED_LINE_D_PUBLIC_ID=publicId(RETIRED_LINE_D);
+const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c']);
 const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
@@ -139,4 +143,4 @@ function validateInputReferences(model,input){
     if(caps[kind].maxTotalSeconds&&total>caps[kind].maxTotalSeconds+0.01)throw Error('Total reference '+kind+' duration exceeds '+caps[kind].maxTotalSeconds+' seconds.');
   }
 }
-Object.assign(module.exports,{contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
+Object.assign(module.exports,{RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});

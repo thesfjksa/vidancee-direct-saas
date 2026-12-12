@@ -350,3 +350,29 @@ test('OpenPix Flash D rejects sixteen images before submission and updates stale
  assert.throws(()=>buildMedia(saved,30,Array(16).fill(ref)),/Too many image/);
  assert.equal(buildMedia(saved,30,Array(10).fill(ref)).length,10);
 });
+
+
+test('retire OpenPix Line D from new jobs and catalog without touching original paid receipts',async()=>{
+ const {RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract}=require('../src/openpix_catalog');
+ const {isRetiredModel}=require('../src/retired_models');
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const id='seedance-2.5-line-h',other='seedance-2.5-line-c';
+ assert.equal(RETIRED_LINE_D,id);assert.equal(RETIRED_LINE_D_PUBLIC_ID,publicId(id));
+ assert.equal(isRetiredModel(publicId(id)),true);
+ assert.equal(isRetiredModel({provider:'openpix',providerModelId:id,publicModelId:publicId(id)}),true);
+ assert.equal(isRetiredModel(publicId(other)),false);
+ assert.ok(contract(id));
+ const extended={...rows,data:[...rows.data,{model_name:id,enable_groups:[SEEDANCE_GROUP],supported_endpoint_types:['openai-video'],billing_expr:'tier("request", 1.80)'}]};
+ const ac={...accounts,[SEEDANCE_GROUP]:{...accounts[SEEDANCE_GROUP],ids:new Set([...accounts[SEEDANCE_GROUP].ids,id])}};
+ const result=mediaModels(extended,ac,.1);
+ assert.equal(result.find(r=>r.providerModelId===id).options.adapterSupported,false);
+ assert.equal(result.find(r=>r.providerModelId===other).options.adapterSupported,true);
+ const refunds=[];
+ const q=new OpenPixQueue({refund:async(...args)=>refunds.push(args)});
+ await q.refundRetiredLineD({execute:async(sql,params)=>{assert.deepEqual(params,[publicId(id)]);assert.match(sql,/status='queued'/);assert.match(sql,/provider_operation IS NULL/);assert.match(sql,/NULLIF\(provider_job_id,''\) IS NULL/);return [[{id:'old-unsent'}]];}});
+ assert.equal(refunds.length,1);
+ const when=refunds[0][4].when,base={provider:'openpix',model:publicId(id),status:'queued'};
+ assert.equal(when(base),true);
+ for(const variant of [{model:publicId(other)},{provider:'eveapis'},{provider_operation:'{}'},{provider_job_id:'accepted-task'},{status:'submission_review'},{refunded_at:'now'}])assert.equal(when({...base,...variant}),false);
+ await assert.rejects(q.submit({}, {model:publicId(id)}, {}),/retired/);
+});
