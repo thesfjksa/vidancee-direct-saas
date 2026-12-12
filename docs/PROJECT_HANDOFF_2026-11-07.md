@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 12 December 2026 — expose precise EveAPIs catalog rejection reasons
+
+- Owner confirmed the six-route web deployment after #370 but Line B and Wan 3.0 still fail catalog verification. Public model price and raw pricing endpoints were inaccessible from this session; production key entitlement and raw pricing formula remain unknown. Do not assume the previous resolution mismatch was the sole cause.
+- On Admin → EveAPIs → Save and check catalog, return per-route diagnostics from the same live account and public pricing requests: missing entitlement, public price row, default group, standard video endpoint, unsupported formula or group multiplier. For unsupported formulas show bounded public formula text only, via safe text rendering; no credentials or account responses. Diagnostics are transient in the POST response, not persisted. Worker refresh behavior and fail-closed billing remain unchanged. No paid generation or permission change.
+- Regression covers each diagnostic and verified row, safe formula display, and unchanged catalog acceptance. CI/Hostinger verification pending. After web redeploy, click Save and check catalog and inspect the exact Line B/Wan diagnostic; any subsequent pricing adapter change must be supported by the actual formula.
+
 ## 12 December 2026 — correct Line B live catalog contract and retire four unused EveAPIs routes
 
 - Owner screenshots show the exact default-group `seedance-2-5-request-line-b` now lists 480p ¥3.50, 720p ¥4.50, 1080p ¥11 fixed per clip, 4–30 seconds and first/last frame support. These supersede the older overview contract; the incompatible 720p/1080p/4K allowlist caused rejection if the live pricing tiers changed. Continue requiring the saved key's exact entitlement, supported live price formula and group multiplier. Screenshot values are test fixtures, not hard-coded production prices. The raw public price endpoint and saved production key response could not be accessed from this session; exact entitlement and generation compatibility remain unverified.

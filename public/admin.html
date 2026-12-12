@@ -1690,7 +1690,18 @@ function renderEveapisSetup(setup){
   const items=setup.models.map(model=>{
     const item=document.createElement('li');
     const prices=Object.entries(model.rates).map(([size,price])=>size+' ¥'+price).join(', ');
-    item.textContent=model.label+' · '+(model.ready?prices+(model.billing==='seconds'?' per second':' per video'):'Unavailable for this key or price not verified');
+    const d=model.diagnostic;
+    const reasons={key_model_missing:'API key does not list this exact model (/v1/models)',public_price_missing:'Model is missing from the public pricing catalog',default_group_missing:'Model is not listed in the default pricing group',video_endpoint_missing:'Pricing catalog does not advertise the standard video endpoint',unsupported_price_formula:'Live pricing formula is not supported',group_multiplier_mismatch:'Live pricing group multiplier is not supported',verified:'Live model and price verified; local catalog is not ready'};
+    let reason=d?(reasons[d.reason]||'Catalog verification failed'):'Not verified — click Save and check catalog';
+    if(d?.reason==='group_multiplier_mismatch')reason+=' (default multiplier: '+(d.defaultMultiplier??'missing')+', non-unit groups: '+d.nonUnitGroupCount+')';
+    if(d?.reason==='unsupported_price_formula')reason+=' (mode: '+(d.mode||'missing')+')';
+    item.textContent=model.label+' · '+(model.ready?prices+(model.billing==='seconds'?' per second':' per video'):reason);
+    if(!model.ready&&d?.formula){
+      const detail=document.createElement('details');
+      const label=document.createElement('summary');label.textContent='View public pricing formula';
+      const code=document.createElement('code');code.textContent=d.formula;code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';
+      detail.append(label,code);item.append(detail);
+    }
     return item;
   });
   $('eveapisModelSummary').replaceChildren(...items);

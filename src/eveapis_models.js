@@ -184,18 +184,36 @@ function pricingRates(spec,row) {
   return tiers.length===spec.resolutions.length&&spec.resolutions.every(resolution=>rates[resolution]>0)?rates:null;
 }
 
-function modelRows(account,pricing,key,now=Date.now()) {
+function modelRows(account,pricing,key,now=Date.now(),onDiagnostic=()=>{}) {
   if(!Array.isArray(account?.data)||pricing?.success!==true||!Array.isArray(pricing.data))
     throw new Error('The video catalog returned an unexpected response.');
   const accountIds=new Set(account.data.map(row=>row?.id));
   const rowsById=new Map(pricing.data.map(row=>[row?.model_name,row]));
   return MODELS.flatMap(spec=>{
-    if(!accountIds.has(spec.id))return [];
+    // Report only the known model ID, a fixed reason, and safe public pricing metadata.
+    // Never include key, account response, headers, prompts or generation data.
     const priceRow=rowsById.get(spec.id);
+    const reject=(reason,details={})=>{onDiagnostic({id:spec.id,reason,...details});return [];};
+    if(!accountIds.has(spec.id))return reject('key_model_missing');
+    if(!priceRow)return reject('public_price_missing');
+    if(!Array.isArray(priceRow.enable_groups)||!priceRow.enable_groups.includes('default'))return reject('default_group_missing');
+    if(!Array.isArray(priceRow.supported_endpoint_types)||!priceRow.supported_endpoint_types.includes('openai_video'))return reject('video_endpoint_missing');
     const rates=pricingRates(spec,priceRow);
-    // The available video groups currently have the same multiplier. An
-    // account-specific group with different published rates needs a new quote.
-    if(!rates||!priceRow.enable_groups.every(group=>pricing.group_ratio?.[group]===1))return [];
+    // Never evaluate or trust an unsupported pricing expression. The admin-only
+    // diagnostic is a bounded display of public formula text, not executable code.
+    if(!rates){
+      const expr=priceRow.billing_expr;
+      const formula=typeof expr==='string'&&expr.length<=3000&&/^[a-zA-Z0-9_".()?!,:+*<>=&|% /\-\s]+$/.test(expr)&&
+        !/https?:|bearer|sk-|api[_-]?key|token[_-]?secret/i.test(expr)?expr.replace(/\s+/g,' ').trim():null;
+      const mode=typeof priceRow.billing_mode==='string'&&/^[a-z_]{1,40}$/.test(priceRow.billing_mode)?priceRow.billing_mode:null;
+      return reject('unsupported_price_formula',{mode,formula});
+    }
+    // Preserve the existing fail-closed group multiplier rule.
+    if(!priceRow.enable_groups.every(group=>pricing.group_ratio?.[group]===1))return reject('group_multiplier_mismatch',{
+      defaultMultiplier:Number.isFinite(pricing.group_ratio?.default)?pricing.group_ratio.default:null,
+      nonUnitGroupCount:priceRow.enable_groups.filter(group=>pricing.group_ratio?.[group]!==1).length,
+    });
+    onDiagnostic({id:spec.id,reason:'verified'});
     const [image,video,audio]=spec.counts;
     const references={
       textOnly:true,totalMax:spec.totalMax||image+video+audio,

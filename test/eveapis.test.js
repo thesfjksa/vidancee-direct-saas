@@ -566,3 +566,33 @@ test('EveAPIs fixed-price regular Seedance 2.5 Line B uses exact entitlement, ve
   await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,{apiKey:KEY,submit:async(payload,key)=>{assert.equal(key,job.id);assert.deepEqual(payload,expected);return {id:'line-b-task'};}});
   assert.equal(writes[1].params[0],'line-b-task');
 });
+
+
+test('EveAPIs catalog diagnostics distinguish entitlement, price, endpoint and multiplier without weakening checks',async()=>{
+  const id='seedance-2-5-request-line-b';
+  const row=pricing.data.find(r=>r.model_name===id);
+  const ent={data:[{id}]};
+  const cases=[
+    [{data:[]},pricing,'key_model_missing'],
+    [ent,{...pricing,data:[]},'public_price_missing'],
+    [ent,{...pricing,data:[{...row,enable_groups:['other']}]},'default_group_missing'],
+    [ent,{...pricing,data:[{...row,supported_endpoint_types:[]}]},'video_endpoint_missing'],
+    [ent,{...pricing,data:[{...row,billing_expr:'tier("video", u("tokens") * 1)'}]},'unsupported_price_formula'],
+    [ent,{...pricing,group_ratio:{default:2}},'group_multiplier_mismatch'],
+    [ent,pricing,'verified']
+  ];
+  for(const [acct,prices,reason] of cases){
+    const seen=[];
+    const client=new EveApisClient({apiKey:KEY,fetchImpl:async url=>Response.json(url.endsWith('/v1/models')?acct:prices)});
+    const rows=await client.catalog({onDiagnostic:d=>seen.push(d)});
+    const result=seen.find(d=>d.id===id);
+    assert.equal(result.reason,reason);
+    assert.equal(rows.length,reason==='verified'?1:0);
+    assert.ok(!JSON.stringify(seen).includes(KEY));
+    if(reason==='unsupported_price_formula')assert.equal(result.formula,'tier("video", u("tokens") * 1)');
+    if(reason==='group_multiplier_mismatch')assert.equal(result.defaultMultiplier,2);
+  }
+  const diagnostics=[];
+  modelRows(ent,{...pricing,data:[{...row,billing_expr:'https://example.com/private?api_key=secret'}]},KEY,Date.now(),d=>diagnostics.push(d));
+  assert.equal(diagnostics.find(d=>d.id===id).formula,null);
+});
