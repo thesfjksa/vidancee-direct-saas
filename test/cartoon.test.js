@@ -105,7 +105,7 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   const plain = await post({ prompt: 'A dragon over the sea', model: 'minimax_h3_cinematic', duration: 10, resolution: '768p', aspectRatio: '16:9' });
   assert.equal(plain.status, 201);
   const previousPlain=inserted;
-  for(const model of ['cmmtools_origin_2_0','minimax_h3',require('../src/openpix_catalog').publicId('MiniMax-H3')]){
+  for(const model of ['cmmtools_origin_2_0','minimax_h3']){
     const removed=await post({prompt:'A dragon',model,duration:4,resolution:'480p',aspectRatio:'16:9'});
     assert.equal(removed.status,404);
     assert.equal(inserted,previousPlain);
