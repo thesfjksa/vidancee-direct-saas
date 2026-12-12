@@ -21,6 +21,7 @@ const MODELS=[
   spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
   spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('seedance-2-0-mini-second-line-l','seedance_2_0_mini_l','Seedance 2.0 Mini · Line L',HD,5,15,[9,3,3],{billing:'seconds',assets:true,totalMax:12,promptMax:30000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
   // Admin setup must list this route even before the saved key and live price are verified.
   // Both deployed web and worker processes must use this same model registry.
   spec('happywan','happywan_per_second','HappyWan · Per second',['480p','720p','1080p'],4,45,[50,10,10],{billing:'seconds',frames:true,totalMax:50,billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true,happywanRates:true,needsAudioVisual:true}),
@@ -201,7 +202,7 @@ function modelRows(account,pricing,key,now=Date.now()) {
     const references={
       textOnly:true,totalMax:spec.totalMax||image+video+audio,
       image:{supported:true,max:image,min:0,maxBytes:10*MIB,formats:['jpeg','jpg','png','webp'],
-        roles:['image_references',...(spec.frames?['start_image','end_image']:[])]},
+        roles:['image_references',...(spec.frames?['start_image','end_image']:[])],...(spec.imageDimensions?{minPixels:300,maxPixels:6000,maxAspectRatio:2.5}:{})},
       video:{supported:video>0,max:video,min:0,maxBytes:25*MIB,formats:['mp4'],
         roles:video?['video_references']:[],...((spec.referenceVideoMax||spec.billReferenceVideo)?{maxTotalSeconds:spec.referenceVideoMax||15}:{})},
       audio:{supported:audio>0,max:audio,min:0,maxBytes:15*MIB,formats:['mp3','wav'],
@@ -278,6 +279,7 @@ function eveQuote(model,input,{forQuote=false}={}) {
   if(forQuote&&!spec.counts[1]&&Array.isArray(input.previewVideoSeconds)&&input.previewVideoSeconds.length)
     fail('Unsupported video references for this model.');
   const referenceSeconds=(spec.billReferenceVideo||spec.referenceVideoMax||spec.videoRateTiers)?videoSeconds(input,forQuote,spec):0;
+  if(spec.promptMaxBytes&&Buffer.byteLength(String(input.prompt||''),'utf8')>spec.promptMaxBytes)fail('The prompt exceeds this model’s 64 KiB text limit.');
   const sourceCny=eveSourcePrice(model,chosen,referenceSeconds);
   return {...chosen,referenceSeconds,sourceCny,cost:cnyToCredits(sourceCny)};
 }
@@ -289,6 +291,7 @@ function eveModelUsd(model,chosen) {
 function evePayload(model,options,refs) {
   const spec=byPublicId.get(model.publicModelId);
   if(!spec||spec.id!==model.providerModelId)fail('This model is unavailable.');
+  if(spec.promptMaxBytes&&Buffer.byteLength(String(options.prompt||''),'utf8')>spec.promptMaxBytes)fail('The prompt exceeds this model’s 64 KiB text limit.');
   const payload={model:spec.id,prompt:options.prompt,seconds:options.duration,resolution:options.resolution,aspect_ratio:options.aspectRatio};
   const fields={image:'reference_images',video:'reference_videos',audio:'reference_audios'};
   const assets=[];

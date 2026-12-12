@@ -273,7 +273,7 @@ test('only approved models import and stale or unapproved routes cannot appear o
   const retired=pricingRow('seedance-2-5-flash-second-line-l','tier("video", u("seconds") * 0.1)');
   const live={...pricing,data:[...pricing.data,retired]};
   assert.deepEqual(modelRows({data:live.data.map(r=>({id:r.model_name}))},live,KEY).map(r=>r.providerModelId).sort(),pricing.data.map(r=>r.model_name).sort());
-  assert.equal(MODELS.length,7);
+  assert.equal(MODELS.length,8);
   const stale={...find('seedance-2-5-second-line-v'),publicModelId:'final_seedance_2_5_l',providerModelId:'seedance-2-5-second-line-l'};
   assert.equal(isEveModel(stale.publicModelId),false);
   assert.equal(freshEveModel(stale,KEY),false);
@@ -436,4 +436,49 @@ test('HappyWan is a separate per-second route with 45-second output and separate
   assert.equal(modelRows(account,{...catalog,data:[{...row,billing_expr:expr.replace('u("input_seconds")','u("unknown_seconds")')}]},KEY).length,0);
   assert.equal(modelRows(account,{...catalog,data:[{...row,billing_expr:expr+'+u("tokens")'}]},KEY).length,0);
   assert.equal(modelRows({data:[{id:'happywan-prime'}]},catalog,KEY).length,0);
+});
+
+
+test('EveAPIs Mini Line L imports only the exact entitled route, bills output seconds, and uses structured references',async()=>{
+  const {groupEveCatalog,selectEveRoute}=require('../src/eveapis_models');
+  const {publicVideoModel}=require('../src/provider_models');
+  const id='seedance-2-0-mini-second-line-l';
+  const expr='u("resolution") == "480p" ? tier("480p", u("seconds") * 0.00821917808219178) : tier("720p", u("seconds") * 0.01643835616438356)';
+  const row=pricingRow(id,expr),catalog={...pricing,data:[row]},entitlement={data:[{id}]};
+  assert.equal(modelRows({data:[]},catalog,KEY).length,0);
+  assert.equal(modelRows(entitlement,{...catalog,data:[{...row,billing_expr:expr+'+u("input_seconds")'}]},KEY).length,0);
+  const [found]=modelRows(entitlement,catalog,KEY);
+  assert.equal(found.publicModelId,'final_seedance_2_0_mini_l');
+  assert.deepEqual(found.options.eveapis.rates,{'480p':.06,'720p':.12});
+  const model=serializeProviderModel({provider:'eveapis',provider_model_id:id,public_model_id:found.publicModelId,media_type:'video',label:found.label,enabled:1,available:1,options_json:JSON.stringify(found.options)});
+  assert.equal(freshEveModel(model,KEY),true);
+  assert.deepEqual(model.durations,Array.from({length:11},(_,i)=>5+i));
+  assert.deepEqual(model.aspectRatios,['16:9','9:16','1:1','4:3','3:4']);
+  assert.deepEqual(['image','video','audio'].map(k=>model.referenceCapabilities[k].max),[9,3,3]);
+  assert.equal(model.referenceCapabilities.totalMax,12);
+  assert.deepEqual(model.referenceCapabilities.image.roles,['image_references']);
+  const family=groupEveCatalog([publicVideoModel(model),publicVideoModel(find('seedance_2_0_mini'))],{splitBilling:true});
+  assert.equal(family.length,2);
+  const per=family.find(m=>m.billingTab==='per_second');
+  assert.equal(per.id,'final_family_seedance_2_0_mini_per_second');
+  const input={duration:15,resolution:'720p',aspectRatio:'9:16',videos:[videoSeconds(3)]};
+  assert.equal(selectEveRoute(per.id,[model],input).quote.sourceCny,1.8);
+  assert.equal(eveQuote(model,{duration:5,resolution:'480p'}).sourceCny,.3);
+  assert.equal(eveQuote(model,{...input,previewVideoSeconds:[3]},{forQuote:true}).sourceCny,1.8);
+  for(const bad of [{duration:4},{duration:16},{resolution:'1080p'},{aspectRatio:'21:9'}])assert.throws(()=>eveQuote(model,bad),/Unsupported/);
+  assert.throws(()=>eveQuote(model,{duration:5,prompt:'汉'.repeat(23000)}),/64 KiB/);
+  const png=(w,h)=>{const data=Buffer.alloc(24);data.write('IHDR',12);data.writeUInt32BE(w,16);data.writeUInt32BE(h,20);return {data,mimeType:'image/png'};};
+  assert.equal(eveQuote(model,{duration:5,resolution:'480p',images:[png(600,300)]}).sourceCny,.3);
+  for(const shape of [[299,600],[6001,3000],[900,300]])assert.throws(()=>eveQuote(model,{duration:5,images:[png(...shape)]}),/pixels|ratio/);
+  const refs=[{mimeType:'image/png',url:'https://example.com/ref.png'},{mimeType:'video/mp4',url:'https://example.com/ref.mp4'},{mimeType:'audio/mpeg',url:'https://example.com/ref.mp3'}];
+  const options={...eveQuote(model,input),prompt:'Scene'};
+  const expected={model:id,prompt:'Scene',seconds:15,resolution:'720p',aspect_ratio:'9:16',reference_assets:refs.map(ref=>({media_type:ref.mimeType.split('/')[0],url:ref.url,role:'reference'}))};
+  assert.deepEqual(evePayload(model,options,refs),expected);
+  assert.throws(()=>evePayload(model,options,[{...refs[0],role:'start_image'}]),/start\/end frames/);
+  const job={id:'line-l-fixture',model:per.id,media_type:'video',prompt:'Scene',generation_options:JSON.stringify({...options,model}),provider_cost:1.8};
+  const writes=[];
+  const queue=new EveApisQueue({getModel:async(provider,route)=>{assert.equal(route,model.publicModelId);return model;},getSettings:async()=>({eveapisEnabled:true,eveapisApiKey:KEY})});
+  queue.references=async()=>refs;
+  await queue.submit({execute:async(sql,params)=>{writes.push({sql,params});return [{affectedRows:1}];}},job,{apiKey:KEY,submit:async(payload,key)=>{assert.equal(key,job.id);assert.deepEqual(payload,expected);return {id:'line-l-task'};}});
+  assert.equal(writes[1].params[0],'line-l-task');
 });
