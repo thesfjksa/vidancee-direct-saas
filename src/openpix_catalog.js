@@ -31,7 +31,7 @@ module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUN
 const RETIRED_LINE_D='seedance-2.5-line-h';
 const RETIRED_LINE_D_PUBLIC_ID=publicId(RETIRED_LINE_D);
 const FAST_LINE_D='seedance-2.0-fast-line-h', MINI_LINE_E='seedance-2.0-mini-line-e';
-const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E]);
+const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D]);
 const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D',[MINI_LINE_E]:'Seedance 2.0 Mini E'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
