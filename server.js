@@ -438,7 +438,8 @@ function adminAuthorized(req) {
 }
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
 const {isEveModel,isEveFamily,groupEveCatalog,selectEveRoute,freshEveModel,eveQuote}=require('./src/eveapis_models');
-const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
+const {isRetiredProvider,activeAdminSettings,activeProviderPatch,retiredAdminRoute,retiredPublicRoute}=require('./src/retired_providers');
+const CUSTOMER_PROVIDER_KEYS=require('./src/retired_providers').ACTIVE_PROVIDERS;
 const { visibleProviderAccess, storedProviderAccess, EXPLICIT_GRANT } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -651,6 +652,7 @@ async function api888StudioCatalog(){
 }
 
 async function sourceMediaCatalog(access,adminSettings=null){
+  access=Object.fromEntries(Object.entries(access).filter(([key])=>!isRetiredProvider(key)));
   const providerSettings=adminSettings||await getAdminProviderSettings();
   let video=[],image=[],falReferenceModels=[];
   const safeCatalog=async(source,load)=>{
@@ -1489,6 +1491,7 @@ const server=http.createServer(async (req,res)=>{
   if(canonical){res.writeHead(301,{location:canonical,'cache-control':'no-store'});return res.end();}
 
   try {
+    if(retiredPublicRoute(routePath))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
     if (await require('./src/aivid_rdp_http.js').handle(req,res,routePath,{readJson,requireDatabase})) return;
     if (await require('./src/aivid_native_desktop.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
     if (await require('./src/aivid_tab_share.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
@@ -1762,6 +1765,7 @@ const server=http.createServer(async (req,res)=>{
     }
 
     if (req.method==='GET' && routePath==='/api/dope-performance') {
+      if(isRetiredProvider('wxksai'))return sendJson(res,200,{models:{},stale:true,retired:true});
       return sendJson(res,200,await getDopePerformance());
     }
 
@@ -1796,6 +1800,7 @@ const server=http.createServer(async (req,res)=>{
       return sendJson(res,200,{...performance,models:Object.fromEntries(Object.entries(performance.models).filter(([id])=>ids.has(id)))});
     }
     if (req.method==='GET' && routePath==='/api/huiqu-performance') {
+      if(isRetiredProvider('huiqu'))return sendJson(res,200,{models:{},stale:true,retired:true});
       requireDatabase();
       const user=await requireUser(req);
       const access=await getVisibleUserProviderAccess(user.id);
@@ -2399,21 +2404,14 @@ const server=http.createServer(async (req,res)=>{
       return proxyMedia(req,res,row,type==='poster'?'poster':'video');
     }
 
-    const manualPacket = routePath.match(/^\/admin\/aivid\/manual\/packet(?:\/(\d{1,2}))?$/);
-    if (req.method === 'GET' && manualPacket) {
-      requireDatabase();
-      const {readPacket} = require('./src/aivid_manual.js');
-      const position = manualPacket[1] === undefined ? undefined : Number(manualPacket[1]);
-      const data = await readPacket(getPool(), adminToken, req.headers.authorization, position);
-      if (position === undefined) return sendJson(res, 200, {ok:true,...data});
-      res.writeHead(200, {'content-type':data.mime_type,'content-length':data.media_data.length,
-        'cache-control':'no-store','x-content-type-options':'nosniff','content-disposition':'attachment'});
-      return res.end(data.media_data);
-    }
+    // The retired manual extension must not retrieve requests for new paid clicks.
+    if(/^\/admin\/aivid\/manual\/packet(?:\/\d{1,2})?$/.test(routePath))
+      return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
 
     if (routePath.startsWith('/admin/')) {
       if (!adminToken) return sendJson(res,503,{ok:false,error:'ADMIN_TOKEN is not configured in hPanel.'});
       if (!adminAuthorized(req)) return sendJson(res,401,{ok:false,error:'Unauthorized'});
+      if(retiredAdminRoute(routePath))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
 
 
       if(routePath==='/admin/fal/images/sync'){
@@ -3135,12 +3133,12 @@ const server=http.createServer(async (req,res)=>{
 
       if (req.method==='GET' && routePath==='/admin/provider-settings') {
         requireDatabase();
-        return sendJson(res,200,{ok:true,settings:await getAdminProviderSettings()});
+        return sendJson(res,200,{ok:true,settings:activeAdminSettings(await getAdminProviderSettings())});
       }
 
       if ((req.method==='POST' || req.method==='PUT') && routePath==='/admin/provider-settings') {
         requireDatabase();
-        const body=await readJson(req);
+        const body=activeProviderPatch(await readJson(req));
         const previous=await getProviderSettings();
         const settings=await updateProviderSettings(body);
         if ('providerModelVisibility' in body) { priceExamplesCache=null; priceComparisonCache=null; }
@@ -3198,12 +3196,13 @@ const server=http.createServer(async (req,res)=>{
           try{const r=await syncHiggsfieldPrices();higgsfieldSync={ok:true,ready:r.models.some(m=>m.ready)};}
           catch(error){higgsfieldSync={ok:false,error:error.message};}
         }
-        return sendJson(res,200,{ok:true,settings,higgsfieldSync,api888Sync,pureamSync,huiquSync});
+        return sendJson(res,200,{ok:true,settings:activeAdminSettings(settings),api888Sync});
       }
 
       if (req.method==='GET' && routePath==='/admin/provider-models') {
         requireDatabase();
-        const provider=String(url.searchParams.get('provider')||'vercel');
+        const provider=String(url.searchParams.get('provider')||'eveapis');
+        if(isRetiredProvider(provider))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
         if (!['vercel','argolink','higgsfield','sluice','vidancee','api888','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis'].includes(provider)) return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         let models=await listProviderModels(provider);
         if(provider==='api888'){
@@ -3238,7 +3237,8 @@ const server=http.createServer(async (req,res)=>{
       if (req.method==='POST' && providerModelMatch) {
         requireDatabase();
         const body=await readJson(req);
-        const provider=String(body.provider||'vercel');
+        const provider=String(body.provider||'eveapis');
+        if(isRetiredProvider(provider))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
         if(!['vercel','argolink','higgsfield','sluice','vidancee','wxksai','puream','huiqu','openpix','omnibiu','eveapis'].includes(provider))return sendJson(res,400,{ok:false,error:'Unsupported provider.'});
         const model=await setProviderModelEnabled(provider,Number(providerModelMatch[1]),body.enabled===true);
         return sendJson(res,200,{ok:true,model});
@@ -3254,7 +3254,8 @@ const server=http.createServer(async (req,res)=>{
       }
       if (req.method==='GET' && routePath==='/admin/provider-usage') {
         requireDatabase();
-        const providers=await providerUsage(getPool(),await getProviderSettings(),await getAdminProviderSettings());
+        const settings={...await getProviderSettings(),vercelApiKey:'',smartAipiApiKey:'',argoLinkApiKey:''};
+        const providers=(await providerUsage(getPool(),settings,await getAdminProviderSettings())).filter(row=>!isRetiredProvider(row.key));
         return sendJson(res,200,{ok:true,providers,checkedAt:new Date().toISOString()});
       }
 
@@ -3314,42 +3315,22 @@ const server=http.createServer(async (req,res)=>{
           providers:{
             vgenv:providerSettings.vgenv.configured,
             vibi:providerSettings.vibi.configured,
-            smartaipi:providerSettings.smartaipi.configured,
-            vercel:providerSettings.vercel.configured,
-            argolink:providerSettings.argolink.configured,
             fal:providerSettings.fal.configured,
           },
           providerEnabled:{
             vgenv:providerSettings.vgenv.enabled,
             vibi:providerSettings.vibi.enabled,
-            smartaipi:providerSettings.smartaipi.enabled,
-            vercel:providerSettings.vercel.enabled,
-            argolink:providerSettings.argolink.enabled,
-            higgsfield:providerSettings.higgsfield.enabled,
-            longai:providerSettings.longai.enabled,
-            sluice:providerSettings.sluice.enabled,
             vidancee:providerSettings.vidancee.enabled,
             fal:providerSettings.fal.enabled,
           },
           providerActive:{
             vgenv:providerSettings.vgenv.active,
             vibi:providerSettings.vibi.active,
-            smartaipi:providerSettings.smartaipi.active,
-            vercel:providerSettings.vercel.active,
-            argolink:providerSettings.argolink.active,
-            higgsfield:providerSettings.higgsfield.active,
-            longai:providerSettings.longai.active,
-            sluice:providerSettings.sluice.active,
             vidancee:providerSettings.vidancee.active,
             fal:providerSettings.fal.active,
           },
           vgenvMaxInflight:providerSettings.vgenv.maxInflight,
           vibiMaxInflight:providerSettings.vibi.maxInflight,
-          smartAipiMaxInflight:providerSettings.smartaipi.maxInflight,
-          vercelMaxInflight:providerSettings.vercel.maxInflight,
-          argoLinkMaxInflight:providerSettings.argolink.maxInflight,
-          higgsfieldMaxInflight:providerSettings.higgsfield.maxInflight,
-          sluiceMaxInflight:providerSettings.sluice.maxInflight,
           vidanceeMaxInflight:providerSettings.vidancee.maxInflight,
           falMaxInflight:providerSettings.fal.maxInflight,
           customerCreditMultiplier:creditMultiplier(),
@@ -3727,10 +3708,8 @@ function bootstrap() {
       if(await getSettingValue('r2_cors_ok','').catch(()=>'')!=='true')enableBrowserUploads().catch(()=>{});
       if (migrated) console.log('Legacy provider settings migrated into Admin-managed storage.');
       await enableVoiceForCustomersOnce().catch(error=>console.error('Voice access default failed:',error.message));
-      await enableHiggsfieldForCustomersOnce().catch(error=>console.error('Higgsfield access for all failed:',error.message));
       await enableVgenvForCustomersOnce().catch(error=>console.error('vgenv access for all failed:',error.message));
       await enableApi888ForCustomersOnce().catch(error=>console.error('888API access for all failed:',error.message));
-      await enableDopeForCustomersOnce().catch(error=>console.error('Dope access for all failed:',error.message));
       await require('./src/puream_access.js').enablePureamForEveryoneOnce(getPool()).catch(error=>console.error('Puream access for all failed:',error.message));
       await ensureGatewayCatalog().catch(error=>console.error('Gateway catalog initialization failed:',error.message));
       await ensureArgoCatalog().catch(error=>console.error('ArgoLink catalog initialization failed:',error.message));

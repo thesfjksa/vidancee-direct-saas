@@ -63,7 +63,7 @@ test('Admin no longer exposes browser choice or submits a browser override',()=>
  const admin=fs.readFileSync(require.resolve('../public/admin.html'),'utf8');
  const script=fs.readFileSync(require.resolve('../public/aivid-admin.js'),'utf8');
  assert.doesNotMatch(admin,/id="aividRdpBrowser"/);
- assert.match(admin,/Microsoft Edge only/);
+ assert.doesNotMatch(admin,/data-provider-source="aivid"|id="aividRdpFields"/);
  assert.doesNotMatch(script,/aividRdpBrowser|expectedBrowser/);
  assert.match(script,/saved\.browser!=='edge'/);
 });

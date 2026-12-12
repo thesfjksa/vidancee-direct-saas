@@ -33,7 +33,7 @@ test('existing installations retain visibility and hidden sources cannot grant d
 });
 
 test('retired providers cannot be granted customer access; other providers remain independent',()=>{
-  assert.deepEqual(visibleProviderAccess({puream:true,huiqu:true,wxksai:true},{puream:true,huiqu:true,wxksai:true}),{puream:false,huiqu:false,wxksai:true});
+  assert.deepEqual(visibleProviderAccess({puream:true,huiqu:true,wxksai:true},{puream:true,huiqu:true,wxksai:true}),{puream:false,huiqu:false,wxksai:false});
 });
 
 test('visibility saves persist independently without altering provider enablement or credentials', async () => {
@@ -72,9 +72,9 @@ test('customer catalog removes every hidden provider while preserving the Admin 
   for (const key of PROVIDERS) {
     const catalog = await context.customerMediaCatalog(access, { providerModelVisibility: { [key]: false } }, { names: {} });
     assert.equal(catalog.video.some(model => model.id === key), false);
-    assert.equal(catalog.video.length, PROVIDERS.length - (['puream','huiqu'].includes(key)?2:3));
-    assert.equal(seen.puream,false);
-    assert.equal(seen.huiqu,false);
+    assert.equal(catalog.video.length, PROVIDERS.length - 1);
+    assert.equal(seen.puream,undefined);
+    assert.equal(seen.huiqu,undefined);
     assert.equal(seen[key], false);
     assert.equal(access[key], true);
   }
@@ -110,7 +110,7 @@ test('public config hides cartoon, voice and upscaler controls when their provid
   assert.equal(result.voice.enabled, false);
   assert.equal(result.upscaler.enabled, false);
   assert.equal(result.providerAccess.vgenv, false);
-  assert.equal(result.providerAccess.vercel, true);
+  assert.equal(result.providerAccess.vercel, undefined);
 });
 
 test('Admin controls save one provider, retain unsaved values across navigation and recover from save errors', async () => {

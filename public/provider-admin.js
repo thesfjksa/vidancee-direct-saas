@@ -8,7 +8,7 @@
   const pages = new Map();
   // Cards are the source of truth. A new source must not need a duplicate
   // hard-coded entry in a second file to become clickable.
-  const prefixAliases = { aivid: null, argolink: 'argo', smartaipi: 'smart' };
+  const prefixAliases = {};
   const cards = () => [...document.querySelectorAll('[data-provider-source]')];
   const sources = Object.fromEntries(cards().map(card => {
     const key = card.dataset.providerSource;
@@ -123,15 +123,11 @@
     matchingCards.forEach(card => { card.hidden = card.dataset.providerSource !== key; });
     document.querySelectorAll('[data-source-key]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.sourceKey === key)));
     el('providerSourceSelect').value = key;
-    el('providerSaveFooter').hidden = ['aivid','eveapis'].includes(key);
-    if (key === 'longai') loadLongAiPrices();
-    if (key === 'puream') loadPureamModels();
+    el('providerSaveFooter').hidden = key==='eveapis';
     if (key === 'openpix') loadOpenPixModels();
-    if (key === 'omnibiu') loadOmniBiuSetup();
     if (key === 'eveapis') loadEveapisSetup();
-    if (key === 'huiqu') loadHuiquModels();
   };
-  setInterval(() => { if (currentView==='connections'){ if(el('providerSourceSelect')?.value==='puream') loadPureamModels(); if(el('providerSourceSelect')?.value==='huiqu')loadHuiquModels(); if(el('providerSourceSelect')?.value==='omnibiu')loadOmniBiuPerformance(); } }, 10*60*1000);
+
   window.filterProviderSources = () => {
     const query = el('providerSourceSearch').value.trim().toLowerCase();
     let count = 0;
@@ -142,9 +138,9 @@
     el('providerSourceEmpty').hidden = count > 0;
   };
   window.showProviderCatalog = key => {
-    if (!['names', 'argolink', 'vercel'].includes(key)) return;
+    if (key!=='names') return;
     currentCatalog = key;
-    selectTabs('provider-catalog-', key, ['names', 'argolink', 'vercel']);
+    selectTabs('provider-catalog-', key, ['names']);
     if (!loaded.has(key)) {
       loaded.add(key);
       ({ names: loadModelNames, argolink: loadArgoModels, vercel: loadVercelModels })[key]();
@@ -175,7 +171,7 @@
       initialized = true;
       document.querySelectorAll('#provider [role="tablist"]').forEach(keyboardTabs);
       new MutationObserver(window.refreshProviderDirectory).observe(el('providerSourceCards'), { childList: true, subtree: true });
-      window.selectProviderSource('aivid');
+      window.selectProviderSource('api888');
       loadProviderSettings();
     }
     window.showProviderView(currentView);

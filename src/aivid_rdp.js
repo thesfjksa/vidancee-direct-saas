@@ -59,10 +59,10 @@ class RdpStore {
     return result.affectedRows === 1;
   }
   async cancel(id) { await this.db.execute("UPDATE aivid_rdp_commands SET state='cancelled' WHERE id=? AND state<>'done'", [id]); }
-  async claim(deviceId, readOnly, liveOnly = false) {
+  async claim(deviceId, readOnly, liveOnly = false, collectionOnly = false) {
     await ensureRdpTables(this.db);
     const [rows] = await this.db.execute("SELECT id FROM aivid_rdp_commands WHERE device_id=? AND state='queued' AND expires_at>UTC_TIMESTAMP(3)" +
-      (liveOnly ? " AND kind='live'" : readOnly ? " AND kind IN ('preflight','live')" : '') + ' ORDER BY created_at,id LIMIT 1', [deviceId]);
+      (collectionOnly ? " AND kind='collect'" : liveOnly ? " AND kind='live'" : readOnly ? " AND kind IN ('preflight','live')" : '') + ' ORDER BY created_at,id LIMIT 1', [deviceId]);
     if (!rows.length || !await this.move(rows[0].id, 'queued', 'running')) return null;
     return this.get(rows[0].id);
   }
@@ -251,7 +251,7 @@ class AividRdpService {
     const reported = !matched && status === 'ready' ? 'starting' : status;
     await this.write(HEARTBEAT_KEY, JSON.stringify({ deviceId: device.deviceId, status: reported, browser, seenAt: new Date(this.now()).toISOString() }));
     if (!matched || ['busy', 'starting'].includes(status)) return { browser: selected, command: null };
-    const command = await this.store.claim(device.deviceId, status !== 'ready', status === 'needs_verification');
+    const command = this.collectionOnly&&status!=='ready'?null:await this.store.claim(device.deviceId, status !== 'ready', status === 'needs_verification', this.collectionOnly===true);
     return { browser: selected, command: command ? { id: command.id, kind: command.kind, payload: command.payload, expiresAt: command.expiresAt } : null };
   }
   async command(device, id) {
@@ -268,6 +268,7 @@ class AividRdpService {
       if (command.response.price !== price) throw failure('Reservation price changed.', 409);
       return { state: command.state };
     }
+    if(this.collectionOnly)throw failure('AIVID is retired; no new reservation is allowed.',410);
     if (!await this.store.move(id, 'running', 'review', { price })) throw failure('RDP operation changed.', 409);
     return { state: 'review' };
   }

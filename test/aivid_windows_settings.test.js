@@ -78,19 +78,20 @@ test('Admin cannot grant Windows Studio to unknown or disabled CMMTools accounts
   assert.equal(writes,1);
 });
 
-test('Admin UI and API include a feature switch, restricted accounts, billing warning and persistent save',()=>{
+test('Retired Windows Studio has no Admin activation controls',()=>{
   const html=fs.readFileSync(require.resolve('../public/admin.html'),'utf8');
   const javascript=fs.readFileSync(require.resolve('../public/aivid-admin.js'),'utf8');
   const server=fs.readFileSync(require.resolve('../server.js'),'utf8');
   const customer=fs.readFileSync(require.resolve('../src/aivid_windows_live.js'),'utf8');
   for(const id of ['aividWindowsStudioEnabled','aividWindowsStudioEmails','aividWindowsStudioIds',
     'aividWindowsStudioBillingAck','aividWindowsStudioSave','aividWindowsStudioBadge']){
-    assert.ok(html.includes('id="'+id+'"'),id);
+    assert.ok(!html.includes('id="'+id+'"'),id);
   }
   assert.match(javascript,/window\.saveWindowsStudioAdmin/);
   assert.match(javascript,/window\.loadWindowsStudioAdmin/);
   assert.match(server,/routePath==='\/admin\/aivid\/windows-studio'/);
   assert.match(server,/adminAuthorized\(req\)/);
+  assert.match(server,/retiredAdminRoute\(routePath\)/);
   assert.match(customer,/await loadSettings\(\)/);
   assert.doesNotMatch(customer,/process\.env\.AIVID_WINDOWS_VIEW_/);
 });

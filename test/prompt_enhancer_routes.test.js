@@ -20,7 +20,7 @@ test('prompt enhancer is absent from customer and Admin controls, models, and se
   assert.match(studio,/id="imagePrompt"/);
   assert.match(admin,/data-provider-source="vibi"/);
   assert.match(admin,/data-provider-source="fal"/);
-  assert.match(adminNav,/aivid: null/);
+  assert.match(adminNav,/window\.selectProviderSource\('api888'\)/);
   assert.match(settings,/allow_provider_charges/);
   assert.equal(Object.hasOwn(require('../src/settings.js').DEFAULTS || {}, 'prompt_enhancer_enabled'),false);
 });

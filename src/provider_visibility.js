@@ -1,6 +1,6 @@
 'use strict';
 
-const PROVIDERS = Object.freeze(['aivid', 'api888', 'sluice', 'vidancee', 'longai', 'wxksai', 'puream', 'huiqu', 'openpix', 'omnibiu', 'eveapis', 'vgenv', 'vibi', 'smartaipi', 'vercel', 'argolink', 'higgsfield', 'fal']);
+const {ACTIVE_PROVIDERS:PROVIDERS,isRetiredProvider}=require('./retired_providers');
 const visibilityKey = provider => provider + '_models_visible';
 
 function readModelVisibility(read) {
@@ -29,7 +29,7 @@ function storedProviderAccess(value) {
 }
 function visibleProviderAccess(access, visibility = {}) {
   return Object.fromEntries(Object.entries(access).map(([provider, enabled]) => [
-    provider, !['puream','huiqu'].includes(provider) &&
+    provider, !isRetiredProvider(provider) &&
       (enabled===EXPLICIT_GRANT||(Boolean(enabled)&&visibility[provider]!==false))
   ]));
 }

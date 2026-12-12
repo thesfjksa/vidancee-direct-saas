@@ -10,9 +10,10 @@ test('production Admin HTML contains the matching local navigation and other scr
     assert.ok(page.includes('data-inline-asset="'+file+'"'),file);
     assert.doesNotMatch(page, new RegExp('<script src="/'+file.replace('.','\\.')+'(?:[?"]|$)'));
   }
-  assert.match(page,/data-provider-source="huiqu"/);
+  assert.doesNotMatch(page,/data-provider-source="huiqu"/);
+  assert.match(page,/data-provider-source="eveapis"/);
   assert.match(page,/const cards = \(\) => \[\.\.\.document.querySelectorAll\('\[data-provider-source\]'\)\]/);
-  assert.match(page,/if \(key === 'huiqu'\) loadHuiquModels/);
+  assert.match(page,/if \(key === 'eveapis'\) loadEveapisSetup/);
   assert.doesNotMatch(page,/<link rel="stylesheet"/);
   assert.ok(page.indexOf('data-inline-asset="provider-admin.js"')>page.indexOf('id="providerSourceCards"'));
   // Inline assets are explicitly allowlisted; arbitrary remote references or

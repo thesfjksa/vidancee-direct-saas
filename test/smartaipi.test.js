@@ -269,32 +269,12 @@ test('a returned aspect-ratio mismatch refunds the image reservation and is neve
   assert.equal(calls,1);assert.equal(refunds,1);assert.deepEqual(db.events,[]);
 });
 
-test('worker claims with shared lock, access filter and inflight capacity; slow API does not block polls', async () => {
-  const worker = new GenerationWorker(); const events = []; let resolveRender;
-  worker.allowProviderCharges = true; worker.smartAipiEnabled = true; worker.smartAipiModels = defaultSmartImageConfig(); worker.smartAipiMaxInflight = 2;
-  worker.smartAipi = { async generateImage() { return new Promise(resolve => { resolveRender = resolve; }); } };
-  worker.refundSmartImage = async () => { throw new Error('Unexpected refund'); };
-  const db = storageDb(); let claims = 0;
-  const storageConnection = db.getConnection.bind(db);
-  db.getConnection = async () => {
-    if (events.includes('released')) return storageConnection();
-    return {
-      async query(sql) {
-        if (sql.includes('GET_LOCK')) { events.push('lock'); return [[{ acquired: 1 }]]; }
-        if (sql.includes('RELEASE_LOCK')) { events.push('unlock'); return [[{}]]; }
-        if (sql.includes('COUNT')) return [[{ total: 1 }]];
-        assert.match(sql, /COALESCE\(a.enabled,1\)=1/); assert.match(sql, /u.status='active'/);
-        return [[{ id: 'job', model, prompt: 'X', aspect_ratio: '1:1' }, { id: 'second', model }]];
-      },
-      async execute() { claims++; return [{ affectedRows: 1 }]; }, release() { events.push('released'); },
-    };
-  };
-  await worker.submitSmartImages(db); // Must return while render is still waiting.
-  assert.equal(claims, 1); assert.deepEqual(events, ['lock', 'unlock', 'released']);
-  assert.equal(worker.smartImageTasks.size, 1);
-  resolveRender({ data: png, mimeType: 'image/png' });
-  await Promise.all(worker.smartImageTasks);
-  assert.ok(db.events.includes('commit'));
+test('retired SmartAIPI worker never claims a new request even with old enabled settings',async()=>{
+  const worker=new GenerationWorker();let claims=0;
+  worker.allowProviderCharges=true;worker.smartAipiEnabled=true;worker.smartAipiModels=defaultSmartImageConfig();worker.smartAipiMaxInflight=2;
+  worker.smartAipi={async generateImage(){throw Error('retired provider called');}};
+  await worker.submitSmartImages({getConnection:async()=>{claims++;throw Error('retired source claim');}});
+  assert.equal(claims,0);assert.equal(worker.smartImageTasks.size,0);
 });
 
 test('interrupted requests are refunded after expiry, with no resubmit and no overwrite of a completed job', async () => {

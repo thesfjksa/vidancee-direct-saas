@@ -42,7 +42,7 @@ test('customer access defaults allow 888API and respect an Admin switch-off',()=
   dbConfigured:()=>true,getPool:()=>({execute:async()=>[[]]})};vm.createContext(context);
  vm.runInContext(defaults+getter,context);
  return context.getUserProviderAccess(42).then(async access=>{
-  assert.equal(access.api888,true);assert.equal(access.higgsfield,true);
+  assert.equal(access.api888,true);assert.equal(access.higgsfield,undefined);
   context.getPool=()=>({execute:async()=>[[{provider:'api888',enabled:0}]]});
   assert.equal((await context.getUserProviderAccess(42)).api888,false);
  });

@@ -104,12 +104,12 @@ class EveApisClient {
       accountAvailable:amount(data.user_quota?.total_available)};
   }
 
-  async catalog() {
+  async catalog({onDiagnostic}={}) {
     const [account,pricing]=await Promise.all([
       this.json('/v1/models'),
       this.json('/api/pricing',{authorized:false}),
     ]);
-    return modelRows(account,pricing,this.apiKey);
+    return modelRows(account,pricing,this.apiKey,Date.now(),onDiagnostic);
   }
 
   submit(payload,idempotencyKey) {

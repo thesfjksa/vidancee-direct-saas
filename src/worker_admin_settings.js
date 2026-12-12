@@ -33,6 +33,7 @@ const { moveImageJobToArgo } = require('./image_failover.js');
 const { logActivity, errorDetails } = require('./activity_log.js');
 const { getProviderModelByPublicId } = require('./provider_models.js');
 const { getProviderSettings } = require('./settings.js');
+const {refundRetiredQueued,isRetiredProvider}=require('./retired_providers');
 const { backendFailureMessage, submissionFailureMessage } = require('./provider_errors.js');
 const { refundGeneration } = require('./generations.js');
 const { sourceToCustomerCredits } = require('./billing.js');
@@ -78,7 +79,7 @@ class GenerationWorker {
       markOut: key => this.markOutOfCredits(key),
     };
     // Image Studio: AI Gateway and SmartAIPI first, ArgoLink when they run out of credits.
-    this.imageFailover = { ...credits, move: async (db, job) => moveImageJobToArgo(db, job, await getProviderSettings()) };
+    this.imageFailover = { ...credits, move: async () => false };
     this.vercelQueue = new VercelQueue({ failover: this.imageFailover });
     this.api888Queue = new Api888Queue();
     this.falImageQueue = new FalImageQueue();
@@ -98,6 +99,9 @@ class GenerationWorker {
     // Omni Flash on Vidancee.
     this.vidanceeQueue = new VidanceeQueue();
     this.aividQueue = new AividQueue();
+    // Retired queues may recover accepted jobs but cannot claim new work or refresh their catalogs.
+    for(const queue of [this.vercelQueue,this.argoLinkQueue,this.higgsfieldQueue,this.sluiceQueue,this.longAiQueue,this.wxksaiQueue,this.pureamQueue,this.huiquQueue,this.omnibiuQueue])queue.sourceEnabled=()=>false;
+    this.aividQueue.retired=true;
     this.upscaleQueue = new UpscaleQueue();
     this.running = false;
     this.timer = null;
@@ -450,7 +454,7 @@ class GenerationWorker {
   }
 
   async submitSmartImages(db, allowCharges = this.allowProviderCharges) {
-    if (!allowCharges || !this.smartAipi || !this.smartAipiEnabled) return;
+    if (isRetiredProvider('smartaipi') || !allowCharges || !this.smartAipi || !this.smartAipiEnabled) return;
     // A connection-scoped lock keeps the global inflight limit consistent when
     // an isolated web worker and a standalone worker share this database.
     const conn = await db.getConnection();
@@ -544,6 +548,7 @@ class GenerationWorker {
   // longer be followed, so they are refunded (once; refundGeneration is idempotent).
   // Vidancee returns for Omni Flash; do not retire new Vidancee jobs.
   async retireRemovedSources(db) {
+    await refundRetiredQueued(db,refundGeneration);
     // MiniMax H3 jobs queued under the old default source belong to vgenv.
     await db.execute("UPDATE generations SET provider='vgenv', updated_at=UTC_TIMESTAMP() WHERE provider IN ('vidancee','createpulse') AND model='minimax_h3' AND status='queued' AND refunded_at IS NULL");
     // Old Higgsfield (MCP) jobs were refunded when it was removed; 'higgsfield'
