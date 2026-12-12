@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 12 December 2026 — EveAPIs Seedance 2.5 Flash Line L
+
+- Owner requested Flash Line L instead of Flash Line V for lower cost. Current main already excluded the Flash V SKU; leave it excluded and retain the separate non-Flash `seedance-2-5-second-line-v` unchanged. Add exact `seedance-2-5-flash-second-line-l` / `final_seedance_2_5_flash_l` under Final → Per second → Seedance 2.5 Flash. Existing accepted receipts/history and safe retired-route refund logic remain intact; do not reroute a previously reserved paid request.
+- [Official model price and request example](https://www.eveapis.com/pricing/seedance-2-5-flash-second-line-l): 480p ¥0.145/s, 720p ¥0.26/s, output-second billing, 4–30 seconds, 5 fixed aspect ratios, 10 images/5 video/5 audio and 20 combined. Structured reference_assets with seconds/aspect_ratio; no first/last frames. Reference images 300–6000 px per side, long/short ratio at most 2.5, prompt at most 15,000 characters and 64 KiB; retain existing conservative file limits.
+- Catalog imports only exact key-entitled rows and supported live pricing. Regression checks cover retired Flash V exclusion, non-Flash V retention, pricing, reference constraints, payload and original task receipt. No paid test submitted. Verify CI, both Hostinger deployments and saved-key sync; live entitlement/output still unverified.
+
 ## 12 December 2026 — EveAPIs Seedance 2.0 Mini Line L
 
 - Owner requested only `seedance-2-0-mini-second-line-l`; retain the existing fixed-price Mini and other routes, and do not add the paused Line U. The new exact route is `final_seedance_2_0_mini_l` in Final → Per second → Seedance 2.0 Mini.
