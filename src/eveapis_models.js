@@ -18,11 +18,7 @@ function spec(id,slug,label,resolutions,min,max,counts,options={}) {
 const MODELS=[
   spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
   spec('seedance-2-5-flash-second-line-l','seedance_2_5_flash_l','Seedance 2.5 Flash · Line L',HD,4,30,[10,5,5],{billing:'seconds',assets:true,totalMax:20,promptMax:15000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
-  spec('seedance-2-5-request-line-b','seedance_2_5_b','Seedance 2.5 · Line B',['720p','1080p','4k'],5,30,[30,10,10],{totalMax:50,promptMax:45000,ratios:['16:9','9:16','1:1','21:9']}),
-  spec('seedance-2-5-request-line-y','seedance_2_5_y','Seedance 2.5 · Line Y',HD,4,30,[30,0,10],{frames:true,totalMax:40,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
-  spec('seedance-2-0-second-line-s','seedance_2_0_s','Seedance 2.0 · Line S',UHD,4,15,[9,3,3],{billing:'seconds',frames:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],totalMax:12,billReferenceVideo:true,referenceVideoMax:15}),
-  spec('seedance_2_0_fast','seedance_2_0_fast','Seedance 2.0 Fast',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
-  spec('seedance_2_0_mini','seedance_2_0_mini','Seedance 2.0 Mini',HD,4,15,[10,0,0],{ratios:[...SEEDANCE_RATIOS,'adaptive']}),
+  spec('seedance-2-5-request-line-b','seedance_2_5_b','Seedance 2.5 · Line B',['480p','720p','1080p'],4,30,[30,10,10],{frames:true,totalMax:50,promptMax:45000,ratios:['16:9','9:16','1:1','21:9']}),
   spec('seedance-2-0-mini-second-line-l','seedance_2_0_mini_l','Seedance 2.0 Mini · Line L',HD,5,15,[9,3,3],{billing:'seconds',assets:true,totalMax:12,promptMax:30000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
   // Admin setup must list this route even before the saved key and live price are verified.
   // Both deployed web and worker processes must use this same model registry.
@@ -224,6 +220,8 @@ function modelRows(account,pricing,key,now=Date.now()) {
 function freshEveModel(model,key,now=Date.now()) {
   const spec=byPublicId.get(model?.publicModelId);
   return Boolean(key&&spec?.id===model?.providerModelId&&model?.ready&&model.available&&model.enabled&&
+    // Reject an old Line B row immediately, even while its old quote is within TTL.
+    (spec.id!=='seedance-2-5-request-line-b'||(model.resolutions?.join(',')===spec.resolutions.join(',')&&model.durations?.[0]===spec.min&&model.durations?.at(-1)===spec.max&&spec.resolutions.every(r=>model.eveapis?.rates?.[r]>0)))&&
     model.eveapis?.credential===keyFingerprint(key)&&now-model.eveapis.checkedAt<PRICE_TTL_MS);
 }
 
@@ -244,6 +242,7 @@ function videoSeconds(input,forQuote,spec) {
 
 function eveSourcePrice(model,chosen,referenceSeconds=0) {
   const spec=byPublicId.get(model.publicModelId);
+  if(!spec||!spec.resolutions.includes(chosen.resolution)||!Number.isInteger(chosen.duration)||chosen.duration<spec.min||chosen.duration>spec.max)fail('Unsupported model settings. Please refresh and try again.');
   const rateKey=spec?.videoRateTiers&&referenceSeconds>0&&!HD.includes(chosen.resolution)?chosen.resolution+'-ref':chosen.resolution;
   const rate=model.eveapis?.rates?.[rateKey];
   if(!spec||!(rate>0))fail('This model price is unavailable.');

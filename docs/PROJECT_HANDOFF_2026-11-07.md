@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 12 December 2026 — correct Line B live catalog contract and retire four unused EveAPIs routes
+
+- Owner screenshots show the exact default-group `seedance-2-5-request-line-b` now lists 480p ¥3.50, 720p ¥4.50, 1080p ¥11 fixed per clip, 4–30 seconds and first/last frame support. These supersede the older overview contract; the incompatible 720p/1080p/4K allowlist caused rejection if the live pricing tiers changed. Continue requiring the saved key's exact entitlement, supported live price formula and group multiplier. Screenshot values are test fixtures, not hard-coded production prices. The raw public price endpoint and saved production key response could not be accessed from this session; exact entitlement and generation compatibility remain unverified.
+- Keep regular Line V, Flash Line L, Line B, Mini Line L, HappyWan and Wan 3.0. Remove Line Y, Line S, legacy 2.0 Fast and legacy fixed Mini from the active registry; existing unsent retired-route refunds and accepted/ambiguous receipt recovery remain unchanged. Do not add paused Line U. Retain the previously documented aspect ratios and prompt limit for B; use the standard documented first/last frame fields. Reject stale Line B catalog rows and unsupported queued settings before dispatch.
+- Updated regression tests for the live-contract fixture, stale price rejection, frame payload, fixed billing, six-route allowlist and retired queue safeguards. CI and production web/worker verification pending; no paid submission performed. Refresh Admin → EveAPIs → Save and check catalog after both deployments. If Line B or Wan remains unavailable, inspect exact account entitlement and live formula before enabling.
+
 ## 12 December 2026 — replace OpenPix Seedance 2.5 Line D with EveAPIs Line B
 
 - Owner requested replacement of OpenPix `seedance-2.5-line-h` (customer label Seedance 2.5 Line D) with EveAPIs `seedance-2-5-request-line-b`. Retire the exact OpenPix route from new customer requests and future catalog selection. Keep its contract, history and original receipt recovery; refund only unsent queued jobs with neither dispatch marker nor provider job ID. Never reroute or resubmit accepted/ambiguous requests.
