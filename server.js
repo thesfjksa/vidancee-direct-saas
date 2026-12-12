@@ -438,7 +438,7 @@ function adminAuthorized(req) {
 }
 const {isOmniBiuModel,fresh:omniFresh,liveModels:omniLiveModels}=require('./src/omnibiu_live');
 const {isEveModel,isEveFamily,groupEveCatalog,selectEveRoute,freshEveModel,eveQuote}=require('./src/eveapis_models');
-const CUSTOMER_PROVIDER_KEYS=['aivid','api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
+const CUSTOMER_PROVIDER_KEYS=['api888','sluice','vidancee','longai','wxksai','puream','huiqu','openpix','omnibiu','eveapis','vgenv','vibi','smartaipi','vercel','argolink','higgsfield','fal'];
 const { visibleProviderAccess, storedProviderAccess, EXPLICIT_GRANT } = require('./src/provider_visibility.js');
 // Customer video and image sources are available by default. Admin per-user
 // overrides can still turn an individual source off; global provider and
@@ -1489,6 +1489,10 @@ const server=http.createServer(async (req,res)=>{
   if(canonical){res.writeHead(301,{location:canonical,'cache-control':'no-store'});return res.end();}
 
   try {
+    // Retire new AIVID pairing and direct-billing studio sessions; keep historical RDP receipt transport.
+    if (routePath==='/api/aivid-rdp/pair'||['/aivid-interactive-studio','/aivid-live-studio','/rdp-studio'].includes(routePath)||
+      ['/api/aivid-native/','/api/aivid-tab-share/','/api/aivid-live-studio/','/api/windows-studio/','/api/rdp-studio/'].some(prefix=>routePath.startsWith(prefix)))
+      return sendJson(res,410,{ok:false,error:'AIVID has been retired.'});
     if (await require('./src/aivid_rdp_http.js').handle(req,res,routePath,{readJson,requireDatabase})) return;
     if (await require('./src/aivid_native_desktop.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
     if (await require('./src/aivid_tab_share.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
@@ -2414,7 +2418,9 @@ const server=http.createServer(async (req,res)=>{
     if (routePath.startsWith('/admin/')) {
       if (!adminToken) return sendJson(res,503,{ok:false,error:'ADMIN_TOKEN is not configured in hPanel.'});
       if (!adminAuthorized(req)) return sendJson(res,401,{ok:false,error:'Unauthorized'});
-
+      // Retain only historical recovery and delivery, not setup or manual dispatch.
+      if(routePath.startsWith('/admin/aivid/')&&!/^\/admin\/aivid\/generations\/[0-9a-f-]{36}\/(?:reconcile|cancel|delete|deliver-video)$/i.test(routePath))
+        return sendJson(res,410,{ok:false,error:'AIVID has been retired.'});
 
       if(routePath==='/admin/fal/images/sync'){
         const {falCatalogStatus,queueFalCatalogSync}=require('./src/fal_catalog_jobs.js');

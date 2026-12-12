@@ -175,7 +175,7 @@
       initialized = true;
       document.querySelectorAll('#provider [role="tablist"]').forEach(keyboardTabs);
       new MutationObserver(window.refreshProviderDirectory).observe(el('providerSourceCards'), { childList: true, subtree: true });
-      window.selectProviderSource('aivid');
+      window.selectProviderSource('argolink');
       loadProviderSettings();
     }
     window.showProviderView(currentView);

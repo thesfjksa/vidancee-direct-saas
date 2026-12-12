@@ -10,7 +10,7 @@ function httpError(statusCode,message) {
   return Object.assign(new Error(message),{statusCode});
 }
 
-async function setupView(db=getPool()) {
+async function setupView(db=getPool(),diagnostics=[]) {
   const settings=await getProviderSettings(db);
   const models=await listProviderModels('eveapis',{db});
   return {
@@ -18,7 +18,7 @@ async function setupView(db=getPool()) {
     models:MODELS.map(spec=>{
       const model=models.find(row=>row.providerModelId===spec.id);
       const ready=freshEveModel(model,settings.eveapisApiKey);
-      return {id:spec.id,label:spec.label,ready,rates:ready?model.eveapis.rates:{},billing:spec.billing};
+      return {id:spec.id,label:spec.label,ready,rates:ready?model.eveapis.rates:{},billing:spec.billing,diagnostic:diagnostics.find(d=>d.id===spec.id)||null};
     }),
   };
 }
@@ -36,9 +36,10 @@ async function updateEveSetup(input,{db=getPool(),clientFactory=args=>new EveApi
   if(enabled&&!key)throw httpError(400,'Save a default-group EveAPIs API key first.');
 
   let rows=null;
+  const diagnostics=[];
   const disabling=initial.eveapisEnabled&&!enabled;
   if(key&&(enabled||changed||(!disabling&&input.refresh===true))) {
-    try { rows=await clientFactory({apiKey:key}).catalog(); }
+    try { rows=await clientFactory({apiKey:key}).catalog({onDiagnostic:d=>diagnostics.push(d)}); }
     catch(error) { throw httpError(502,'EveAPIs catalog check failed'+(error.providerStatus?' (HTTP '+error.providerStatus+')':'')+'.'); }
     if(enabled&&rows.length===0)throw httpError(409,'This key has no Seedance or Wan routes with a supported price.');
   }
@@ -55,7 +56,7 @@ async function updateEveSetup(input,{db=getPool(),clientFactory=args=>new EveApi
     if(rows)await syncProviderModels('eveapis',rows,conn);
     await setSettingValue('eveapis_enabled',String(enabled),{db:conn});
   });
-  return setupView(db);
+  return setupView(db,diagnostics);
 }
 
 async function refreshEveModels(db,client) {
