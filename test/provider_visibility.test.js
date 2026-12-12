@@ -33,7 +33,8 @@ test('existing installations retain visibility and hidden sources cannot grant d
 });
 
 test('retired providers cannot be granted customer access; other providers remain independent',()=>{
-  assert.deepEqual(visibleProviderAccess({puream:true,huiqu:true,wxksai:true},{puream:true,huiqu:true,wxksai:true}),{puream:false,huiqu:false,wxksai:true});
+  assert.deepEqual(visibleProviderAccess({aivid:2,puream:true,huiqu:true,wxksai:true},{aivid:true,puream:true,huiqu:true,wxksai:true}),{aivid:false,puream:false,huiqu:false,wxksai:true});
+  assert.throws(()=>validateVisibilityPatch({aivid:true}),{statusCode:400});
 });
 
 test('visibility saves persist independently without altering provider enablement or credentials', async () => {

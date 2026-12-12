@@ -40,22 +40,27 @@ async function withAividLock(db, fn, { keepaliveMs = 10000 } = {}) {
 // This queue supports owner trial rows and the later verified model adapter.
 // No generic queue recovery can repeat or refund an ambiguous paid click.
 class AividQueue extends VercelQueue {
-  constructor({ getConfig = getAividSettings, clientFactory = opts => opts.mode === 'rdp'
+  constructor({ retired = false, getConfig = getAividSettings, clientFactory = opts => opts.mode === 'rdp'
     ? new (require('./aivid_rdp.js').AividRdpClient)(opts) : new AividBrowserlessClient(opts), ...options } = {}) {
     super({ ...options, provider: 'aivid', clientFactory });
     this.getConfig = getConfig;
+    this.retired=retired;
     this.collectionWaitingForAgent = false;
     this.maxSourceInflight=Math.max(1,Math.min(10,Math.floor(Number(process.env.AIVID_MAX_INFLIGHT)||3)));
   }
   health(){return {...super.health(),collectionGuardRevision:1,collectionRetryRevision:2,multiQueueRevision:1,maxSourceInflight:this.maxSourceInflight,collectionWaitingForAgent:this.collectionWaitingForAgent};}
   schedule(delay = 30000) { return super.schedule(delay); }
   async runOnce(db = getPool(), settings = null) {
-    const config = await this.getConfig();
     this.sourceReady = false;
+    if(this.retired){
+      const [unsent]=await db.query("SELECT id FROM generations WHERE provider='aivid' AND status='queued' AND refunded_at IS NULL AND provider_operation IS NULL AND NULLIF(provider_job_id,'') IS NULL LIMIT 50");
+      for(const row of unsent)await this.refund(row.id,'failed','AIVID was retired before submission. Credits were refunded.',null,{when:job=>job.provider==='aivid'&&job.status==='queued'&&!job.refunded_at&&!job.provider_operation&&!job.provider_job_id});
+    }
+    const config = await this.getConfig();
     this.collectionWaitingForAgent = false;
     if (config.mode === 'rdp' ? !config.rdpDevice?.tokenHash : !config.connectUrl) return;
     const current = settings || await this.getSettings();
-    this.sourceReady = Boolean(config.enabled && config.maxSourceCredits > 0 && current.allowProviderCharges);
+    this.sourceReady = Boolean(!this.retired && config.enabled && config.maxSourceCredits > 0 && current.allowProviderCharges);
     const rdp=config.mode==='rdp'?require('./aivid_rdp.js').publicDevice(config.rdpDevice||{}):null;
     if(rdp&&(!rdp.online||rdp.status!=='ready'))this.sourceReady=false;
     const client = this.clientFactory(config);
@@ -164,7 +169,7 @@ class AividQueue extends VercelQueue {
       const result = await client.startVideo({ ...options, jobId: job.id, prompt: job.prompt, duration: job.duration,
         aspectRatio: job.aspect_ratio, resolution: job.resolution }, references, { beforeClick: async ({ price }) => {
           stage = 'reservation_precheck';
-          if (this.stopped) throw new Error('Worker is stopping before submission.');
+          if (this.retired || this.stopped) throw new Error('Worker is stopping or source retired before submission.');
           const latest = await this.getSettings();
           const config = await this.getConfig();
           if (!latest.allowProviderCharges || !config.enabled || price > config.maxSourceCredits ||

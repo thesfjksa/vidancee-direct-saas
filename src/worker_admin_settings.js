@@ -97,7 +97,7 @@ class GenerationWorker {
     this.eveapisQueue = new EveApisQueue();
     // Omni Flash on Vidancee.
     this.vidanceeQueue = new VidanceeQueue();
-    this.aividQueue = new AividQueue();
+    this.aividQueue = new AividQueue({retired:true});
     this.upscaleQueue = new UpscaleQueue();
     this.running = false;
     this.timer = null;

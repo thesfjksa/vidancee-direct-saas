@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 12 December 2026 — retire AIVID active integration
+
+- Owner requested removal of AIVID after the catalog diagnostic PR's old AIVID browser check timed out. Remove provider directory/card, global and individual grant controls, and interactive Windows Studio link. Server rejects retired studio, new pairing and Admin setup routes with 410; customer source grants cannot reactivate it. Keep old activity and job history, receipt reconciliation and delivery paths. Do not delete stored credentials, generations, or external provider account. Existing paired RDP transport and collection code remain only for recovery; a worker in retired mode cannot claim new queued submissions and refunds only provably unsent queued jobs using a transactional status/receipt guard. Accepted and ambiguous jobs retain their receipts. Manual handoff already issued is not automatically refunded.
+- Retain independent legacy adapter/receipt unit tests. Update server and provider browser tests to verify retirement; replace obsolete active AIVID dashboard browser checks with provider-retirement coverage, retaining the remaining browser checks. This change is combined with #371's pending EveAPIs diagnostic update because both edit Admin. Node/browser CI and Hostinger deployment pending; live historical job count and external RDP shutdown are unverified.
+
 ## 12 December 2026 — expose precise EveAPIs catalog rejection reasons
 
 - Owner confirmed the six-route web deployment after #370 but Line B and Wan 3.0 still fail catalog verification. Public model price and raw pricing endpoints were inaccessible from this session; production key entitlement and raw pricing formula remain unknown. Do not assume the previous resolution mismatch was the sole cause.
