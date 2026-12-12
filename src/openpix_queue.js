@@ -6,6 +6,7 @@ const {backendPaymentFailure}=require('./provider_errors');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
+const {RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID}=require('./openpix_catalog');
 const {createHash}=require('node:crypto');
 const WAIT_RECEIPT='Checking whether the original video request was accepted.';
 const paymentReceiptRejected=receipt=>backendPaymentFailure({providerResponse:receipt})||
@@ -51,7 +52,15 @@ class OpenPixQueue extends VercelQueue{
       const client=this.client;this.refreshAfter=Date.now()+600000;
       this.refreshTask=this.models(client).then(rows=>{if(signature===this.fingerprint)return syncProviderModels('openpix',rows);}).catch(()=>{}).finally(()=>this.refreshTask=null);
     }
+    await this.refundRetiredLineD(db);
     return super.runOnce(db,s);
+  }
+  async refundRetiredLineD(db){
+    // Only cancel unsent jobs. Accepted or ambiguous provider operations must
+    // stay with OpenPix, using the original receipt and original credential.
+    const [rows]=await db.execute("SELECT id FROM generations WHERE provider='openpix' AND model=? AND status='queued' AND refunded_at IS NULL AND provider_operation IS NULL AND NULLIF(provider_job_id,'') IS NULL LIMIT 20",[RETIRED_LINE_D_PUBLIC_ID]);
+    for(const {id} of rows)await this.refund(id,'failed','This OpenPix route was retired. Credits were refunded.',0,
+      {when:row=>row.provider==='openpix'&&row.model===RETIRED_LINE_D_PUBLIC_ID&&row.status==='queued'&&!row.refunded_at&&!row.provider_operation&&!row.provider_job_id});
   }
   async recoverInterrupted(db){
     await this.recoverVideoSubmissions(db,WAIT_RECEIPT,{includeQueued:true});
@@ -74,7 +83,9 @@ class OpenPixQueue extends VercelQueue{
     await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
   }
   async submit(db,job,client){
+    if(job.model===RETIRED_LINE_D_PUBLIC_ID)throw Error('This OpenPix route was retired.');
     const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video',{allowRetired:true});
+    if(saved?.providerModelId===RETIRED_LINE_D)throw Error('This OpenPix route was retired.');
     if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==options.model.openpix.credential)throw Error('Model access changed. Try again.');
     let rows;
     try{rows=await this.models(client);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}

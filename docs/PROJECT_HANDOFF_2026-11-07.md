@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 12 December 2026 — replace OpenPix Seedance 2.5 Line D with EveAPIs Line B
+
+- Owner requested replacement of OpenPix `seedance-2.5-line-h` (customer label Seedance 2.5 Line D) with EveAPIs `seedance-2-5-request-line-b`. Retire the exact OpenPix route from new customer requests and future catalog selection. Keep its contract, history and original receipt recovery; refund only unsent queued jobs with neither dispatch marker nor provider job ID. Never reroute or resubmit accepted/ambiguous requests.
+- [EveAPIs published API overview](https://www.eveapis.com/docs/published/eva-complete-api-docs) lists Line B as regular Seedance 2.5 fixed-price: 720p ¥4, 1080p ¥7.50, 4K ¥11 per clip; 5–30 s; 16:9/9:16/1:1/21:9; up to 30 images, 10 videos, 10 audios, 50 combined, 45,000-character prompt. Use the documented standard flat reference arrays, typed signed HTTPS URLs, no dedicated frame modes (not explicitly documented for B). The exact model pricing page could not be fetched and the newer standard-video matrix omits B, so exact live entitlement and supported machine-readable rates are mandatory before exposure; do not assume availability. The pricing parser accepts only known fixed-price formulas, not surcharges or arbitrary expressions.
+- Add `final_seedance_2_5_b` to Final → Fixed → Seedance 2.5 alongside existing Line Y. The existing family resolver selects the least expensive eligible route for the requested settings; Line Y remains available (including 480p). Other models unchanged. Regression coverage exercises pricing, entitlement, model bounds, worker receipt, retired D filtering and safe unsent refunds. CI and both Hostinger deployments require verification. No paid test submitted; actual Line B request compatibility and live output unverified.
+
 ## 12 December 2026 — EveAPIs Seedance 2.5 Flash Line L
 
 - Owner requested Flash Line L instead of Flash Line V for lower cost. Current main already excluded the Flash V SKU; leave it excluded and retain the separate non-Flash `seedance-2-5-second-line-v` unchanged. Add exact `seedance-2-5-flash-second-line-l` / `final_seedance_2_5_flash_l` under Final → Per second → Seedance 2.5 Flash. Existing accepted receipts/history and safe retired-route refund logic remain intact; do not reroute a previously reserved paid request.
