@@ -1787,6 +1787,7 @@ function normalizedClientCapabilities(model,mediaType){
     return {
       textOnly:raw?.textOnly!==false,
       totalMax:Number(raw?.totalMax||0),
+      ...(raw?.videoAudioMax>0?{videoAudioMax:Number(raw.videoAudioMax)}:{}),
       image:normalize('image',true,6,['image_references']),
       video:normalize('video',false,0,[]),
       audio:normalize('audio',false,0,[]),
@@ -1796,6 +1797,7 @@ function normalizedClientCapabilities(model,mediaType){
   return {
     textOnly:raw?.textOnly!==false,
     totalMax:Number(raw?.totalMax||0),
+      ...(raw?.videoAudioMax>0?{videoAudioMax:Number(raw.videoAudioMax)}:{}),
     image:normalize('image',true,6,['image_references']),
     video:normalize('video',false,0,[]),
     audio:normalize('audio',false,0,[]),
@@ -3677,6 +3679,7 @@ async function validateClientReferenceSelection(){
   if(videoCap.max>0&&videoReferenceItems.length>videoCap.max)throw new Error('This model accepts at most '+videoCap.max+' video references.');
   if(imageCap.min>0&&referenceItems.length<imageCap.min)throw new Error('This model requires at least '+imageCap.min+' image reference'+(imageCap.min===1?'':'s')+'.');
   if(videoCap.min>0&&videoReferenceItems.length<videoCap.min)throw new Error('This model requires at least '+videoCap.min+' video reference'+(videoCap.min===1?'':'s')+'.');
+  if(caps.videoAudioMax>0&&videoReferenceItems.length+audioReferenceItems.length>caps.videoAudioMax)throw new Error('This model accepts at most '+caps.videoAudioMax+' combined video and audio references.');
   if(caps.totalMax>0&&referenceItems.length+videoReferenceItems.length+audioReferenceItems.length>caps.totalMax)throw new Error('This model accepts at most '+caps.totalMax+' total reference files.');
 
   if(caps.audio.min>0&&audioReferenceItems.length<caps.audio.min)throw new Error('This model requires at least '+caps.audio.min+' sound references.');
