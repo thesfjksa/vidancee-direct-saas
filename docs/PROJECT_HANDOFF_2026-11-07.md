@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 12 December 2026 — retire MiniMax Beast
+
+- Owner requested removal of MiniMax Beast (exact SKU `minimax_beast`). Add it to the existing model retirement guard used by customer video/cartoon catalogs, pricing comparisons, API cost quotes and new submissions. Hide stale Beast picker entries client-side. Keep MiniMax H3 Origin and Cinematic untouched. Preserve the historical pricing and Origin Quality mapping to allow already reserved jobs to finish/recover without changing their charges; no new customer requests accepted. Existing completed media and history stay intact. No provider account or API key changes.
+- Regression covers exact-ID retirement even after a custom rename, Video/Cartoon Studio catalog exclusion, 404 quote and creation rejection before debit, stale picker exclusion, and historical pricing/tier preservation. CI and Hostinger web/worker deployment verification pending. No paid generation performed. The previously distributed pricing PDF is not modified by this code change.
+
 ## 12 December 2026 — CMM Tools cinematic redesign
 
 - Rebuilt the public homepage around a new six-second, silent Lahore lantern film. The 1920×1080 H.264 loop uses the existing blue-hour scene and newly rendered moving lanterns, light and particles. The old 960×540 rooftop preview remains part of the 13-clip showcase. Keep the new film separate from the gallery, with only the three new public assets allowlisted in the server.

@@ -72,9 +72,9 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   const config = await (await fetch(origin + '/api/config')).json();
   assert.equal(config.cartoon.enabled, true);
   assert.deepEqual(config.cartoon.styles.map(s => s.id), ['3d', 'anime', '2d', 'clay', 'comic']);
-  assert.deepEqual(config.cartoon.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
+  assert.deepEqual(config.cartoon.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin']);
   // Video Studio lists MiniMax H3 (ArgoLink and Higgsfield are not configured here); Seedance Lite is gone.
-  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin', 'minimax_beast']);
+  assert.deepEqual(config.pricing.map(m => m.id), ['minimax_h3_cinematic', 'minimax_h3_origin']);
   assert.equal(config.pricing.some(m => m.id === 'seedance_2_0_mini'), false);
 
   assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_cinematic', duration: 10, aspectRatio: '9:16', cartoonStyle: 'watercolor' })).status, 400);
@@ -83,6 +83,12 @@ test('Cartoon Studio jobs are accepted for its models only and keep the style on
   assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_origin_standard', duration: 4, resolution: '480p', aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 404);
   assert.equal((await post({ prompt: 'A dragon', model: 'minimax_h3_origin_standard', duration: 4, resolution: '480p', aspectRatio: '9:16' })).status, 404);
   assert.equal((await post({ prompt: 'A dragon', model: 'cmmtools_origin_2_0', duration: 4, resolution: '480p', aspectRatio: '9:16', cartoonStyle: 'clay' })).status, 404);
+  for(const cartoonStyle of [undefined,'anime']){
+    const body={prompt:'A dragon',model:'minimax_beast',duration:10,resolution:'768p',aspectRatio:'9:16',cartoonStyle};
+    assert.equal((await post(body)).status,404);
+    const quote=await fetch(origin+'/api/model-cost',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...body,mediaType:'video'})});
+    assert.equal(quote.status,404);
+  }
   assert.equal(inserted, null);
   const ok = await post({ prompt: 'A dragon learns to fly', model: 'minimax_h3_cinematic', duration: 10, resolution: '768p', aspectRatio: '9:16', cartoonStyle: 'clay' });
   assert.equal(ok.status, 201);

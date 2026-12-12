@@ -25,6 +25,7 @@ const H3_MODELS = {
   seedance_2_0_mini: { maxDuration: H3_SHORT_MAX_SECONDS, label: 'CMM Mini', vgenvModel: 'origin', usdPerSecond: { '480p': 0.0023, '768p': 0.0046 } },
   // Retired from customer catalogs and new submissions; historical jobs only.
   minimax_h3_origin_standard: { maxDuration: H3_SHORT_MAX_SECONDS, label: 'Origin Standard', vgenvModel: 'origin', vgenvTier: 'standard', usdPerSecond: { '480p': 0.0038, '768p': 0.0077 } },
+  // Retired for new customer requests; retain historical pricing and Quality routing.
   minimax_beast: { label: 'Minimax Beast', vgenvModel: 'origin', vgenvTier: 'quality', usdPerSecond: { '480p': 0.0077, '768p': 0.015 } },
 };
 const H3_MODEL_IDS = Object.keys(H3_MODELS);

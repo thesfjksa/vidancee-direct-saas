@@ -20,17 +20,20 @@ test('retire all AIVID Premium model IDs while preserving other providers',()=>{
     assert.equal(isRetiredModel(id),true,id);
     assert.equal(isRetiredModel({publicModelId:id,label:'Custom Admin name'}),true,id);
   }
-  for(const id of ['minimax_h3_cinematic','minimax_h3_origin','minimax_beast',
+  for(const id of ['minimax_h3_cinematic','minimax_h3_origin',
     'dope_seedance_2_0_mini_720p','longai_seedance_2_0_mini','api888_doubao_seedance_2_0_mini']){
     assert.equal(isRetiredModel(id),false,id);
   }
 });
 
-test('retire Origin Standard by ID without retiring Origin Fast or Beast',()=>{
+test('retire Origin Standard and Beast by exact ID without retiring Origin Fast',()=>{
   assert.equal(isRetiredModel('minimax_h3_origin_standard'),true);
   assert.equal(isRetiredModel({id:'minimax_h3_origin_standard',label:'Custom name'}),true);
   assert.equal(isRetiredModel('minimax_h3_origin'),false);
-  assert.equal(isRetiredModel('minimax_beast'),false);
+  assert.equal(isRetiredModel('minimax_beast'),true);
+  assert.equal(isRetiredModel({id:'minimax_beast',label:'Renamed by admin'}),true);
+  assert.ok(require('../src/pricing').getCost('minimax_beast',10,'768p')>0);
+  assert.equal(require('../src/pricing').h3VgenvTier('minimax_beast'),'quality');
 });
 
 test('EveAPIs fixed-price Mini is not the retired CMM Mini despite matching upstream ID',()=>{
@@ -46,13 +49,13 @@ test('EveAPIs fixed-price Mini is not the retired CMM Mini despite matching upst
 
 test('retire only requested MiniMax models without affecting other variants',()=>{
   const {publicId}=require('../src/openpix_catalog');
-  for(const id of ['minimax_h3','cmmtools_origin_2_0',publicId('MiniMax-H3')]){
+  for(const id of ['minimax_h3','minimax_beast','cmmtools_origin_2_0',publicId('MiniMax-H3')]){
     assert.equal(isRetiredModel(id),true);
     assert.equal(isRetiredModel({publicModelId:id,label:'Renamed'}),true);
   }
   assert.equal(isRetiredModel({provider:'openpix',providerModelId:'MiniMax-H3',publicModelId:'custom'}),true);
   assert.equal(isRetiredModel({provider:'other',providerModelId:'MiniMax-H3',publicModelId:'other_h3'}),false);
-  for(const id of ['minimax_h3_origin','minimax_h3_cinematic','minimax_beast'])assert.equal(isRetiredModel(id),false);
+  for(const id of ['minimax_h3_origin','minimax_h3_cinematic'])assert.equal(isRetiredModel(id),false);
   assert.ok(require('../src/pricing').getCost('minimax_h3',5,'480p')>0);
   assert.ok(require('../src/pricing').getCost('cmmtools_origin_2_0',5,'480p')>0);
 });

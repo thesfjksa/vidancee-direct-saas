@@ -8,7 +8,7 @@ const {RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID}=require('./openpix_catalog');
 const CMM_MINI = /(?:^|[^a-z0-9])cmm[\s_.-]*mini(?=$|[^a-z0-9])/i;
 // Keep pricing and routing for retired CMM Mini and Origin Standard jobs,
 // but block their public listing and new requests.
-const RETIRED_IDS = new Set([RETIRED_LINE_D_PUBLIC_ID,'seedance_2_0_mini', 'minimax_h3_origin_standard', 'minimax_h3', 'cmmtools_origin_2_0', 'latest_61adf63b61dd21f06c9ca00b', ...AIVID_MODELS.map(model => model.id)]);
+const RETIRED_IDS = new Set([RETIRED_LINE_D_PUBLIC_ID,'seedance_2_0_mini', 'minimax_h3_origin_standard', 'minimax_beast', 'minimax_h3', 'cmmtools_origin_2_0', 'latest_61adf63b61dd21f06c9ca00b', ...AIVID_MODELS.map(model => model.id)]);
 function isRetiredModel(model) {
   if(model?.provider==='openpix'&&['MiniMax-H3',RETIRED_LINE_D].includes(model.providerModelId))return true;
   const names=typeof model==='string'?[model]:[
