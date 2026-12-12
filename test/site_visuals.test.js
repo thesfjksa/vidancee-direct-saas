@@ -10,7 +10,7 @@ const root=path.resolve(__dirname,'..');
 const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
 const pages=['landing.html','pricing.html','compare.html','index.html','developers.html','developer-docs.html','admin.html'];
 const artNames=['video','image','cartoon','voice','upscale','video-tools','library','developer','credits'];
-const homeArt=['home-blue-hour','home-coastal-drive','home-blue-glass','home-recording-booth'];
+const homeArt=['home-blue-hour','lanterns','lanterns-mobile','home-coastal-drive','home-blue-glass','home-recording-booth'];
 const sprite=read('public/assets/site-art/glyphs.svg');
 
 test('site-wide pictorial system uses small local SVG illustrations and accessible glyphs',()=>{
@@ -76,6 +76,22 @@ test('creative studios, marketing cards, developer pages, and admin navigation r
  }
 });
 
+test('hero uses a fast-start full HD film within the old preview budget',()=>{
+ const asset=name=>path.join(root,'public/assets/site-art',name);
+ const movie=fs.readFileSync(asset('lanterns.mp4'));
+ const oldPreview=fs.statSync(path.join(root,'public/assets/showcase/rooftops-at-dusk.mp4'));
+ assert.ok(movie.length<=oldPreview.size);
+ assert.ok(fs.statSync(asset('lanterns-mobile.webp')).size<25000);
+ assert.ok(fs.statSync(asset('lanterns.webp')).size<80000);
+ const moov=movie.indexOf('moov');
+ assert.ok(moov>0&&moov<movie.indexOf('mdat'));
+ // The H.264 visual sample entry carries the encoded width and height after its 24-byte prefix.
+ const avc=movie.indexOf('avc1',moov);
+ assert.ok(avc>moov);
+ assert.equal(movie.readUInt16BE(avc+28),1920);
+ assert.equal(movie.readUInt16BE(avc+30),1080);
+});
+
 test('HTTP routes serve the homepage and local artwork with correct MIME types',async t=>{
  process.env.PORT='0';process.env.HOST='127.0.0.1';process.env.WORKER_ENABLED='false';delete process.env.CANONICAL_URL;
  const db=require('../src/db.js');db.dbConfigured=()=>false;
@@ -103,6 +119,12 @@ test('HTTP routes serve the homepage and local artwork with correct MIME types',
   assert.match(r.type,/image\/webp/);
   assert.equal(r.body.toString('ascii',8,12),'WEBP');
  }
+ const film='/assets/site-art/lanterns.mp4';
+ assert.ok(home.body.toString().includes('data-src="'+film+'"'));
+ const header=await get(film,{headers:{range:'bytes=0-31'}});
+ assert.equal(header.status,206);
+ assert.equal(header.type,'video/mp4');
+ assert.equal(header.body.toString('ascii',4,8),'ftyp');
  const clips=[...home.body.toString().matchAll(/data-clip="([\w-]+)"/g)].map(match=>match[1]);
  assert.equal(new Set(clips).size,13);
  for(const clip of clips){
