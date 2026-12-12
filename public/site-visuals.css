@@ -95,8 +95,6 @@
 #shell .model-picker-head strong{font-size:19px;letter-spacing:-.035em}
 #shell .model-picker-icon,#shell .model-picker-group-icon{border-radius:12px}
 #shell .model-picker-price-value{font-variant-numeric:tabular-nums}
-#auth .auth-visual{background:linear-gradient(160deg,#061a2cdd 2%,#082b41b3 55%,#083c4de6),url('/assets/site-art/home-blue-hour.webp') center/cover}
-#auth .auth-visual::before,#auth .auth-visual::after{opacity:.32}
 #auth .auth-visual .studio-eyebrow{color:var(--cmm-aqua)}
 #auth .auth-card h2{font-weight:730;letter-spacing:-.045em}
 #auth .auth-side{background:linear-gradient(155deg,#f0f7fa,#fff 55%)}
@@ -131,21 +129,6 @@
 }
 body:has(#shell),body:has(#adminApp),body:has(.developer-header),body:has(.page-hero .cmm-hero-content){background:var(--glass-canvas);min-height:100vh}
 #shell{background:var(--glass-canvas)}
-/* Public homepage: a floating glass navigation capsule and layered cinematic composition. */
-body:has(.hero-panel) .topbar{background:rgba(9,28,43,.82);border-color:#729aab40;-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%)}
-body:has(.hero-panel) .hero-panel{border-color:#8dbcc478;box-shadow:inset 0 1px 0 #d8ffff38,0 32px 90px #0006}
-body:has(.hero-panel) .hero-copy{margin:clamp(16px,2.7vw,42px);padding:clamp(26px,4.1vw,64px);width:min(100% - 32px,660px);border-radius:26px;border:1px solid #a6d5e740;background:linear-gradient(135deg,#0d273bd9,#0920328c);box-shadow:var(--glass-dark-shadow)}
-body:has(.hero-panel) .hero h1{font-size:clamp(2.8rem,5.6vw,5.45rem);line-height:1.02;letter-spacing:-.066em}
-body:has(.hero-panel) :is(.feature-card,.clip-card,.utility,.model-link,.steps li,.mobile-nav nav,.clip-dialog){background:var(--glass-dark);border-color:#8ac2d342;box-shadow:var(--glass-dark-shadow)}
-body:has(.hero-panel) :is(.feature-card,.clip-card,.utility,.model-link):hover{border-color:#8de8eb;box-shadow:inset 0 1px 0 #c5fbff50,0 16px 42px #0005}
-body:has(.hero-panel) .feature-body .arrow{background:linear-gradient(145deg,#47798888,#193d50);border:1px solid #b1edf15c}
-body:has(.hero-panel) .pricing{background:linear-gradient(125deg,#193d51d9,#0b283dd9 55%,#1c5961c9);border-color:#8ac2d35e;box-shadow:var(--glass-dark-shadow)}
-body:has(.hero-panel) :is(.button.primary,.button.light){background:var(--glass-teal);color:#082b37;border-color:#daffffb0;box-shadow:inset 0 1px 0 #fff9,0 7px 20px #00131c55;border-radius:13px}
-body:has(.hero-panel) :is(.button.outline,.button.on-dark,.motion-toggle,.mobile-nav summary){background:linear-gradient(145deg,#476b807d,#102d42c9);color:#effbff;border-color:#a3c9dc70;box-shadow:inset 0 1px 0 #d8ffff30,0 4px 12px #0002;border-radius:13px}
-body:has(.hero-panel) :is(.button.primary,.button.light):hover{background:linear-gradient(155deg,#f0ffff,#adf6f7 52%,#76dbe2)}
-body:has(.hero-panel) :is(.button.outline,.button.on-dark,.motion-toggle):hover{background:linear-gradient(145deg,#507b91,#183b50)}
-body:has(.hero-panel) .clip-play{background:linear-gradient(145deg,#426979c9,#092334d9);border-color:#c0e5ef90;box-shadow:inset 0 1px 0 #fff4}
-body:has(.hero-panel) .workflow{background:linear-gradient(120deg,#0e2838,#122e40 55%,#0b2633)}
 /* Workspace: dark glass chrome, luminous pearl work surfaces. */
 #shell .topnav{background:rgba(9,28,43,.91);border-color:#658b9c55;box-shadow:0 5px 24px #0a263a30;-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
 #shell .studio-tabs{background:linear-gradient(145deg,#31566b88,#102739b0);border-color:#739cac50;box-shadow:inset 0 1px 0 #d4f8ff20}
@@ -214,21 +197,13 @@ body:has(.page-hero .cmm-hero-content) .btn.primary{background:var(--glass-blue)
 body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){background:var(--glass-button-light);border-color:#d1e5eb;box-shadow:inset 0 1px 0 #fff,0 4px 12px #16435b16}
 .developer-main :is(.card,.stat),.doc-card,.docs-sidebar{background:var(--glass-light);border-color:#fff;box-shadow:var(--glass-shadow)}
 .developer-header .studio-link{background:var(--glass-blue);color:#fff;border-color:#286e90;box-shadow:inset 0 1px 0 #fff6,0 4px 12px #00457426}
-/* Only selected chrome is blurred; no per-media-card blur or continuous animations. */
-@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
- body:has(.hero-panel) .hero-copy{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-}
 @media(max-width:720px){
- body:has(.hero-panel) .hero-copy{margin:14px;padding:22px 18px 38px;width:calc(100% - 28px);border-radius:20px}
- body:has(.hero-panel) .hero h1{font-size:clamp(2.65rem,10vw,4rem)}
- body:has(.hero-panel) .hero-panel{min-height:520px}
- body:has(.hero-panel) .motion-toggle{right:24px;bottom:24px}
  #adminApp>.top{padding:14px;border-radius:16px}
  #adminApp .tabs{padding:5px}
  #adminApp :is(.card,.stat-tile,.gen-card),#loginBox{border-radius:14px}
 }
-@media(prefers-reduced-motion:reduce){body:has(.hero-panel) *,#shell *,#adminApp *{transition:none!important;animation:none!important}}
-@media(forced-colors:active){#shell button,#adminApp button,#auth button,body:has(.hero-panel) .button{border:1px solid ButtonText;box-shadow:none}#shell .main-nav button.active,#adminApp .tabs button.active{outline:2px solid Highlight}}
+@media(prefers-reduced-motion:reduce){#auth *,#shell *,#adminApp *{transition:none!important;animation:none!important}}
+@media(forced-colors:active){#shell button,#adminApp button,#auth button{border:1px solid ButtonText;box-shadow:none}#shell .main-nav button.active,#adminApp .tabs button.active{outline:2px solid Highlight}}
 
 /* Detailed controls and account surfaces. Preserve semantic state colors and native media controls. */
 #shell .plan-card:not(.plan-contact){background:var(--glass-light);border-color:#fff;border-radius:18px;box-shadow:var(--glass-shadow)}
@@ -248,7 +223,6 @@ body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){backgr
 :is(#shell,#auth,#adminApp,#loginBox,.developer-main,.docs-content) :is(.btn.primary,.btn:not(.secondary):not(.neutral):not(.danger),button.primary,a.button.primary):not(:disabled):hover{background:linear-gradient(155deg,#3486aa,#0b6087 46%,#004574);color:#fff}
 #shell .plan-card.plan-contact a.plan-action:hover{background:#fff;color:#004574}
 #shell .topnav .upgrade-btn:hover{background:linear-gradient(155deg,#edffff,#a9f1f2,#7ed7df)}
-@media(max-width:480px){body:has(.hero-panel) .hero-copy{padding:20px 16px 42px}body:has(.hero-panel) .hero-panel{min-height:550px}}
 
 /* Frost the focal glass surfaces, not every thumbnail or table row. */
 @supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
@@ -257,7 +231,6 @@ body:has(.page-hero .cmm-hero-content) :is(.btn.ghost,.plan.contact .btn){backgr
 @media(prefers-contrast:more){
  #shell :is(.creator,.card,.job,.vt-panel),#adminApp :is(.card,.stat-tile,.gen-card),#auth .auth-card,#loginBox{background:#fff;border-color:#8298a5}
  #adminApp #overview>.grid>.card:first-child{background:#004574;border-color:#004574}
- body:has(.hero-panel) .hero-copy{background:#0a2133}
 }
 
 /* Fast glass: use opaque, pre-colored gradients on scrolling surfaces rather than
@@ -316,10 +289,89 @@ body:has(#shell){background:#e9f2f5}
 #adminApp #overview>.grid>.card:first-child :is(.muted,.n){color:#fff}
 #adminApp .tabs button.active{color:#fff;background:linear-gradient(155deg,#17678b,#0c5076 48%,#004574)}
 #adminApp :is(.drawer-tabs button.active,.seg button.active,.chip.active){color:#fff}
-body:has(.hero-panel) .hero-copy :is(h1,p,.hero-meta){color:#effaff}
-body:has(.hero-panel) .hero-copy .eyebrow{color:#b8ffff}
-body:has(.hero-panel) :is(.feature-body p,.utility p,.model-link span:not(.arrow),.steps span,.clip-name){color:#d7e9f1}
-body:has(.hero-panel) .clip-dialog-head h2{color:#fff}
 body:has(.page-hero .cmm-hero-content) .plan.contact :is(.desc,li,.credits,.muted){color:#f1faff}
 body:has(.page-hero .cmm-hero-content) .plan.contact .btn{color:#004574}
 @media(max-width:680px){#shell .credit-pill strong{font-size:12px}}
+
+/* Carry the film palette through signup, pricing and the studio controls. */
+#auth .auth-visual{
+ background:linear-gradient(0deg,#050911f2 0%,#05091199 43%,#04102012 75%,#041020bd),url(/assets/site-art/lanterns.webp) 73% center/cover;
+ justify-content:flex-end;gap:30px
+}
+#auth .auth-visual::before,#auth .auth-visual::after{display:none}
+#auth .auth-visual .copy:first-child{margin-bottom:auto}
+#auth .auth-visual .studio-eyebrow,#auth .auth-visual em{color:#84f1e2}
+#auth .auth-visual h1{font-weight:560;letter-spacing:-.06em}
+#auth .auth-visual p{max-width:38ch;font-size:1rem;line-height:1.55}
+#auth .auth-side{background:#f4f7f8}
+#auth .auth-card{background:#fff;border:1px solid #dce5e9;box-shadow:0 12px 42px #122f4210;backdrop-filter:none;-webkit-backdrop-filter:none}
+#shell .topnav{background:#080e17;border-bottom-color:#1d2a35}
+#shell .studio-tabs{background:#131e2b;border-color:#273344;box-shadow:none}
+#shell .main-nav button.active,#shell .main-nav button.active:hover{
+ background:#84f1e2;border-color:#84f1e2;box-shadow:none
+}
+#shell .main-nav button.active,#shell .main-nav button.active :is(svg,span){color:#062323}
+#shell .topnav .credit-pill{background:#13232d;border-color:#35525e}
+#shell .creator-head{background:linear-gradient(112deg,#ecf9f7,#fff);border-color:#dbe7eb}
+#shell .creator-head strong{font-size:1.12rem;font-weight:650}
+#shell .creator-footer{background:#f4f8fa}
+#shell .creator-head .cmm-creator-art{transform:rotate(4deg)}
+#shell{--glass-canvas:linear-gradient(125deg,#e9eff3,#f5f8fa 50%,#e6f2f0);--glass-light:#fff}
+body:has(.page-hero .cmm-hero-content){background:#f2f6f8}
+body:has(.page-hero .cmm-hero-content) #nav{background:#080e17;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#nav .logo img{filter:brightness(0) invert(1)}
+#nav .links a{color:#e4edf2;font-size:.9rem;white-space:nowrap}
+#nav .links a:is(.on,:hover){color:#84f1e2}
+#nav .cta .btn.primary{background:#fff;color:#08131e;border:0;box-shadow:none}
+#nav .cta .btn.ghost{color:#fff;background:none;box-shadow:none;border:0}
+#nav .cta .btn.primary:hover{background:#84f1e2}
+.page-hero:has(.cmm-hero-content){
+ text-align:left;position:relative;overflow:hidden;isolation:isolate;color:#fafcfe;padding:54px 0 66px;
+ background:radial-gradient(ellipse at 80% 120%,#134c58,transparent 52%),linear-gradient(#080e17,#0a1b2d)
+}
+.page-hero:has(.cmm-hero-content)::after{
+ content:"";position:absolute;inset:0;z-index:-1;
+ background:repeating-radial-gradient(ellipse 46% 130% at 84% 84%,transparent 0 calc(7% - 1px),#84f1e22e 7%);
+ mask-image:linear-gradient(90deg,transparent 36%,#000 100%)
+}
+.page-hero .cmm-hero-content .kicker{color:#84f1e2;letter-spacing:.13em;font-size:.73rem}
+.page-hero .cmm-hero-content h1{font-weight:560;letter-spacing:-.06em}
+.page-hero .cmm-hero-content p{margin:0;color:#d4e2ec;font-size:clamp(.95rem,1.45vw,1.1rem);max-width:58ch}
+.page-hero .cmm-marketing-hero{transform:translateY(-50%) rotate(8deg)}
+body:has(.page-hero .cmm-hero-content) .plan.pop{border-color:#087967}
+body:has(.page-hero .cmm-hero-content) .plan.pop .badge{background:#09665d;color:#fff}
+body:has(.page-hero .cmm-hero-content) .plan.contact{background:linear-gradient(140deg,#08101c,#153a46);box-shadow:none}
+@media(max-width:1000px){
+ #nav .links{gap:14px;margin:0}
+ #nav .wrap{gap:14px}
+}
+@media(max-width:740px){
+ .page-hero:has(.cmm-hero-content){padding:30px 0 34px}
+ .page-hero .wrap.cmm-hero-content{padding-right:20px}
+ .page-hero .cmm-hero-content h1{padding-right:78px;font-size:clamp(2rem,6.8vw,2.7rem)}
+ .page-hero .cmm-marketing-hero{top:0;right:15px;width:70px;height:68px;transform:rotate(8deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes cmm-entrance{from{opacity:0;translate:0 10px}}
+ #auth .auth-card,.page-hero .cmm-marketing-hero,#shell .section.active .cmm-creator-art{animation:cmm-entrance .34s ease-out}
+}
+/* A compact graphic title for each creation workspace. No extra media requests. */
+#shell .studio-intro{
+ --tint:#84f1e2;--glow:#126568;
+ position:relative;isolation:isolate;overflow:hidden;align-items:center;
+ background:radial-gradient(ellipse at 95% 112%,var(--glow),transparent 58%),#0a1525;
+ border:0;border-radius:18px;margin-bottom:22px;padding:clamp(20px,2vw,32px)
+}
+#shell #images .studio-intro{--tint:#a9d9ff;--glow:#1c5099}
+#shell #cartoon .studio-intro{--tint:#ffd5ab;--glow:#974936}
+#shell #upscaler .studio-intro{--tint:#d6c4ff;--glow:#534586}
+#shell .studio-intro::after{
+ content:"";position:absolute;z-index:-1;inset:0;
+ background:repeating-radial-gradient(ellipse 42% 134% at 101% 127%,transparent 0 calc(6% - 1px),var(--tint) 6%);
+ mask-image:linear-gradient(105deg,transparent 41%,#0008)
+}
+#shell .studio-intro h1{color:white;font-weight:550;letter-spacing:-.05em}
+#shell .studio-intro .studio-eyebrow{color:var(--tint);font-size:.69rem;letter-spacing:.12em}
+#shell .studio-intro .studio-eyebrow::before{background:var(--tint)}
+#shell .studio-intro p{color:#d8e3ed;font-size:.9rem;line-height:1.5}
+#shell .studio-symbol{width:52px;height:52px;border-radius:50%;border-color:#ffffff61;background:#07131c66;color:var(--tint)}

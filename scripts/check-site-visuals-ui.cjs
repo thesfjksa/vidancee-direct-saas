@@ -68,6 +68,15 @@ const out=join(process.cwd(),'artifacts','site-visuals');
     if(name==='landing'){
      assert.equal(await tab.locator('.hero-image').getAttribute('fetchpriority'),'high');
      assert.equal(await tab.locator('.hero-motion').getAttribute('src'),null,'reduced motion skips background download');
+     const poster=await tab.locator('.hero-image').evaluate(img=>new URL(img.currentSrc).pathname);
+     assert.equal(poster,'/assets/site-art/lanterns'+(mode==='mobile'?'-mobile':'')+'.webp');
+     await tab.getByRole('button',{name:'Watch reel',exact:true}).click();
+     const player=tab.locator('.clip-dialog');
+     await player.getByRole('button',{name:'Next clip'}).click();
+     assert.equal(await player.locator('video').getAttribute('src'),'/assets/showcase/across-the-snow.mp4');
+     await tab.keyboard.press('Escape');
+     await player.locator('video:not([src])').waitFor({state:'attached'});
+     assert.equal(await tab.locator('.hero-motion').getAttribute('src'),null);
      const cards=await tab.locator('.feature-card').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
      assert.deepEqual(cards,['/app','/app#images','/app#voices']);
      assert.equal(await tab.getByRole('link',{name:'View pricing'}).getAttribute('href'),'/pricing');
