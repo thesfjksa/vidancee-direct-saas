@@ -26,13 +26,12 @@ function inventory(pricing){
 module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,publicId,isOpenPixModel,priceFor,inventory};
 // Conservative documented text/first-frame modes. Unsupported modes remain
 // in admin inventory, rather than being advertised as working.
-// Keep the retired Line D contract for existing receipts/history, but never
-// offer it for a new generation or re-enable it on catalog synchronization.
+// Historical route identifier retained for existing receipts; Flash D is restored.
 const RETIRED_LINE_D='seedance-2.5-line-h';
 const RETIRED_LINE_D_PUBLIC_ID=publicId(RETIRED_LINE_D);
 const FAST_LINE_D='seedance-2.0-fast-line-h', MINI_LINE_E='seedance-2.0-mini-line-e';
-const SELECTED=new Set(['kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E]);
-const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Line D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D',[MINI_LINE_E]:'Seedance 2.0 Mini E'};
+const SELECTED=new Set([RETIRED_LINE_D,'kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E]);
+const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Flash D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D',[MINI_LINE_E]:'Seedance 2.0 Mini E'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
   if(id==='kling-v4.0-flash')return {durations:[11],resolutions:['720p'],aspectRatios:['16:9','9:16','1:1'],images:10,kling:true,required:true,defaultDuration:11};
@@ -41,6 +40,7 @@ function contract(id){
   if(id==='kling-v2.6'||id==='kling-v2.1')return {durations:[5,10],resolutions:['720p'],images:1,kling:true,required:id==='kling-v2.1'};
   if(id==='MiniMax-H3')return {durations:[...range(2,15),20,30],resolutions:['768p','672p'],resolutionDurations:{'768p':range(2,15),'672p':[20,30]},defaultDuration:30,defaultResolution:'672p',images:9};
   if(id==='magi-2-line-a')return {durations:range(4,12),resolutions:['1080p'],images:10};
+  if(id===RETIRED_LINE_D)return {durations:range(4,30),resolutions:['720p'],aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],images:10,defaultDuration:30,defaultResolution:'720p'};
   if(/^seedance-2\.5-line-[abch]$/.test(id))return {durations:range(4,30),resolutions:id.endsWith('-h')?['720p']:['480p','720p'],images:id.endsWith('-h')?10:30};
   if(/^seedance-2\.0-(line-b|fast-line-a)$/.test(id))return {durations:range(5,15),resolutions:['480p','720p'],images:9};
   if(id===FAST_LINE_D||id===MINI_LINE_E)return {durations:range(4,15),resolutions:['720p'],aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],images:9,defaultDuration:15,defaultResolution:'720p'};
@@ -55,7 +55,7 @@ function referenceCapabilities(id){
   let videos=0,audios=0,total=spec.images||0,videoTotalSeconds,audioTotalSeconds,minSeconds,needsImage=false;
   if(/^seedance-2\.5-line-[abh]$/.test(id)){
     videos=10;audios=10;total=50;
-    if(id.endsWith('-h')){videos=5;audios=5;total=20;videoTotalSeconds=30;minSeconds=2;}
+    if(id.endsWith('-h')){videos=5;audios=5;total=20;videoTotalSeconds=30;audioTotalSeconds=30;minSeconds=2;}
   }
   // Line C is not enumerated in the current v2 reference-limit table.
   if(id==='MiniMax-H3'){videos=3;audios=3;total=12;}
@@ -72,7 +72,7 @@ function referenceCapabilities(id){
 function mediaModels(pricing,accounts,usdPerCredit){
   return inventory(pricing).map(row=>{
     const spec=contract(row.providerModelId),account=accounts[row.group],accessible=!!account?.ids.has(row.providerModelId);
-    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':row.providerModelId==='MiniMax-H3'&&row.price.unit!=='request'?'MiniMax H3 requires verified per-video pricing':[FAST_LINE_D,MINI_LINE_E].includes(row.providerModelId)&&row.price.unit!=='request'?'Seedance 2.0 discount routes require verified per-video pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
+    const reason=!SELECTED.has(row.providerModelId)?'Not selected for customer listing':!spec?'Route contract not yet verified':!row.price?'Unverified pricing':row.providerModelId===RETIRED_LINE_D&&(row.price.unit!=='request'||row.group!==SEEDANCE_GROUP)?'Flash D requires verified per-video pricing and Seedance group':row.providerModelId==='MiniMax-H3'&&row.price.unit!=='request'?'MiniMax H3 requires verified per-video pricing':[FAST_LINE_D,MINI_LINE_E].includes(row.providerModelId)&&row.price.unit!=='request'?'Seedance 2.0 discount routes require verified per-video pricing':!accessible?'Model not accessible to saved group key':!(usdPerCredit>0)?'Configure actual USD cost per provider quota credit':'';
     const durations=spec?.durations||[5],resolutions=spec?.resolutions||['720p'];
     const limit=spec?.images||0;
     const refs=referenceCapabilities(row.providerModelId)||{textOnly:true,totalMax:0,image:{supported:false,max:0,min:0,roles:[]},video:{supported:false,max:0,min:0,roles:[]},audio:{supported:false,max:0,min:0,roles:[]}};
@@ -158,7 +158,8 @@ function fixedRequestPrice(model,id){
     new Set(tiers.map(t=>t.resolution+'|'+t.duration)).size===expected.length&&
     tiers.every(t=>expected.includes(t.resolution+'|'+t.duration)&&Number(t.cost)===rate);
 }
+const fixedFlashDPrice=model=>fixedRequestPrice(model,RETIRED_LINE_D);
 const fixedH3Price=model=>fixedRequestPrice(model,'MiniMax-H3');
 const fixedFastDPrice=model=>fixedRequestPrice(model,FAST_LINE_D);
 const fixedMiniEPrice=model=>fixedRequestPrice(model,MINI_LINE_E);
-Object.assign(module.exports,{MINI_LINE_E,fixedMiniEPrice,FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
+Object.assign(module.exports,{fixedFlashDPrice,MINI_LINE_E,fixedMiniEPrice,FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});

@@ -259,6 +259,11 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
       base.openpix={...base.openpix,...spec};
     }
   }
+  if(row.provider==='openpix'&&row.provider_model_id==='seedance-2.5-line-h'&&row.media_type==='video'&&base.adapterSupported){
+    const {contract,fixedFlashDPrice,SEEDANCE_GROUP}=require('./openpix_catalog');
+    if(!fixedFlashDPrice(base)||base.openpix?.group!==SEEDANCE_GROUP){base.adapterSupported=false;base.setupReason='Flash D requires verified per-video pricing and Seedance group. Refresh OpenPix catalog.';}
+    else{const spec=contract(row.provider_model_id);Object.assign(base,{durations:spec.durations,resolutions:spec.resolutions,aspectRatios:spec.aspectRatios,defaultDuration:30,defaultResolution:'720p',defaultAspectRatio:'16:9',supportedOperations:['text-to-video','reference-to-video'],supportsAudio:false,openpix:{...base.openpix,...spec}});}
+  }
   if(row.provider==='vercel')applyModelFixups(base);
   if(row.provider==='wxksai' && row.media_type==='video' && base.adapterSupported) {
     // Existing imports were persisted as text-only. Apply the now-verified V1
