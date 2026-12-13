@@ -221,6 +221,7 @@
               <label class="block-title" for="prompt">Prompt</label>
               <textarea id="prompt" placeholder="Describe the scene, subject, action, camera movement, lighting and mood. Type @ to mention a reference file." aria-describedby="promptCount"></textarea>
               <div id="promptCount" class="prompt-count" aria-live="polite"></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('promptTextFile').click()">Upload .txt</button><input type="file" id="promptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'prompt')"><span id="promptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
 
               <label class="meta" for="model">Model</label>
               <select id="model" onchange="handleVideoModelChange()"></select>
@@ -301,6 +302,7 @@
               <label class="block-title" for="imagePrompt">Prompt</label>
               <textarea id="imagePrompt" placeholder="Describe the image, composition, subject, lighting, style and details. Type @ to mention a reference image." aria-describedby="imagePromptCount"></textarea>
               <div id="imagePromptCount" class="prompt-count" aria-live="polite"></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('imagePromptTextFile').click()">Upload .txt</button><input type="file" id="imagePromptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'imagePrompt')"><span id="imagePromptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
 
               <label class="meta" for="imageModel">Model</label>
               <select id="imageModel" onchange="handleImageModelChange()"></select>
@@ -1879,6 +1881,27 @@ function updatePromptCount(boxId,countId,model){
   const max=Number(model?.promptMaxChars)||50000,used=box.value.length;
   count.textContent=used.toLocaleString('en-US')+' / '+max.toLocaleString('en-US')+' characters allowed for this model';
   count.classList.toggle('over',used>max);
+}
+async function importPromptText(input,boxId){
+  const file=input.files?.[0],box=$(boxId),status=$(boxId+'TextStatus');
+  input.value='';
+  if(!file||!box||!status)return;
+  const original=box.value;
+  if(!/\.txt$/i.test(file.name)||file.size>1024*1024){status.textContent='Choose a .txt file up to 1 MB.';return;}
+  try{
+    const bytes=await file.arrayBuffer();
+    const value=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    if(!value.trim()||value.includes('\u0000')){status.textContent='Choose a non-empty UTF-8 text file.';return;}
+    const model=boxId==='prompt'?currentVideoModel():currentImageModel();
+    const max=Number(model?.promptMaxChars)||50000;
+    if(value.length>max){status.textContent='File exceeds the selected model limit of '+max.toLocaleString('en-US')+' characters.';return;}
+    if(box.value!==original){status.textContent='Prompt changed while reading. Please select the file again.';return;}
+    if(original.trim()&&!window.confirm('Replace the existing prompt with this text file?')){status.textContent='Import canceled.';return;}
+    box.value=value;
+    box.dispatchEvent(new Event('input',{bubbles:true}));
+    updatePromptCounts();
+    status.textContent='Imported '+file.name;
+  }catch(error){status.textContent='Could not read this file. Use UTF-8 plain text.';}
 }
 function updatePromptCounts(){
   updatePromptCount('prompt','promptCount',currentVideoModel());
