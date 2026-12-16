@@ -3855,6 +3855,22 @@ function applyVideoReuseSettings(g){
   syncCustomSelect('duration');
 }
 
+// Restore actual bytes rather than keep a pointer to a deletable gallery entry.
+async function restoreVideoReferenceFiles(generationId,images){
+  return Promise.all(images.map(async image=>{
+    const imageId=Number(image.id);
+    if(!Number.isSafeInteger(imageId)||imageId<=0)throw new Error('Invalid saved reference image.');
+    const response=await fetch('/api/generations/'+encodeURIComponent(generationId)+'/reference-images/'+imageId,{
+      credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(45000)
+    });
+    if(!response.ok)throw new Error('A saved reference image is no longer available. Upload the original images again.');
+    const blob=await response.blob();
+    const type=String(blob.type||'').toLowerCase();
+    if(!blob.size||!['image/jpeg','image/png','image/webp'].includes(type))throw new Error('A saved reference image is invalid. Upload the original images again.');
+    return new File([blob],image.filename||'reference-image',{type});
+  }));
+}
+
 async function reuseGeneration(id){
   const g=findGeneration(id),b=$('generateBtn'),m=$('genMsg');
   if(isCartoonGeneration(g))return reuseCartoon(g);
@@ -3874,13 +3890,14 @@ async function reuseGeneration(id){
   promptBox.scrollIntoView({behavior:'smooth',block:'center'});
   m.className='msg muted';
   const reuseCap=normalizedClientCapabilities(currentVideoModel(),'video').image;
+  const modelAtRestore=$('model').value;
   if(g.mode==='text-to-video'||!reuseCap.supported){
     updateCost({previousGeneration:g});
     m.textContent='Prompt and generation settings reused.';
     return;
   }
 
-  // Reference images are reused by pointer; only their list needs the network.
+  // Download independent copies so deleting the original gallery entry cannot break later submissions.
   m.textContent='Prompt and settings reused. Restoring reference images…';
   videoReferenceRestoreInFlight=true;
   updateCost({previousGeneration:g,previewOnly:true});
@@ -3889,8 +3906,14 @@ async function reuseGeneration(id){
     const d=await api('/api/generations/'+encodeURIComponent(id),{signal:AbortSignal.timeout(20000)});
     if(token!==videoReuseToken)return;
     const restored=Array.isArray(d.generation?.reference_images)?d.generation.reference_images:[];
-    referenceItems=restored.map((image,index)=>reusedReferenceItem(image,defaultImageRole(reuseCap,index)));
-    reusedReferenceGenerationId=referenceItems.length?String(g.id):null;
+    const files=await restoreVideoReferenceFiles(id,restored);
+    if(token!==videoReuseToken)return;
+    if(referenceItems.length||$('model').value!==modelAtRestore){
+      m.textContent='Reference selection or model changed during restore. Your current selection was kept.';
+      return;
+    }
+    referenceItems=files.map((file,index)=>freshReferenceItem(file,defaultImageRole(reuseCap,index)));
+    reusedReferenceGenerationId=null;
     renderReferencePreview();
     if(referenceItems.length){
       m.textContent='Prompt, settings, and '+referenceItems.length+' reference image'+(referenceItems.length===1?'':'s')+' reused. Drag to reorder or remove any image.';
@@ -3900,7 +3923,7 @@ async function reuseGeneration(id){
   }catch(e){
     if(token!==videoReuseToken)return;
     m.className='msg err';
-    m.textContent=e.name==='TimeoutError'?'Reference images took too long to restore. Upload them again or click Reuse prompt to retry.':e.message;
+    m.textContent=e.name==='TimeoutError'?'Reference images took too long to restore. Upload them again or click Reuse prompt to retry.':e.status===404?'The original generation is no longer available. Upload the original reference images again.':e.message;
   }finally{
     if(token===videoReuseToken){
       b.removeAttribute('aria-busy');
