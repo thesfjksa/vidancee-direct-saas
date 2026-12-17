@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
 <link rel="stylesheet" href="/studio.css?v=cmm-25">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
-<link rel="stylesheet" href="/cinema-planner.css?v=5">
+<link rel="stylesheet" href="/cinema-planner.css?v=6">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
 <script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-lanterns1"></head>
@@ -282,16 +282,18 @@
     <section id="cinema" class="section" aria-label="Cinema Studio">
       <div class="create-layout" id="cinemaStudioLayout">
         <main class="canvas cmm-cinema-workspace" id="cinemaCanvas">
-          <header class="cmm-cinema-hero">
-            <div class="cmm-cinema-hero-copy"><div class="studio-eyebrow">CMM CINEMA STUDIO</div><h1>Direct your next film.</h1><p>Choose your cinematic direction, describe the scene, and generate with your preferred model.</p></div>
-            <img src="/assets/site-art/home-blue-hour.webp" alt="" decoding="async">
-          </header>
+          <header class="cmm-cinema-heading"><div><div class="studio-eyebrow">CMM STUDIO</div><h1>Cinema Studio</h1></div><label class="cmm-cinema-clip-picker"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span>Preview clip</span><select id="cinemaClipSelect" aria-label="Preview clip" disabled onchange="renderCinemaPreview(this.value)"><option value="">No completed clips</option></select></label></header>
+          <div class="cmm-cinema-player">
+            <div id="cinemaEmptyFrame"><img src="/assets/site-art/home-blue-hour.webp" alt="" decoding="async"><div class="cmm-cinema-empty-label"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg> Style reference · Your generated clip will appear here</div></div>
+            <video id="cinemaPlayback" controls playsinline preload="metadata" hidden aria-label="Generated video playback"></video>
+          </div>
           <section id="cinemaPlanner" aria-label="Cinema Studio">
                 <div id="cinemaLauncher"></div>
                 <dialog id="cinemaDirector" aria-labelledby="cinemaDirectorTitle"></dialog>
                 <p id="cinemaStatus" role="status" aria-live="polite" hidden></p>
               </section>
-          <p class="cmm-cinema-shared-note">Your active video prompt, references and generation history are shared with Video Studio. Cinematic direction is applied to your prompt before generation.</p>
+          <div id="cinemaComposerSlot"></div>
+          <p class="cmm-cinema-shared-note">The active draft and video history are shared with Video Studio. Cinematic direction is prompt guidance, not a native camera control.</p>
         </main>
       </div>
     </section>
@@ -1000,7 +1002,8 @@ function go(name){
     const cinema=name==='cinema', composer=$('sharedVideoComposer'), history=$('videoHistory');
     const layout=$(cinema?'cinemaStudioLayout':'videoStudioLayout');
     const canvas=cinema?$('cinemaCanvas'):layout.querySelector('.canvas');
-    if(composer.parentElement!==layout)layout.prepend(composer);
+    const composerTarget=cinema?$('cinemaComposerSlot'):layout;
+    if(composer.parentElement!==composerTarget)composerTarget.prepend(composer);
     if(history.parentElement!==canvas)canvas.append(history);
     $('videoComposerTitle').textContent=cinema?'Generate scene':'Create video';
     $('videoComposerSubtitle').textContent=cinema?'Scene prompt + references':'Prompt + optional references';
@@ -1008,6 +1011,7 @@ function go(name){
     if(!cinema&&location.hash==='#cinema')historyReplaceStudio('');
   }else if(location.hash==='#cinema'){historyReplaceStudio('');}
 
+  if(name!=='cinema')$('cinemaPlayback')?.pause();
   document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===name));
   document.querySelectorAll('[data-section]').forEach(x=>x.classList.toggle('active',x.dataset.section===name));
   const nav=document.querySelector('.main-nav'),activeTab=nav?.querySelector('button.active');
@@ -3105,11 +3109,25 @@ function updateGallery(containerId,list,emptyMessage,emptySteps){
   existing.forEach(node=>{releaseGalleryObservers(node);node.remove()});
 }
 
+function renderCinemaPreview(preferred){
+  const player=$('cinemaPlayback'),picker=$('cinemaClipSelect'),empty=$('cinemaEmptyFrame');
+  if(!player||!picker||!$('cinema').classList.contains('active'))return;
+  const clips=generations.filter(g=>g.status==='completed'&&g.has_video&&g.video_url&&!isCartoonGeneration(g)&&!isUpscaleGeneration(g));
+  const selected=clips.find(g=>String(g.id)===String(preferred??picker.value))||clips[0];
+  const signature=JSON.stringify(clips.map(g=>[g.id,g.model,g.duration]));
+  if(picker.dataset.signature!==signature){picker.replaceChildren();for(const g of clips){const o=document.createElement('option');o.value=String(g.id);o.textContent=videoModelLabel(g.model)+' · '+(g.duration||'—')+'s · '+String(g.id).slice(-6);picker.append(o);}if(!clips.length){const o=document.createElement('option');o.value='';o.textContent='No completed clips';picker.append(o);}picker.dataset.signature=signature;}
+  picker.disabled=!selected;player.hidden=!selected;empty.hidden=!!selected;
+  if(!selected){if(player.hasAttribute('src')){player.pause();player.removeAttribute('src');player.removeAttribute('poster');player.load();}return;}
+  picker.value=String(selected.id);
+  if(player.getAttribute('src')!==selected.video_url){player.pause();if(selected.has_poster&&selected.poster_url)player.poster=selected.poster_url;else player.removeAttribute('poster');player.src=selected.video_url;}
+}
+
 function renderCreateGallery(){
+  renderCinemaPreview();
   updateGallery(
     'createGallery',
     filteredGenerations(),
-    'Your renders will appear here. Start with a prompt on the left.'
+    $('cinema').classList.contains('active')?'Your renders will appear here. Start with a scene prompt above.':'Your renders will appear here. Start with a prompt on the left.'
   );
 }
 
