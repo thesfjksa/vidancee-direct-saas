@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 
 const studio=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
-test('Video Studio groups only MiniMax Variants and leaves other sources flat',()=>{
+test('Video Studio groups Lumenon models under Discounted Models and preserves the existing groups',()=>{
   const start=studio.indexOf('function rebuildCustomSelect(id){'),end=studio.indexOf('function syncCustomSelect(id){',start);
   const models=[
     {value:'minimax_h3',textContent:'MiniMax H3 Base'},
@@ -20,6 +20,9 @@ test('Video Studio groups only MiniMax Variants and leaves other sources flat',(
     {value:'final_family_wan_per_second',textContent:'Wan · Per second'},
     {value:'dope_seedance_2_0_mini_720p',textContent:'Seedance Mini · Dope'},
     {value:'other_minimax',textContent:'Custom model name'},
+    {value:'dance_video_dance_2_5',textContent:'Dance 2.5'},
+    {value:'dance_video_dance_2_5_flash',textContent:'Renamed model'},
+    {value:'dance_video_happywanx',textContent:'HappyWanx'},
   ];
   let markup='',sorted=false;
   const options={querySelector:()=>null,querySelectorAll:()=>[],insertAdjacentHTML:(_p,html)=>{markup=html;}};
@@ -31,15 +34,19 @@ test('Video Studio groups only MiniMax Variants and leaves other sources flat',(
     modelPickerOptionHtml:(_id,m,i,selected)=>'<button data-index="'+i+'" aria-selected="'+selected+'">'+m.textContent+'</button>',
     sortDopePerformanceOptions:root=>{assert.equal(root,options);sorted=true;}});
   vm.runInContext(studio.slice(start,end),ctx);ctx.rebuildCustomSelect('model');
-  assert.equal((markup.match(/<details/g)||[]).length,1);
+  assert.equal((markup.match(/<details/g)||[]).length,2);
   assert.match(markup,/data-group-label="Minimax Variants"/);
-  const [group,flat]=markup.split('</details>');
+  const [group,discounted,flat]=markup.split('</details>');
+  assert.match(discounted,/data-group-label="Discounted Models"/);
+  for(const i of [12,13,14])assert.ok(discounted.includes(models[i].textContent));
   for(const i of [1,2,5,11])assert.ok(group.includes(models[i].textContent));
   for(const i of [6,7,8,9,10])assert.ok(flat.includes(models[i].textContent));
-  assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[1,2,5,11,6,7,8,9,10]);
+  assert.deepEqual([...markup.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),[1,2,5,11,12,13,14,6,7,8,9,10]);
   assert.match(group,/data-index="2" aria-selected="true">MiniMax H3 Origin/);
   assert.doesNotMatch(markup,/Minimax Beast/);
   assert.equal(sorted,true);
+  select.options=models.slice(0,12);ctx.rebuildCustomSelect('model');
+  assert.doesNotMatch(markup,/Discounted Models/);
 });
 
 test('Dope quote failures show a retry action rather than at-submit credits',()=>{

@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 17 December 2026 — Discounted Models submenu
+
+Video Studio groups available Lumenon video entries under Discounted Models using their stable public ID prefix. Reuses the existing searchable, keyboard-accessible disclosure. Picker regression covers all three models, renamed labels, selection indexes, and empty catalog behavior. Hostinger deployment verification pending.
+
+
 ## 17 December 2026 — Lumenon video models
 
 Dance 2.5, Dance 2.5 Flash and HappyWanx use the official Dance v2 API. Admin → Provider → Lumenon accepts an encrypted account key and the actual USD paid per full video credit. The web catalog and quotes use account stock and per-option prices in hundredths of a credit. The worker checks the price again, uploads media before task creation and collects the original task by ID. The options endpoint accepts at most 31 reference seconds, which also bounds reference-video quotes on HappyWanx. Source defaults off until configured. Mocked catalog, pricing, submit and upload tests passed. Deployment and a credentialed smoke test are pending.
