@@ -110,7 +110,7 @@ const {renderAdminPage}=require('../src/page_assets');
   await page.locator('#adminApp').waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Provider', exact: true }).click();
   const retired=["aivid","argolink","higgsfield","wxksai","puream","huiqu","omnibiu","sluice","longai","vercel","smartaipi"];
-  const retained=["api888","vidancee","openpix","eveapis","vgenv","vibi","fal"];
+  const retained=["api888","vidancee","openpix","lumenon","eveapis","vgenv","vibi","fal"];
   assert.deepEqual((await page.locator('[data-source-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sourceKey))).sort(),retained.sort());
   for(const key of retired){
     assert.equal(await page.locator('[data-source-key="'+key+'"]').count(),0);
@@ -139,7 +139,7 @@ const {renderAdminPage}=require('../src/page_assets');
   await page.locator('#providerSourceSearch').fill('voice');
   assert.equal(await page.locator('[data-source-key]:visible').count(),1);
   await page.locator('#providerSourceSearch').fill('');
-  assert.equal(await page.locator('[data-source-key]:visible').count(),7);
+  assert.equal(await page.locator('[data-source-key]:visible').count(),retained.length);
   await page.locator('[data-source-key="eveapis"]').click();
   const eveCard=page.locator('[data-provider-source="eveapis"]');
   await eveCard.getByText('Saved key: not configured').waitFor();

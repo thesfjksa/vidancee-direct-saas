@@ -209,6 +209,8 @@ function quoteGateway(model,input={},factor=DEFAULT_VERCEL_CREDITS_PER_USD) {
     // Token-based models have additional variable input charges. Their base
     // image quote is an estimate, not an invented conversion of output tokens.
     if (editing||positive(p.input)) isEstimate=true;
+  } else if (model.lumenonPrices) {
+    sourceUsd=model.lumenonPrices[chosen.resolution+'/'+chosen.duration];
   } else if (model.eveapis) {
     sourceUsd=require('./eveapis_models').eveModelUsd(model,chosen);
   } else if (model.omnibiu) {
@@ -359,7 +361,7 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
   // WXKSAI BD2 counts every media type in its combined 30-file quota.
   // Preserve established caps for other providers (some exclude audio from
   // the combined image/video quota).
-  const combined=images.length+videos.length+reused+(['wxksai','puream','huiqu','openpix','omnibiu','eveapis'].includes(model.provider)?audios.length:0);
+  const combined=images.length+videos.length+reused+(['wxksai','puream','huiqu','openpix','omnibiu','eveapis','lumenon'].includes(model.provider)?audios.length:0);
   if (combined>caps.totalMax) fail('Too many total reference files for this model.');
   if (model.provider==='wxksai' && model.providerModelId==='seedance-2.5-bd-2') {
     const imageCount=images.length+reused;
@@ -381,7 +383,7 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
   const frames=roles.some(r=>r==='start_image'||r==='end_image');
   const refs=roles.some(r=>r==='image_references')||videos.length>0;
   if (frames&&refs) fail('Choose either start/end frames or reference files for this generation.');
-  if (!forQuote && model.mediaType==='video'&&!caps.textOnly&&!images.length&&!videos.length&&!reused&&!(model.provider==='huiqu'&&audios.length)) fail('This video model requires a reference file.');
+  if (!forQuote && model.mediaType==='video'&&!caps.textOnly&&!images.length&&!videos.length&&!reused&&!(['huiqu','lumenon'].includes(model.provider)&&audios.length)) fail('This video model requires a reference file.');
 }
 
 module.exports={promptLimit,DEFAULT_VERCEL_CREDITS_PER_USD,publishedImageTiers,applyModelFixups,mp4Seconds,isGatewayModel,publicId,mediaModels,discoverModel,
