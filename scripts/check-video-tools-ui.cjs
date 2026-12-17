@@ -142,6 +142,7 @@ const modelFixtures=[
       const director=page.locator('#cinemaDirector');
       assert(await director.isVisible());
       assert.equal(await director.locator('.cmm-cine-card').count(),25);
+      await director.screenshot({path:join(artifacts,'cinema-open-'+width+'.png')});
       await director.getByRole('button',{name:'Slow dolly in',exact:true}).click();
       await director.getByRole('button',{name:'Lens',exact:true}).click();
       await director.getByRole('button',{name:'85mm portrait',exact:true}).click();

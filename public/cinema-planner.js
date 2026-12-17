@@ -52,6 +52,8 @@
   function init(){
     const el=id=>doc.getElementById(id), panel=el('cinemaPlanner'), dialog=el('cinemaDirector'), launcher=el('cinemaLauncher'), prompt=el('prompt'), status=el('cinemaStatus');
     if(!panel||!dialog||!launcher||!prompt||!status)return;
+    // Match the app's other native dialogs: place the modal outside the scrollable creator.
+    doc.body.append(dialog);
     const make=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
     const button=(cls,text,fn)=>{const n=make('button',cls,text);n.type='button';if(fn)n.addEventListener('click',fn);return n;};
     const art='/assets/site-art/', still='/assets/showcase/';
@@ -158,7 +160,7 @@
         const grid=make('div','cmm-cine-grid');
         ['',...values].forEach((v,index)=>{
           const b=button('cmm-cine-card','',()=>{const scroll=body.scrollTop;draft[sub]=v;renderDialog();dialog.querySelector('.cmm-cine-body').scrollTop=scroll;const replacement=dialog.querySelectorAll('.cmm-cine-card')[index];replacement?.focus({preventScroll:true});});
-          b.setAttribute('aria-pressed',String(draft[sub]===v));b.append(getIllustration(sub,v,index-1),make('span','cmm-cine-card-name',v||'Let model decide'));grid.append(b);
+          b.setAttribute('aria-label',v||'Let model decide');b.setAttribute('aria-pressed',String(draft[sub]===v));b.append(getIllustration(sub,v,index-1),make('span','cmm-cine-card-name',v||'Let model decide'));grid.append(b);
         });picker.append(grid);
         const idx=values.indexOf(draft[sub]);if(idx>=0){const choice=getIllustration(sub,draft[sub],idx);const image=choice.querySelector('img');if(image){img.src=image.src;img.style.cssText=image.style.cssText;frame.dataset.motion=choice.dataset.motion||'static';}}
       }

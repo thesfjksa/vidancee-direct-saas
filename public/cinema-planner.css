@@ -1,8 +1,8 @@
 /* CMM's own visual director: compact entry, wide working canvas. */
 #cinemaPlanner{margin:14px 0 16px;color:inherit}
 #cinemaPlanner [hidden]{display:none!important}
-#cinemaPlanner button{font:inherit;cursor:pointer}
-#cinemaPlanner button:focus-visible{outline:2px solid #66c8ff;outline-offset:3px}
+#cinemaPlanner button,#cinemaDirector button{font:inherit;cursor:pointer}
+#cinemaPlanner button:focus-visible,#cinemaDirector button:focus-visible{outline:2px solid #66c8ff;outline-offset:3px}
 #cinemaPlanner .cmm-cine-launch-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}
 #cinemaPlanner .cmm-cine-launch-head strong{font-size:13px;font-weight:700}
 #cinemaPlanner .cmm-cine-link{border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px;font-size:11px;opacity:.85;padding:5px}
