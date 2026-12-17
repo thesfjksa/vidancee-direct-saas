@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const PUBLIC = path.join(__dirname, '..', 'public');
 const readAsset = name => fs.readFileSync(path.join(PUBLIC, name), 'utf8');
 const ADMIN_JS = new Set(['dope-performance.js','provider-admin.js','aivid-admin.js','longai-admin.js']);
-const STUDIO_JS = new Set(['dope-performance.js','voice-studio.js','voice-picker.js','video-tools.js','payment-qr.js']);
+const STUDIO_JS = new Set(['dope-performance.js','voice-studio.js','voice-picker.js','video-tools.js','payment-qr.js','cinema-planner.js']);
 const scriptTag = /<script src="\/([a-z0-9-]+\.js)(?:\?[^"]*)?"><\/script>/gi;
 
 // Admin HTML is sent no-store. Deliver the matching local scripts with it so
