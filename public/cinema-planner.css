@@ -1,1 +1,56 @@
-#cinemaPlanner{margin:12px 0;padding:12px;border:1px solid #8796a655;border-radius:12px}#cinemaPlanner summary{cursor:pointer;font-weight:650}#cinemaPlanner p{font-size:.82rem;line-height:1.45;margin:8px 0}#cinemaPlanner label{display:block;font-size:.8rem;margin:4px 0}#cinemaPlanner textarea,#cinemaPlanner select{display:block;width:100%;box-sizing:border-box;margin-top:4px}#cinemaPlanner textarea{min-height:68px}#cinemaPlanner .cinema-shot{padding:10px 0;border-top:1px solid #8796a655}#cinemaPlanner .cinema-shot-head,#cinemaPlanner .cinema-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#cinemaPlanner .cinema-shot-head{justify-content:space-between}#cinemaPlanner .cinema-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#cinemaPlanner .cinema-actions{margin:8px 0}#cinemaPlanner .cinema-actions button{flex:0 1 auto}#cinemaPlanner #cinemaPreview{min-height:100px}#cinemaPlanner #cinemaStatus{overflow-wrap:anywhere}@media(max-width:380px){#cinemaPlanner .cinema-grid{grid-template-columns:1fr}}
+
+#cinemaPlanner{margin:14px 0;padding:14px;border:1px solid #8796a655;border-radius:16px}
+#cinemaPlanner>summary{cursor:pointer;font-size:.93rem;font-weight:700}
+#cinemaPlanner p{font-size:.78rem;line-height:1.5;margin:8px 0}
+#cinemaPlanner label{display:block;font-size:.78rem;margin:6px 0}
+#cinemaPlanner textarea,#cinemaPlanner select{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+#cinemaPlanner textarea{min-height:68px}
+#cinemaPlanner .cinema-shot{padding:10px 0}
+#cinemaPlanner .cinema-shot+.cinema-shot{border-top:1px solid #8796a655}
+#cinemaPlanner .cinema-shot-head,#cinemaPlanner .cinema-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cinemaPlanner .cinema-shot-head{justify-content:space-between}
+#cinemaPlanner [hidden]{display:none!important}
+#cinemaPlanner .cinema-gallery-title{font-size:.78rem;font-weight:650;margin-bottom:8px}
+#cinemaPlanner .cinema-preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#cinemaPlanner .cinema-preset{display:flex;flex-direction:column;min-width:0;padding:0;text-align:left;border:1px solid #8796a655;border-radius:10px;overflow:hidden;background:transparent;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+#cinemaPlanner .cinema-preset[aria-pressed=true]{border-color:#0089bd;box-shadow:0 0 0 1px #0089bd}
+#cinemaPlanner .cinema-preset:focus-visible,#cinemaPlanner .cinema-more:focus-visible{outline:2px solid #0089bd;outline-offset:2px}
+#cinemaPlanner .cinema-preset-name{font-size:.72rem;font-weight:650;padding:7px 8px;line-height:1.2}
+#cinemaPlanner .cinema-preview-art{display:block;width:100%;aspect-ratio:16/9;background:linear-gradient(165deg,#1b3145,#b27b64 80%);overflow:hidden;position:relative;isolation:isolate}
+#cinemaPlanner .cinema-scene{position:absolute;inset:0;transform-origin:50% 57%}
+#cinemaPlanner .cinema-sun{position:absolute;width:20%;aspect-ratio:1;left:65%;top:14%;border-radius:50%;background:#ffd7a5;box-shadow:0 0 24px #ffb87899}
+#cinemaPlanner .cinema-ridge{position:absolute;inset:25% -18% 0;background:#354b52;clip-path:polygon(0 58%,18% 21%,35% 53%,52% 8%,73% 49%,87% 28%,100% 53%,100% 100%,0 100%)}
+#cinemaPlanner .cinema-person{position:absolute;width:7%;height:39%;left:47%;bottom:18%;border-radius:45% 45% 15% 15%;background:#141e29;box-shadow:0 -9px 0 -1px #141e29}
+#cinemaPlanner .cinema-foreground{position:absolute;inset:auto -20% -9% 0;height:30%;background:#182b35;transform:rotate(-7deg)}
+#cinemaPlanner .cinema-preview-art[data-motion=in] .cinema-scene{animation:cmmZoomIn 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=out] .cinema-scene{animation:cmmZoomOut 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=left] .cinema-scene{animation:cmmLeft 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=right] .cinema-scene{animation:cmmRight 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=up] .cinema-scene{animation:cmmUp 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=down] .cinema-scene{animation:cmmDown 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=orbit] .cinema-scene{animation:cmmOrbit 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=shake] .cinema-scene{animation:cmmShake .7s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=focus] .cinema-scene{animation:cmmFocus 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-preview-art[data-motion=zoom] .cinema-scene{animation:cmmZoomIn 2s ease-in-out infinite alternate}
+#cinemaPlanner .cinema-scene{animation-play-state:paused!important}
+#cinemaPlanner .cinema-preset:hover .cinema-scene,#cinemaPlanner .cinema-preset:focus-visible .cinema-scene,#cinemaPlanner .cinema-preset[aria-pressed=true] .cinema-scene{animation-play-state:running!important}
+@keyframes cmmZoomIn{from{transform:scale(1)}to{transform:scale(1.36)}}
+@keyframes cmmZoomOut{from{transform:scale(1.36)}to{transform:scale(1)}}
+@keyframes cmmLeft{from{transform:scale(1.25) translateX(8%)}to{transform:scale(1.25) translateX(-8%)}}
+@keyframes cmmRight{from{transform:scale(1.25) translateX(-8%)}to{transform:scale(1.25) translateX(8%)}}
+@keyframes cmmUp{from{transform:scale(1.25) translateY(-8%)}to{transform:scale(1.25) translateY(8%)}}
+@keyframes cmmDown{from{transform:scale(1.25) translateY(8%)}to{transform:scale(1.25) translateY(-8%)}}
+@keyframes cmmOrbit{from{transform:scale(1.25) perspective(200px) rotateY(-14deg)}to{transform:scale(1.25) perspective(200px) rotateY(14deg)}}
+@keyframes cmmShake{from{transform:scale(1.12) rotate(-2deg) translateX(-2%)}to{transform:scale(1.12) rotate(2deg) translateX(2%)}}
+@keyframes cmmFocus{from{filter:blur(2px)}to{filter:blur(0)}}
+#cinemaPlanner .cinema-more{display:block;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;font-size:.78rem;padding:9px 0}
+#cinemaPlanner .cinema-advanced{margin:8px 0;border-top:1px solid #8796a655;padding:8px 0}
+#cinemaPlanner .cinema-advanced summary{cursor:pointer;font-size:.78rem;font-weight:600}
+#cinemaPlanner .cinema-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#cinemaPlanner .cinema-actions{margin:8px 0}
+#cinemaPlanner .cinema-actions button{flex:0 1 auto}
+#cinemaPlanner #cinemaApply{width:100%;background:#006e9b;color:white;border-color:#006e9b}
+#cinemaPlanner #cinemaPreview{min-height:100px}
+#cinemaPlanner #cinemaStatus{overflow-wrap:anywhere}
+@media(min-width:1400px){#cinemaPlanner .cinema-preset-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){#cinemaPlanner .cinema-scene{animation:none!important}}

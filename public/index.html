@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
 <link rel="stylesheet" href="/studio.css?v=cmm-25">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
-<link rel="stylesheet" href="/cinema-planner.css?v=1">
+<link rel="stylesheet" href="/cinema-planner.css?v=2">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
 <script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-lanterns1"></head>
@@ -224,18 +224,22 @@
               <div id="promptCount" class="prompt-count" aria-live="polite"></div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('promptTextFile').click()">Upload .txt</button><input type="file" id="promptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'prompt')"><span id="promptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
 
-              <details id="cinemaPlanner">
-                <summary>Cinema Studio · Shot planner</summary>
-                <p>Plan up to 12 shots with cinematic camera, framing, lens and lighting guidance. This free planner builds a text prompt for the current video model; it does not render shots or guarantee exact camera motion.</p>
-                <label for="cinemaContinuity">Character and world continuity</label>
-                <textarea id="cinemaContinuity" rows="2" maxlength="4000" placeholder="Identity, wardrobe, locations, reference names and details to preserve"></textarea>
-                <label for="cinemaLook">Visual style</label>
-                <select id="cinemaLook"><option value="">Model decides</option></select>
+              <details id="cinemaPlanner" open>
+                <summary>Cinematic camera</summary>
+                <p>Choose a move to direct your shot. Illustrated motion previews are a guide; actual results depend on your model.</p>
                 <div id="cinemaShots"></div>
-                <div class="cinema-actions"><button type="button" id="cinemaAdd" class="btn secondary">+ Add shot</button><button type="button" id="cinemaReset" class="btn secondary">Clear plan</button></div>
-                <div class="cinema-actions"><button type="button" id="cinemaCompose" class="btn secondary">Preview prompt</button><button type="button" id="cinemaApply" class="btn secondary">Use in Video Studio</button></div>
-                <label for="cinemaPreview">Composed prompt</label><textarea id="cinemaPreview" readonly rows="4"></textarea>
+                <button type="button" id="cinemaApply" class="btn secondary">Apply camera direction</button>
                 <p id="cinemaStatus" role="status" aria-live="polite"></p>
+                <details class="cinema-advanced">
+                  <summary>Advanced · storyboard &amp; style</summary>
+                  <label for="cinemaContinuity">Character and world continuity</label>
+                  <textarea id="cinemaContinuity" rows="2" maxlength="4000" placeholder="Identity, wardrobe, locations and details to preserve"></textarea>
+                  <label for="cinemaLook">Visual style</label>
+                  <select id="cinemaLook"><option value="">Model decides</option></select>
+                  <div class="cinema-actions"><button type="button" id="cinemaAdd" class="btn secondary">+ Add shot</button><button type="button" id="cinemaReset" class="btn secondary">Clear plan</button></div>
+                  <div class="cinema-actions"><button type="button" id="cinemaCompose" class="btn secondary">Preview prompt</button></div>
+                  <label for="cinemaPreview">Composed prompt</label><textarea id="cinemaPreview" readonly rows="4"></textarea>
+                </details>
               </details>
 
               <label class="meta" for="model">Model</label>
@@ -4730,7 +4734,7 @@ function setupPromptMentions(){
 }
 </script>
 <script src="/payment-qr.js?v=1"></script>
-<script src="/cinema-planner.js?v=1"></script>
+<script src="/cinema-planner.js?v=2"></script>
 <a class="wa-fab" href="https://wa.me/923000499907?text=Hi%20CMM%20Tools%2C%20I%20need%20help%20with%20" target="_blank" rel="noopener" aria-label="Chat with CMM Tools support on WhatsApp"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16.04 3C9.03 3 3.33 8.69 3.33 15.7c0 2.24.59 4.43 1.7 6.36L3.2 28.8l6.9-1.8a12.67 12.67 0 0 0 5.94 1.5h.01c7 0 12.7-5.69 12.7-12.7 0-3.39-1.32-6.58-3.72-8.98A12.62 12.62 0 0 0 16.04 3Zm0 23.36h-.01c-1.89 0-3.75-.51-5.37-1.47l-.39-.23-4.09 1.07 1.09-3.99-.25-.41a10.53 10.53 0 0 1-1.62-5.62c0-5.82 4.74-10.56 10.57-10.56 2.82 0 5.47 1.1 7.46 3.1a10.48 10.48 0 0 1 3.09 7.47c0 5.83-4.74 10.57-10.48 10.64Zm5.79-7.91c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1 1.24-.18.21-.37.24-.69.08-.32-.16-1.34-.49-2.55-1.57-.94-.84-1.58-1.88-1.76-2.2-.18-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.18.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.71-1.71-.97-2.34-.26-.62-.52-.53-.71-.54h-.61c-.21 0-.56.08-.85.4-.29.32-1.11 1.09-1.11 2.65s1.14 3.08 1.3 3.29c.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .13.61-.09 1.88-.77 2.14-1.51.27-.74.27-1.38.19-1.51-.08-.13-.29-.21-.61-.37Z"/></svg><span>Chat with us</span></a>
 </body>
 </html>
