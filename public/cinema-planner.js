@@ -29,17 +29,50 @@
       const wrap=make('label',label), input=make('select');input.dataset.field=label.toLowerCase();const none=make('option','Model decides');none.value='';input.append(none);
       options.forEach(v=>{const o=make('option',v);o.value=v;input.append(o);});wrap.append(input);return wrap;
     }
-    function renumber(){[...list.children].forEach((row,i)=>{row.querySelector('strong').textContent='Shot '+(i+1);row.querySelector('button').disabled=list.children.length===1;});el('cinemaAdd').disabled=list.children.length>=12;}
+    const featured=['','Slow dolly in','Slow dolly out','Orbit clockwise','Tracking left','Pan right','Crane up','Handheld'];
+    function previewKind(move){
+      if(/orbit/i.test(move))return 'orbit';
+      if(/dolly zoom/i.test(move))return 'zoom';
+      if(/dolly in|push/i.test(move))return 'in';
+      if(/dolly out|pull back/i.test(move))return 'out';
+      if(/left|counterclockwise/i.test(move))return 'left';
+      if(/right|side tracking/i.test(move))return 'right';
+      if(/up|rise/i.test(move))return 'up';
+      if(/down|descent|aerial/i.test(move))return 'down';
+      if(/handheld|steadicam|whip/i.test(move))return 'shake';
+      if(/focus/i.test(move))return 'focus';
+      return 'static';
+    }
+    function gallery(){
+      const wrap=make('div');wrap.className='cinema-gallery-wrap';
+      const title=make('div','Camera movement');title.className='cinema-gallery-title';wrap.append(title);
+      const value=make('input');value.type='hidden';value.dataset.field='move';wrap.append(value);
+      const grid=make('div');grid.className='cinema-preset-grid';grid.setAttribute('role','group');grid.setAttribute('aria-label','Camera movement presets');wrap.append(grid);
+      const toggle=make('button','View all '+moves.length+' moves');toggle.type='button';toggle.className='cinema-more';toggle.setAttribute('aria-expanded','false');wrap.append(toggle);
+      const cards=[];
+      ['',...moves].forEach(move=>{
+        const card=make('button');card.type='button';card.className='cinema-preset';card.setAttribute('aria-pressed',String(!move));
+        const art=make('span');art.className='cinema-preview-art';art.dataset.motion=previewKind(move);art.setAttribute('aria-hidden','true');
+        const scene=make('span');scene.className='cinema-scene';['cinema-sun','cinema-ridge','cinema-person','cinema-foreground'].forEach(c=>{const item=make('span');item.className=c;scene.append(item);});art.append(scene);
+        const name=make('span',move||'Auto');name.className='cinema-preset-name';card.append(art,name);card.hidden=!featured.includes(move);
+        card.addEventListener('click',()=>{value.value=move;cards.forEach(c=>c.setAttribute('aria-pressed',String(c===card)));});
+        cards.push(card);grid.append(card);
+      });
+      toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')!=='true';toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Show fewer moves':'View all '+moves.length+' moves';cards.forEach((c,i)=>{c.hidden=!open&&!featured.includes(['',...moves][i]);});if(!open&&value.value&&!featured.includes(value.value)){const selected=cards[['',...moves].indexOf(value.value)];if(selected)selected.hidden=false;}});
+      return wrap;
+    }
+    function renumber(){[...list.children].forEach((row,i)=>{row.querySelector('strong').textContent='Shot '+(i+1);row.querySelector('.cinema-remove').disabled=list.children.length===1;row.querySelector('.cinema-shot-head').hidden=list.children.length===1;});el('cinemaAdd').disabled=list.children.length>=12;}
     function add(){
       if(list.children.length>=12)return;
       const row=make('div');row.className='cinema-shot';
       const head=make('div');head.className='cinema-shot-head';head.append(make('strong'));
-      const remove=make('button','Remove');remove.type='button';remove.className='btn secondary';remove.addEventListener('click',()=>{if(list.children.length>1){row.remove();renumber();}});head.append(remove);row.append(head);
-      const action=make('textarea');action.rows=2;action.maxLength=4000;action.placeholder='Describe the subject, setting and action in this shot';action.setAttribute('aria-label','Shot description');action.dataset.field='action';row.append(action);
-      const grid=make('div');grid.className='cinema-grid';grid.append(select('Size',sizes),select('Move',moves),select('Lens',lenses),select('Light',lights));row.append(grid);list.append(row);renumber();
+      const remove=make('button','Remove');remove.type='button';remove.className='btn secondary cinema-remove';remove.addEventListener('click',()=>{if(list.children.length>1){row.remove();renumber();}});head.append(remove);row.append(head);
+      const action=make('textarea');action.rows=2;action.maxLength=4000;action.placeholder='Optional for one shot: use your main video prompt';action.setAttribute('aria-label','Shot description');action.dataset.field='action';row.append(gallery());
+      const advanced=make('details');advanced.className='cinema-advanced';advanced.append(make('summary','Shot details · framing, lens & lighting'),action);
+      const grid=make('div');grid.className='cinema-grid';grid.append(select('Size',sizes),select('Lens',lenses),select('Light',lights));advanced.append(grid);row.append(advanced);list.append(row);renumber();
     }
     const style=el('cinemaLook');looks.forEach(v=>{const opt=make('option',v);opt.value=v;style.append(opt);});
-    function build(){return compose({continuity:el('cinemaContinuity').value,look:style.value,shots:[...list.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-field]')].map(n=>[n.dataset.field,n.value])))});}
+    function build(){const shots=[...list.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-field]')].map(n=>[n.dataset.field,n.value])));if(shots.length===1&&!shots[0].action.trim())shots[0].action=el('prompt').value;return compose({continuity:el('cinemaContinuity').value,look:style.value,shots});}
     function preview(){const prompt=build();el('cinemaPreview').value=prompt;status.textContent=prompt?prompt.length+' characters. Camera controls are prompt guidance, not guaranteed physical controls.':'Describe every shot before composing.';return prompt;}
     el('cinemaAdd').addEventListener('click',add);el('cinemaCompose').addEventListener('click',preview);
     el('cinemaApply').addEventListener('click',()=>{
@@ -49,7 +82,7 @@
       const max=Number(model.promptMaxChars)||50000;
       if(!fits(prompt,max)){status.textContent='This prompt exceeds the selected model limit of '+max+' characters. Shorten the shot plan.';return;}
       if(target.value.trim()&&target.value!==prompt&&!root.confirm('Replace your current video prompt with this shot plan?'))return;
-      target.value=prompt;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='Applied. Review model, duration, references and credit quote before generating.';target.focus();
+      if(list.children.length===1){const action=list.querySelector('[data-field=action]');if(!action.value.trim())action.value=target.value;}target.value=prompt;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='Applied. Review model, duration, references and credit quote before generating.';target.focus();
     });
     el('cinemaReset').addEventListener('click',()=>{if(!root.confirm('Clear the current cinema plan?'))return;list.replaceChildren();el('cinemaContinuity').value='';style.value='';el('cinemaPreview').value='';status.textContent='';add();});
     add();
