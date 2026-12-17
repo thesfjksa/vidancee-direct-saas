@@ -17,12 +17,10 @@ function spec(id,slug,label,resolutions,min,max,counts,options={}) {
 // Only reviewed standard-video contracts whose prices can be reserved up front.
 const MODELS=[
   spec('seedance-2-5-second-line-v','seedance_2_5_v','Seedance 2.5 · Line V',UHD,4,30,[30,10,10],{billing:'seconds',assets:true,frames:true,totalMax:50,videoRateTiers:true,promptMax:30000,ratios:[...SEEDANCE_RATIOS,'adaptive']}),
-  spec('seedance-2-5-flash-second-line-l','seedance_2_5_flash_l','Seedance 2.5 Flash · Line L',HD,4,30,[10,5,5],{billing:'seconds',assets:true,totalMax:20,promptMax:15000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
   spec('seedance-2-5-request-line-b','seedance_2_5_b','Seedance 2.5 · Line B',['480p','720p','1080p'],4,30,[30,10,10],{frames:true,totalMax:50,promptMax:45000,ratios:['16:9','9:16','1:1','21:9']}),
   spec('seedance-2-0-mini-second-line-l','seedance_2_0_mini_l','Seedance 2.0 Mini · Line L',HD,5,15,[9,3,3],{billing:'seconds',assets:true,totalMax:12,promptMax:30000,promptMaxBytes:65536,ratios:WAN_RATIOS,imageDimensions:true}),
   // Admin setup must list this route even before the saved key and live price are verified.
   // Both deployed web and worker processes must use this same model registry.
-  spec('happywan','happywan_per_second','HappyWan · Per second',['480p','720p','1080p'],4,45,[50,10,10],{billing:'seconds',frames:true,totalMax:50,billReferenceVideo:true,referenceVideoMax:30,separateReferenceLimit:true,happywanRates:true,needsAudioVisual:true}),
   spec('happywan-request','happywan_fixed','HappyWan · Per video',['480p','720p','1080p'],4,45,[50,10,10],{frames:true,totalMax:70,billReferenceVideo:true,referenceVideoMin:1.8,referenceVideoMax:45.2,referenceAudioMax:45.2,separateReferenceLimit:true,happywanFixedRates:true,needsAudioVisual:true,ratios:[...SEEDANCE_RATIOS,'adaptive'],defaultResolution:'1080p'}),
   spec('wan3-second','wan_3_0_per_second','Wan 3.0 · Per second',['480p','720p','1080p'],2,30,[10,5,5],{ratios:[...SEEDANCE_RATIOS,'adaptive'],billing:'seconds',frames:true,billReferenceVideo:true,referenceVideoMax:15,wanMedia:true,defaultResolution:'1080p',defaultAspectRatio:'adaptive'}),
 ];
