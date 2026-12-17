@@ -140,8 +140,8 @@ const modelFixtures=[
     assert(await page.locator('#cinema.active').isVisible());
     assert.equal(await page.locator('#cinema #prompt').count(),1);
     assert.equal(await page.locator('#cinemaComposerSlot #prompt').count(),1);
-    assert(await page.locator('#cinemaEmptyFrame').isVisible());
-    assert.equal(await page.locator('#cinemaPlayback').isVisible(),false);
+    assert.equal(await page.locator('#cinemaClipSelect, #cinemaPlayback, #cinemaEmptyFrame').count(),0);
+    assert.equal(await page.getByText('Preview clip',{exact:true}).count(),0);
     assert(await page.locator('#cinemaPlanner .cmm-cine-story-card').first().isVisible());
     assert.equal(await page.locator('#create #prompt').count(),0);
     assert.equal(await page.locator('#cinemaPlanner button:not(:has(svg))').count(),0);
