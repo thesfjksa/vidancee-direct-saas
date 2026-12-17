@@ -206,6 +206,7 @@ const { isLongAiModel, longAiMediaModel } = require('./src/longai_models.js');
 const { isPureamModel, pureamMediaModels } = require('./src/puream_models.js');
 const { PureamClient } = require('./src/provider/puream.js');
 const {isOpenPixModel,validateCounts:validateOpenPixCounts,validateInputReferences:validateOpenPixInputReferences}=require('./src/openpix_catalog');
+const lumenon=require('./src/lumenon');
 const {OpenPixClient}=require('./src/provider/openpix');
 const { isHuiquModel } = require('./src/huiqu_models.js');
 const { HuiquGroupPool } = require('./src/provider/huiqu.js');
@@ -718,6 +719,11 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('omnibiu',()=>publicProviderCatalog('omnibiu',{transform:m=>omniFresh(m,settings.omnibiuApiKey)?m:{...m,resolutions:[]}}));
     video.push(...catalog.video.filter(m=>isOmniBiuModel(m.id)));
   }
+  if(access.lumenon && providerSettings.lumenon?.active){
+    const settings=await getProviderSettings();
+    const catalog=await safeCatalog('lumenon',()=>lumenon.catalog(settings));
+    video.push(...catalog.video);
+  }
   if(access.openpix && providerSettings.openpix?.active){
     const settings=await getProviderSettings(),client=new OpenPixClient(settings);
     const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[]}}));
@@ -882,6 +888,11 @@ async function quoteModelForUser(userId,body){
     if(!omniFresh(model,settings.omnibiuApiKey))throw httpError(404,'This model is unavailable.');
     validateReferences(model,body,{forQuote:true});
     return {cost:quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD).cost,isEstimate:false};
+  }
+  if(lumenon.isModel(body.model)&&mediaType==='video'){
+    if(!access.lumenon)throw httpError(403,'This model source is unavailable.');
+    const {quote}=await lumenon.quote(await getProviderSettings(),body,true);
+    return {cost:quote.cost,isEstimate:false};
   }
   if(isOpenPixModel(body.model)&&mediaType==='video'){
     if(!access.openpix||!providerSettings.openpix?.active)throw httpError(403,'This model source is unavailable.');
@@ -1131,6 +1142,13 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     const quote=quoteGateway(model,body,require('./src/billing').CREDITS_PER_USD);
     const refs=prepared=>{const list=['image','video','audio'].flatMap(k=>(prepared[k+'s']||[]).map(f=>({kind:k,mimeType:f.mimeType,sizeBytes:f.data?.length})));try{require('./src/omnibiu_live').checkRefs(model,list);require('./src/omnibiu_catalog').validateReferences(model.providerModelId,list);}catch(e){throw httpError(400,e.message);}};
     generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'omnibiu',dynamicModel:true,defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,providerCost:quote.sourceUsd*require('./src/billing').CNY_PER_USD,providerCostUnit:'cny',maxCustomerCredits:body.maxCustomerCredits,generationOptions:{...quote,model},validatePreparedReferences:refs});
+  }
+  if(!cartoonOptions&&lumenon.isModel(requestedModel)){
+    if(!customerAccess.lumenon)throw httpError(403,'This model source is unavailable.');
+    const {model,quote}=await lumenon.quote(providerSettings,body);
+    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'lumenon',dynamicModel:true,
+      defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,
+      providerCost:quote.sourceUsd,providerCostUnit:'usd',generationOptions:{...quote,model:{providerModelId:model.providerModelId}}});
   }
   if(!cartoonOptions&&isOpenPixModel(requestedModel)){
     if(!customerAccess.openpix||!providerSettings.openpixEnabled)throw httpError(503,'This model is unavailable.');
@@ -1724,7 +1742,7 @@ const server=http.createServer(async (req,res)=>{
         const providerSettings=await getAdminProviderSettings();
         generationBackendReady=Boolean(
           providerSettings.vgenv.active ||
-          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
+          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
         imageGenerationReady=Boolean(providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
@@ -3192,7 +3210,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){

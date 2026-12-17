@@ -1,0 +1,35 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {catalog,quote,upload}=require('../src/lumenon');
+const {LumenonQueue}=require('../src/lumenon_queue');
+test('prices and stock come from Lumenon and the worker submits and stores one original task',async t=>{
+  const input={model:'dance_video_dance_2_5',resolution:'720p',duration:5,aspectRatio:'16:9',prompt:'A sunrise'};
+  const s={lumenonApiKey:'test',lumenonUsdPerCredit:0.03,lumenonEnabled:true};
+  const calls=[];
+  t.mock.method(global,'fetch',async (url,init)=>{
+    calls.push([url,init]);
+    if(url.endsWith('/options'))return Response.json({options:[
+      {model:'dance_2_5',duration:5,resolution:'720p',in_stock:true,price:250},
+      {model:'happywanx',duration:45,resolution:'1080p',in_stock:false,price:600},
+    ]});
+    assert.ok(url.endsWith('/videos'));
+    assert.deepEqual(JSON.parse(init.body),{model:'dance_2_5',resolution:'720p',duration:5,aspect_ratio:'16:9',prompt:'A sunrise'});
+    return Response.json({id:'task-1'},{status:202});
+  });
+  const {video}=await catalog(s);assert.deepEqual(video.map(v=>v.id),[input.model]);
+  const priced=await quote(s,input);assert.equal(priced.quote.cost,504);
+  await assert.rejects(quote(s,{...input,prompt:'a'.repeat(15001)}),/text limit/);
+  const q=new LumenonQueue();q.getSettings=async()=>s;
+  const writes=[];
+  await q.submit({execute:async(sql,args)=>{writes.push([sql,args]);return [[]]}},{id:'job',prompt:input.prompt,generation_options:JSON.stringify({...priced.quote,model:priced.model})},'test');
+  assert.deepEqual(writes.at(-1)[1],['task-1','job']);
+  assert.equal(calls.filter(([url])=>url.endsWith('/videos')).length,1);
+});
+test('reference images use uploaded keys and storage receives no bearer credential',async t=>{
+  t.mock.method(global,'fetch',async(url,init)=>{
+    if(url.endsWith('/uploads'))return Response.json({uploads:[{key:'ref/1',url:'https://storage.example/file',content_type:'image/jpeg'}]});
+    assert.equal(init.method,'PUT');assert.equal(init.headers.Authorization,undefined);return new Response(null,{status:200});
+  });
+  assert.deepEqual(await upload('test',[{mime_type:'image/jpeg',media_role:'image_references',media_kind:'image',media_data:Buffer.from('abc')}]),{reference_images:['ref/1']});
+});
