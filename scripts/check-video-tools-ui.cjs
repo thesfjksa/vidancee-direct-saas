@@ -139,14 +139,21 @@ const modelFixtures=[
     await page.locator('[data-section="cinema"]').click();
     assert(await page.locator('#cinema.active').isVisible());
     assert.equal(await page.locator('#cinema #prompt').count(),1);
+    assert.equal(await page.locator('#cinemaComposerSlot #prompt').count(),1);
+    assert(await page.locator('#cinemaEmptyFrame').isVisible());
+    assert.equal(await page.locator('#cinemaPlayback').isVisible(),false);
+    assert(await page.locator('#cinemaPlanner .cmm-cine-story-card').first().isVisible());
     assert.equal(await page.locator('#create #prompt').count(),0);
     assert.equal(await page.locator('#cinemaPlanner button:not(:has(svg))').count(),0);
     // Cinema direction is an opt-in prompt editor, not a paid request.
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
       await page.locator('#prompt').fill('A woman waits for a train');
-      await page.locator('#cinemaPlanner').getByRole('button',{name:'Open studio',exact:true}).click();
+      await page.locator('#cinemaPlanner').getByRole('button',{name:/^Lens ·/}).click();
       const director=page.locator('#cinemaDirector');
+      assert(await director.getByRole('button',{name:'85mm portrait',exact:true}).isVisible());
+      await director.getByRole('button',{name:'Close ×',exact:true}).click();
+      await page.locator('#cinemaPlanner').getByRole('button',{name:'Open studio',exact:true}).click();
       assert(await director.isVisible());
       assert.equal(await director.locator('.cmm-cine-card').count(),25);
       assert.equal(await director.locator('button:not(:has(svg))').count(),0);
