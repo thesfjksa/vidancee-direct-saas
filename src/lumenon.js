@@ -2,6 +2,7 @@
 const {mp4Seconds,validateReferences,quoteGateway}=require('./vercel_models');
 const {publicVideoModel}=require('./provider_models');
 const {CREDITS_PER_USD}=require('./billing');
+const {providerFailureReason}=require('./provider_errors');
 
 const models={
   dance_2_5:{name:'Dance 2.5',images:30,videos:10,audios:10},
@@ -16,7 +17,11 @@ async function api(key,path,body){
     method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},
     body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(45000)
   });
-  if(!response.ok)throw Object.assign(new Error('Lumenon returned HTTP '+response.status),{providerStatus:response.status,statusCode:503});
+  if(!response.ok){
+    let reason='';
+    try{const raw=await response.text();try{reason=providerFailureReason(JSON.parse(raw));}catch{reason=raw.slice(0,2000);}}catch{}
+    throw Object.assign(new Error('Lumenon returned HTTP '+response.status),{providerStatus:response.status,statusCode:503,providerMessage:reason});
+  }
   return response.json();
 }
 let catalogCache;

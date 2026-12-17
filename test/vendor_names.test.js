@@ -37,3 +37,13 @@ test('customers never see the 888API source name', () => {
     assert.doesNotMatch(fs.readFileSync(file, 'utf8').replace(/require\([^)]*\)/g, ''), /888\s*api|api\s*888(?!_)/i, file);
   }
 });
+
+test('new and historical provider errors are neutral across public message fields',()=>{
+  assert.equal(hideVendors('Lumenon generation failed. Credits refunded.'),'The video could not be completed. Credits were refunded.');
+  for(const source of ['Lumenon','OpenPix','EveAPIs','Aivid','LongAI','Huiqu','VGenV','Vibi','fal.ai','Vidancee']){
+    const result=hideVendorsInBody({error:source+' is unavailable.',nested:{errorMessage:source+' failed',reason:source+' rejected the request',label:'Dance 2.5 ('+source+')'},prompt:source});
+    assert.equal(JSON.stringify([result.error,result.nested]).toLowerCase().includes(source.toLowerCase()),false);
+    assert.equal(result.prompt,source);
+  }
+  assert.equal(hideVendorsInBody({label:'Gemini 3 Pro Image'}).label,'Gemini 3 Pro Image');
+});

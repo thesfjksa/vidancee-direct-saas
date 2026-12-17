@@ -2,6 +2,7 @@
 const {VercelQueue,savedOptions}=require('./vercel_queue');
 const {api,options,upload}=require('./lumenon');
 const {stageVideo}=require('./staged_video');
+const {failureMessage,providerFailureReason}=require('./provider_errors');
 class LumenonQueue extends VercelQueue{
   constructor(){super({provider:'lumenon',clientFactory:({apiKey})=>apiKey});this.videoTimeoutMs=4*60*60*1000;}
   apiKey(s){return s.lumenonApiKey;}
@@ -28,7 +29,11 @@ class LumenonQueue extends VercelQueue{
   }
   async pollJob(db,key,job){
     const task=await api(key,'tasks/'+encodeURIComponent(job.provider_job_id));
-    if(task.status==='failed')return this.refund(job.id,'failed','Lumenon generation failed. Credits refunded.',null);
+    if(task.status==='failed'){
+      const reason=providerFailureReason(task);
+      const message=failureMessage('video',reason,'The video could not be completed. Please try again or contact support');
+      return this.refund(job.id,'failed',message,null,{when:row=>['submitted','processing'].includes(row.status)&&!row.refunded_at,diagnostic:{reason:reason||'No failure reason supplied by the generation service',taskStatus:task.status}});
+    }
     if(task.status!=='completed')return this.markProcessing(db,job);
     const url=new URL(task.file_urls?.[0]);
     if(url.protocol!=='https:')throw Error('Invalid Lumenon output URL.');

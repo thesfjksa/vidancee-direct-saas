@@ -33,3 +33,18 @@ test('reference images use uploaded keys and storage receives no bearer credenti
   });
   assert.deepEqual(await upload('test',[{mime_type:'image/jpeg',media_role:'image_references',media_kind:'image',media_data:Buffer.from('abc')}]),{reference_images:['ref/1']});
 });
+
+test('failed task uses actual moderation reason and retains diagnostics',async t=>{
+  const q=new LumenonQueue(),calls=[];
+  q.refund=async(...args)=>{calls.push(args);return true;};
+  let task={status:'failed',error_message:'Blocked because your prompt or reference files, or the generated result, may contain sensitive content.'};
+  t.mock.method(global,'fetch',async()=>Response.json(task));
+  await q.pollJob({},'key',{id:'job',provider_job_id:'task'});
+  assert.match(calls[0][2],/safety filter blocked.*prompt or images.*Credits were refunded/);
+  assert.match(calls[0][4].diagnostic.reason,/sensitive content/);
+  assert.equal(calls[0][4].when({status:'processing',refunded_at:'already refunded'}),false);
+  task={status:'failed'};
+  await q.pollJob({},'key',{id:'job',provider_job_id:'task'});
+  assert.match(calls[1][2],/could not be completed/);
+  assert.doesNotMatch(calls[1][2],/safety|Lumenon/i);
+});

@@ -55,3 +55,11 @@ test('specific image rejections are distinguishable from configuration rejection
   assert.match(submissionFailureMessage({statusCode:400,code:'REMOTE_IMAGE_TIMEOUT'}),/could not retrieve/);
   assert.match(submissionFailureMessage({statusCode:400,code:'REFERENCE_IMAGE_FORMAT_UNSUPPORTED'}),/JPEG, PNG or WebP/);
 });
+
+test('explicit moderation takes precedence over HTTP access errors',()=>{
+  const {providerFailureReason,submissionFailureMessage,failureMessage}=require('../src/provider_errors');
+  const reason=providerFailureReason({status:'failed',error:{code:'CONTENT_POLICY_VIOLATION',message:'Blocked because your prompt or reference files may contain sensitive content'}});
+  assert.match(failureMessage('video',reason),/safety filter blocked/);
+  assert.equal(providerFailureReason({prompt:'sensitive content',status:'failed'}),'');
+  assert.match(submissionFailureMessage({statusCode:403,providerResponse:{error:{code:'CONTENT_POLICY_VIOLATION'}}}),/safety filter blocked/);
+});
