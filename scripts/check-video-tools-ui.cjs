@@ -134,6 +134,13 @@ const modelFixtures=[
       for(let i=0;i<4;i++)await page.getByRole('button',{name:'Remove reference image',exact:true}).first().click();
     }
     await page.setViewportSize({width:1440,height:1010});
+    // Dedicated Cinema page reuses one composer and leaves ordinary Video uncluttered.
+    assert.equal(await page.locator('#cinemaPlanner').isVisible(),false);
+    await page.locator('[data-section="cinema"]').click();
+    assert(await page.locator('#cinema.active').isVisible());
+    assert.equal(await page.locator('#cinema #prompt').count(),1);
+    assert.equal(await page.locator('#create #prompt').count(),0);
+    assert.equal(await page.locator('#cinemaPlanner button:not(:has(svg))').count(),0);
     // Cinema direction is an opt-in prompt editor, not a paid request.
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
@@ -142,6 +149,7 @@ const modelFixtures=[
       const director=page.locator('#cinemaDirector');
       assert(await director.isVisible());
       assert.equal(await director.locator('.cmm-cine-card').count(),25);
+      assert.equal(await director.locator('button:not(:has(svg))').count(),0);
       await director.screenshot({path:join(artifacts,'cinema-open-'+width+'.png')});
       await director.getByRole('button',{name:'Slow dolly in',exact:true}).click();
       await director.getByRole('button',{name:'Lens',exact:true}).click();
@@ -166,6 +174,11 @@ const modelFixtures=[
       assert.equal(generationPosts,0);
     }
     await page.setViewportSize({width:1440,height:1010});
+    const sharedPrompt=await page.locator('#prompt').inputValue();
+    await page.locator('[data-section="create"]').click();
+    assert.equal(await page.locator('#cinemaPlanner').isVisible(),false);
+    assert.equal(await page.locator('#create #prompt').inputValue(),sharedPrompt);
+    assert.equal(await page.locator('#prompt').count(),1);
     const trigger=page.locator('#model').locator('..').locator('.custom-select-trigger');
     await trigger.click();
     const picker=page.locator('#modelPicker');
