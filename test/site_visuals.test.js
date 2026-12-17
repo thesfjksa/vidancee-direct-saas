@@ -52,7 +52,7 @@ test('primary pages use local artwork and shared styles where applicable',()=>{
 
 test('creative studios, marketing cards, developer pages, and admin navigation retain their actions',()=>{
  const app=read('public/index.html');
- for(const title of ['Create video','Create image','Create cartoon','Upscale video'])assert.match(app,new RegExp('<strong>'+title+'</strong>[\\s\\S]{0,250}cmm-creator-art'));
+ for(const title of ['Create video','Create image','Create cartoon','Upscale video'])assert.match(app,new RegExp('<strong(?: id="videoComposerTitle")?>'+title+'</strong>[\\s\\S]{0,250}cmm-creator-art'));
  for(const name of ['speech','dialogue','voice-changer','dubbing','cloning']){
   assert.ok(app.includes('data-voice-tool="'+name+'"'));
   assert.ok(app.includes("setVoiceTool('"+name+"')"));
