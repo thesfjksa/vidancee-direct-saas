@@ -29,6 +29,7 @@
       const wrap=make('label',label), input=make('select');input.dataset.field=label.toLowerCase();const none=make('option','Model decides');none.value='';input.append(none);
       options.forEach(v=>{const o=make('option',v);o.value=v;input.append(o);});wrap.append(input);return wrap;
     }
+    let lastApplied='',lastBase='';
     const featured=['','Slow dolly in','Slow dolly out','Orbit clockwise','Tracking left','Pan right','Crane up','Handheld'];
     function previewKind(move){
       if(/orbit/i.test(move))return 'orbit';
@@ -67,12 +68,12 @@
       const row=make('div');row.className='cinema-shot';
       const head=make('div');head.className='cinema-shot-head';head.append(make('strong'));
       const remove=make('button','Remove');remove.type='button';remove.className='btn secondary cinema-remove';remove.addEventListener('click',()=>{if(list.children.length>1){row.remove();renumber();}});head.append(remove);row.append(head);
-      const action=make('textarea');action.rows=2;action.maxLength=4000;action.placeholder='Optional for one shot: use your main video prompt';action.setAttribute('aria-label','Shot description');action.dataset.field='action';row.append(gallery());
-      const advanced=make('details');advanced.className='cinema-advanced';advanced.append(make('summary','Shot details · framing, lens & lighting'),action);
-      const grid=make('div');grid.className='cinema-grid';grid.append(select('Size',sizes),select('Lens',lenses),select('Light',lights));advanced.append(grid);row.append(advanced);list.append(row);renumber();
+      const action=make('textarea');action.rows=2;action.maxLength=4000;action.placeholder='Describe this shot, or use the main prompt for a single shot';action.setAttribute('aria-label','Shot description');action.dataset.field='action';row.append(gallery());
+      const advanced=make('details');advanced.className='cinema-advanced';advanced.open=list.children.length>0;advanced.append(make('summary','Shot details · framing, lens & lighting'),action);
+      const grid=make('div');grid.className='cinema-grid';grid.append(select('Size',sizes),select('Lens',lenses),select('Light',lights));advanced.append(grid);row.append(advanced);list.append(row);if(list.children.length>1){[...list.children].forEach(r=>{r.querySelector('.cinema-advanced').open=true;});}renumber();
     }
     const style=el('cinemaLook');looks.forEach(v=>{const opt=make('option',v);opt.value=v;style.append(opt);});
-    function build(){const shots=[...list.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-field]')].map(n=>[n.dataset.field,n.value])));if(shots.length===1&&!shots[0].action.trim())shots[0].action=el('prompt').value;return compose({continuity:el('cinemaContinuity').value,look:style.value,shots});}
+    function build(){const shots=[...list.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-field]')].map(n=>[n.dataset.field,n.value])));if(shots.length===1&&!shots[0].action.trim())shots[0].action=el('prompt').value===lastApplied?lastBase:el('prompt').value;return compose({continuity:el('cinemaContinuity').value,look:style.value,shots});}
     function preview(){const prompt=build();el('cinemaPreview').value=prompt;status.textContent=prompt?prompt.length+' characters. Camera controls are prompt guidance, not guaranteed physical controls.':'Describe every shot before composing.';return prompt;}
     el('cinemaAdd').addEventListener('click',add);el('cinemaCompose').addEventListener('click',preview);
     el('cinemaApply').addEventListener('click',()=>{
@@ -82,9 +83,9 @@
       const max=Number(model.promptMaxChars)||50000;
       if(!fits(prompt,max)){status.textContent='This prompt exceeds the selected model limit of '+max+' characters. Shorten the shot plan.';return;}
       if(target.value.trim()&&target.value!==prompt&&!root.confirm('Replace your current video prompt with this shot plan?'))return;
-      if(list.children.length===1){const action=list.querySelector('[data-field=action]');if(!action.value.trim())action.value=target.value;}target.value=prompt;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='Applied. Review model, duration, references and credit quote before generating.';target.focus();
+      if(list.children.length===1&&!list.querySelector('[data-field=action]').value.trim()){if(target.value!==lastApplied)lastBase=target.value;}lastApplied=prompt;target.value=prompt;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='Applied. Review model, duration, references and credit quote before generating.';target.focus();
     });
-    el('cinemaReset').addEventListener('click',()=>{if(!root.confirm('Clear the current cinema plan?'))return;list.replaceChildren();el('cinemaContinuity').value='';style.value='';el('cinemaPreview').value='';status.textContent='';add();});
+    el('cinemaReset').addEventListener('click',()=>{if(!root.confirm('Clear the current cinema plan?'))return;lastApplied='';lastBase='';list.replaceChildren();el('cinemaContinuity').value='';style.value='';el('cinemaPreview').value='';status.textContent='';add();});
     add();
   }
   if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
