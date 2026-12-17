@@ -1516,6 +1516,8 @@ const server=http.createServer(async (req,res)=>{
     if (await require('./src/aivid_rdp_viewer.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
     const studioAssets={
       '/brand.css':['brand.css','text/css; charset=utf-8'],
+      '/cinema-planner.css':['cinema-planner.css','text/css; charset=utf-8'],
+      '/cinema-planner.js':['cinema-planner.js','text/javascript; charset=utf-8'],
       '/developers.css':['developers.css','text/css; charset=utf-8'],
       '/studio.css':['studio.css','text/css; charset=utf-8'],
       '/site-visuals.css':['site-visuals.css','text/css; charset=utf-8'],

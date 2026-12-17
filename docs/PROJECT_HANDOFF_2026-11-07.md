@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 17 December 2026 — Cinema Studio visual director
+
+- Owner provided a screen recording to explain progressive visual controls. Replace the expanded planner with a compact five-category launcher and original CMM split-preview director. Camera movement (24 presets), framing, camera/lens/depth-of-field looks, film genre/era/pacing, visual style, lighting, eight color palettes and optional 12-shot continuity planning. Reuse existing CMM showcase and homepage stills; motion previews are illustrative CSS transforms, not true 3D camera motion or provider-native controls. Direction is composed into the editable prompt upon explicit application, with selected-model character limits; save before writing a prompt if desired. Existing references, catalog, credits, submission and worker stay unchanged. Fix missing explicit cinema JS/CSS asset routes and cache-key JS from content.
+- Focused planner and page-asset tests passed locally; syntax checked. Local browser binary was unavailable, so added desktop/mobile assertions and screenshots to the existing browser CI script. No paid generation. PR checks, merge, live web deployment and actual generation quality still pending verification. Future phases: dedicated workspace/project library, native capability mapping, original matched preview clips and storyboard generation.
+
 ## 17 December 2026 — Lumenon video models
 
 Dance 2.5, Dance 2.5 Flash and HappyWanx use the official Dance v2 API. Admin → Provider → Lumenon accepts an encrypted account key and the actual USD paid per full video credit. The web catalog and quotes use account stock and per-option prices in hundredths of a credit. The worker checks the price again, uploads media before task creation and collects the original task by ID. The options endpoint accepts at most 31 reference seconds, which also bounds reference-video quotes on HappyWanx. Source defaults off until configured. Mocked catalog, pricing, submit and upload tests passed. Deployment and a credentialed smoke test are pending.

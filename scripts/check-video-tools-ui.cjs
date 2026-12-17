@@ -8,7 +8,7 @@ const { chromium } = require('playwright-core');
 const origin = 'https://cmmtools.test';
 const artifacts = 'artifacts/video-tools';
 const user = { id: 1, email: 'preview@example.test', credits: 1000, status: 'active' };
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.webp':'image/webp', '.woff2': 'font/woff2' };
 const durationRows=[{seconds:2,label:'2 sec',cost:50},{seconds:4,label:'4 sec',cost:100}];
 const videoModel=(id,label,puream=false)=>({
   id,label,dynamicCost:puream,billingMode:puream?'per_second':undefined,billingRateCredits:puream?25:undefined,
@@ -132,6 +132,37 @@ const modelFixtures=[
       await page.locator('#genMsg').getByText('This model accepts at most 3 image references.',{exact:true}).waitFor();
       assert.equal(generationPosts,0,'Excessive references must stop before a generation POST');
       for(let i=0;i<4;i++)await page.getByRole('button',{name:'Remove reference image',exact:true}).first().click();
+    }
+    await page.setViewportSize({width:1440,height:1010});
+    // Cinema direction is an opt-in prompt editor, not a paid request.
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#prompt').fill('A woman waits for a train');
+      await page.locator('#cinemaPlanner').getByRole('button',{name:'Open studio',exact:true}).click();
+      const director=page.locator('#cinemaDirector');
+      assert(await director.isVisible());
+      assert.equal(await director.locator('.cmm-cine-card').count(),25);
+      await director.getByRole('button',{name:'Slow dolly in',exact:true}).click();
+      await director.getByRole('button',{name:'Lens',exact:true}).click();
+      await director.getByRole('button',{name:'85mm portrait',exact:true}).click();
+      await director.getByRole('button',{name:'Film',exact:true}).click();
+      await director.getByRole('button',{name:'Noir',exact:true}).click();
+      await director.getByRole('button',{name:'Color',exact:true}).click();
+      await director.getByRole('button',{name:'Silver monochrome',exact:true}).click();
+      assert(await director.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Cinema Studio must fit the viewport');
+      await director.screenshot({path:join(artifacts,'cinema-'+width+'.png')});
+      await director.getByRole('button',{name:'Apply direction',exact:true}).click();
+      const directed=await page.locator('#prompt').inputValue();
+      assert.match(directed,/Slow dolly in/);assert.match(directed,/85mm portrait/);assert.match(directed,/Genre: Noir/);assert.match(directed,/Silver monochrome/);
+      await page.locator('#cinemaPlanner').getByRole('button',{name:'Apply saved direction to prompt',exact:true}).click();
+      assert.equal(await page.locator('#prompt').inputValue(),directed);
+      await page.locator('#cinemaPlanner').getByRole('button',{name:'Open studio',exact:true}).click();
+      await director.getByRole('button',{name:'Shots',exact:true}).click();
+      await director.getByRole('button',{name:'+ Add shot',exact:true}).click();
+      await director.getByRole('button',{name:'Apply direction',exact:true}).click();
+      assert.match(await director.locator('.cmm-cine-dialog-status').textContent(),/describe every storyboard shot/);
+      await director.getByRole('button',{name:'Close ×',exact:true}).click();
+      assert.equal(generationPosts,0);
     }
     await page.setViewportSize({width:1440,height:1010});
     const trigger=page.locator('#model').locator('..').locator('.custom-select-trigger');
