@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/brand.css?v=cmm-2">
 <link rel="stylesheet" href="/studio.css?v=cmm-25">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
-<link rel="stylesheet" href="/cinema-planner.css?v=4">
+<link rel="stylesheet" href="/cinema-planner.css?v=5">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
 <script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-lanterns1"></head>
@@ -61,6 +61,7 @@
       <div class="studio-tabs">
         <button data-section="video-tools" onclick="go('video-tools')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#studio"></use></svg><span>Video Tools</span></button>
         <button class="create-tab active" data-section="create" onclick="go('create')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg><span>Video</span></button>
+        <button type="button" data-section="cinema" onclick="go('cinema')"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span>Cinema Studio</span></button>
         <button data-section="images" onclick="go('images')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Image</span></button>
         <button id="cartoonNav" class="hide" data-section="cartoon" onclick="go('cartoon')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/></svg><span>Cartoon</span></button>
         <button id="voiceNav" class="hide" data-section="voices" onclick="go('voices')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span>Voice</span></button>
@@ -183,10 +184,10 @@
       </div>
     </section>
     <section id="create" class="section active">
-      <div class="create-layout">
-        <aside class="creator">
+      <div class="create-layout" id="videoStudioLayout">
+        <aside class="creator" id="sharedVideoComposer">
           <div class="creator-head">
-            <div><strong>Create video</strong><div class="sub">Prompt + optional references</div></div><img class="cmm-creator-art cmm-visual" src="/assets/site-art/video.svg" alt="" loading="lazy" decoding="async">
+            <div><strong id="videoComposerTitle">Create video</strong><div class="sub" id="videoComposerSubtitle">Prompt + optional references</div></div><img class="cmm-creator-art cmm-visual" src="/assets/site-art/video.svg" alt="" loading="lazy" decoding="async">
             <div class="kicker">Studio</div>
           </div>
 
@@ -209,9 +210,9 @@
                 </div>
               </label>
               <div id="videoReferenceTypeButtons" class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-                <button type="button" id="addImageReferenceButton" class="btn secondary" onclick="$('imageInput').click()">Add image</button>
-                <button type="button" id="addVideoReferenceButton" class="btn secondary hide" onclick="$('videoReferenceInput').click()">Add video</button>
-                <button type="button" id="addAudioReferenceButton" class="btn secondary hide" onclick="$('audioReferenceInput').click()">Add audio</button>
+                <button type="button" id="addImageReferenceButton" class="btn secondary" onclick="$('imageInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Add image</span></button>
+                <button type="button" id="addVideoReferenceButton" class="btn secondary hide" onclick="$('videoReferenceInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3Z"/></svg><span>Add video</span></button>
+                <button type="button" id="addAudioReferenceButton" class="btn secondary hide" onclick="$('audioReferenceInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18V5l12-2v13M9 18c0 3-6 3-6 0s6-3 6 0ZM21 16c0 3-6 3-6 0s6-3 6 0Z"/></svg><span>Add audio</span></button>
               </div>
               <div id="videoImageReferenceBlock"><div id="imagePreview" class="image-preview"></div></div>
               <div id="videoVideoReferenceBlock" class="hide"><div id="videoReferenceList" class="video-reference-list"></div></div>
@@ -222,13 +223,9 @@
               <label class="block-title" for="prompt">Prompt</label>
               <textarea id="prompt" placeholder="Describe the scene, subject, action, camera movement, lighting and mood. Type @ to mention a reference file." aria-describedby="promptCount"></textarea>
               <div id="promptCount" class="prompt-count" aria-live="polite"></div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('promptTextFile').click()">Upload .txt</button><input type="file" id="promptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'prompt')"><span id="promptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('promptTextFile').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span>Upload .txt</span></button><input type="file" id="promptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'prompt')"><span id="promptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
 
-              <section id="cinemaPlanner" aria-label="Cinema Studio">
-                <div id="cinemaLauncher"></div>
-                <dialog id="cinemaDirector" aria-labelledby="cinemaDirectorTitle"></dialog>
-                <p id="cinemaStatus" role="status" aria-live="polite" hidden></p>
-              </section>
+
 
               <label class="meta" for="model">Model</label>
               <select id="model" onchange="handleVideoModelChange()"></select>
@@ -256,26 +253,45 @@
           </div>
 
           <div class="creator-footer">
-            <div class="cost-row"><span>Generation cost</span><strong><span id="cost">—</span> credits</strong></div><div id="videoPriceNote" class="meta hide" role="status">Estimated price for the selected settings.</div><button id="videoPriceRetry" class="btn secondary hide" type="button" onclick="updateCost()">Retry price</button>
-            <button id="generateBtn" class="generate" onclick="createGeneration()">Generate</button>
+            <div class="cost-row"><span>Generation cost</span><strong><span id="cost">—</span> credits</strong></div><div id="videoPriceNote" class="meta hide" role="status">Estimated price for the selected settings.</div><button id="videoPriceRetry" class="btn secondary hide" type="button" onclick="updateCost()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5M5 9a8 8 0 0 1 13-4l2 3M19 15a8 8 0 0 1-13 4l-2-3"/></svg><span>Retry price</span></button>
+            <button id="generateBtn" class="generate" onclick="createGeneration()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg><span>Generate</span></button>
             <div id="genMsg" class="msg muted"></div>
           </div>
         </aside>
 
         <main class="canvas">
           <div class="studio-intro"><div><div class="studio-eyebrow">Video Studio</div><h1>Set the scene.</h1><p>Describe the action or add a reference to guide the shot.</p></div><div class="studio-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg></div></div>
+          <div id="videoHistory">
           <div class="canvas-head">
             <div>
               <h1>Your generations</h1>
               <p>Every idea, all in one place.</p>
             </div>
             <div class="filters">
-              <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)">All</button>
-              <button class="filter-btn" data-filter="completed" onclick="setFilter('completed',this)">Completed</button>
-              <button class="filter-btn" data-filter="active" onclick="setFilter('active',this)">In progress</button>
+              <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>All</span></button>
+              <button class="filter-btn" data-filter="completed" onclick="setFilter('completed',this)"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg><span>Completed</span></button>
+              <button class="filter-btn" data-filter="active" onclick="setFilter('active',this)"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>In progress</span></button>
             </div>
           </div>
           <div id="createGallery" class="gallery"></div>
+          </div>
+        </main>
+      </div>
+    </section>
+
+    <section id="cinema" class="section" aria-label="Cinema Studio">
+      <div class="create-layout" id="cinemaStudioLayout">
+        <main class="canvas cmm-cinema-workspace" id="cinemaCanvas">
+          <header class="cmm-cinema-hero">
+            <div class="cmm-cinema-hero-copy"><div class="studio-eyebrow">CMM CINEMA STUDIO</div><h1>Direct your next film.</h1><p>Choose your cinematic direction, describe the scene, and generate with your preferred model.</p></div>
+            <img src="/assets/site-art/home-blue-hour.webp" alt="" decoding="async">
+          </header>
+          <section id="cinemaPlanner" aria-label="Cinema Studio">
+                <div id="cinemaLauncher"></div>
+                <dialog id="cinemaDirector" aria-labelledby="cinemaDirectorTitle"></dialog>
+                <p id="cinemaStatus" role="status" aria-live="polite" hidden></p>
+              </section>
+          <p class="cmm-cinema-shared-note">Your active video prompt, references and generation history are shared with Video Studio. Cinematic direction is applied to your prompt before generation.</p>
         </main>
       </div>
     </section>
@@ -940,7 +956,7 @@ function enterApp(){
   setupVideoReferenceDrop();
   setupImageGenerationDrop();
   const requestedStudio=location.hash.slice(1);
-  const availableStudios=['images','video-tools'];
+  const availableStudios=['images','video-tools','cinema'];
   if(config?.voice?.enabled)availableStudios.push('voices');
   if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
   if(config?.upscaler?.enabled)availableStudios.push('upscaler');
@@ -975,8 +991,23 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&me&&poll&&Date.now()-lastStatusRefresh>=ACTIVE_POLL_MS)refreshStatus();
 });
 
+function historyReplaceStudio(name){try{window.history.replaceState(null,'',location.pathname+location.search+(name?'#'+name:''));}catch{}}
 function go(name){
   closeCustomSelects();
+  // Relocate the single authenticated composer, preserving refs, quote and in-flight state.
+  // Both studios share the active draft, but only Cinema exposes director controls.
+  if(name==='create'||name==='cinema'){
+    const cinema=name==='cinema', composer=$('sharedVideoComposer'), history=$('videoHistory');
+    const layout=$(cinema?'cinemaStudioLayout':'videoStudioLayout');
+    const canvas=cinema?$('cinemaCanvas'):layout.querySelector('.canvas');
+    if(composer.parentElement!==layout)layout.prepend(composer);
+    if(history.parentElement!==canvas)canvas.append(history);
+    $('videoComposerTitle').textContent=cinema?'Generate scene':'Create video';
+    $('videoComposerSubtitle').textContent=cinema?'Scene prompt + references':'Prompt + optional references';
+    if(cinema&&location.hash!=='#cinema')historyReplaceStudio('cinema');
+    if(!cinema&&location.hash==='#cinema')historyReplaceStudio('');
+  }else if(location.hash==='#cinema'){historyReplaceStudio('');}
+
   document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===name));
   document.querySelectorAll('[data-section]').forEach(x=>x.classList.toggle('active',x.dataset.section===name));
   const nav=document.querySelector('.main-nav'),activeTab=nav?.querySelector('button.active');
@@ -984,7 +1015,7 @@ function go(name){
     const navBox=nav.getBoundingClientRect(),tabBox=activeTab.getBoundingClientRect();
     nav.scrollLeft+=tabBox.left-navBox.left-(navBox.width-tabBox.width)/2;
   }
-  if(name==='create')renderCreateGallery();
+  if(name==='create'||name==='cinema')renderCreateGallery();
   if(name==='images')renderImageGallery();
   if(name==='cartoon')renderCartoonGallery();
   if(name==='upscaler')renderUpscaler();
@@ -2959,7 +2990,7 @@ async function loadGenerations(){
     const d=await api('/api/generations');
     generations=d.generations;
     // Keep data fresh for all studios, but render only the visible gallery.
-    if($('create').classList.contains('active'))renderCreateGallery();
+    if($('create').classList.contains('active')||$('cinema').classList.contains('active'))renderCreateGallery();
     renderVideoTools();
     if($('cartoon').classList.contains('active'))renderCartoonGallery();
     if($('upscaler').classList.contains('active'))renderUpscaler();
@@ -3885,7 +3916,7 @@ async function reuseGeneration(id){
   if(!g||b.disabled)return;
   const token=++videoReuseToken;
   // Settings come from the gallery data already in memory, so the form fills instantly.
-  go('create');
+  go($('cinema').classList.contains('active')?'cinema':'create');
   applyVideoReuseSettings(g);
   clearReferenceItems();
   clearVideoReferenceItems();
@@ -4722,7 +4753,7 @@ function setupPromptMentions(){
 }
 </script>
 <script src="/payment-qr.js?v=1"></script>
-<script src="/cinema-planner.js?v=4"></script>
+<script src="/cinema-planner.js?v=5"></script>
 <a class="wa-fab" href="https://wa.me/923000499907?text=Hi%20CMM%20Tools%2C%20I%20need%20help%20with%20" target="_blank" rel="noopener" aria-label="Chat with CMM Tools support on WhatsApp"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16.04 3C9.03 3 3.33 8.69 3.33 15.7c0 2.24.59 4.43 1.7 6.36L3.2 28.8l6.9-1.8a12.67 12.67 0 0 0 5.94 1.5h.01c7 0 12.7-5.69 12.7-12.7 0-3.39-1.32-6.58-3.72-8.98A12.62 12.62 0 0 0 16.04 3Zm0 23.36h-.01c-1.89 0-3.75-.51-5.37-1.47l-.39-.23-4.09 1.07 1.09-3.99-.25-.41a10.53 10.53 0 0 1-1.62-5.62c0-5.82 4.74-10.56 10.57-10.56 2.82 0 5.47 1.1 7.46 3.1a10.48 10.48 0 0 1 3.09 7.47c0 5.83-4.74 10.57-10.48 10.64Zm5.79-7.91c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1 1.24-.18.21-.37.24-.69.08-.32-.16-1.34-.49-2.55-1.57-.94-.84-1.58-1.88-1.76-2.2-.18-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.18.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.71-1.71-.97-2.34-.26-.62-.52-.53-.71-.54h-.61c-.21 0-.56.08-.85.4-.29.32-1.11 1.09-1.11 2.65s1.14 3.08 1.3 3.29c.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .13.61-.09 1.88-.77 2.14-1.51.27-.74.27-1.38.19-1.51-.08-.13-.29-.21-.61-.37Z"/></svg><span>Chat with us</span></a>
 </body>
 </html>

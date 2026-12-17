@@ -55,7 +55,10 @@
     // Match the app's other native dialogs: place the modal outside the scrollable creator.
     doc.body.append(dialog);
     const make=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-    const button=(cls,text,fn)=>{const n=make('button',cls,text);n.type='button';if(fn)n.addEventListener('click',fn);return n;};
+    const iconPaths={"film":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4\"/>","camera":"<rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m16 10 5-3v10l-5-3Z\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","image":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\"/><path d=\"m3 17 5-5 4 4 4-6 5 7\"/>","audio":"<path d=\"M9 18V5l12-2v13M9 18c0 3-6 3-6 0s6-3 6 0ZM21 16c0 3-6 3-6 0s6-3 6 0Z\"/>","upload":"<path d=\"M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4\"/>","refresh":"<path d=\"M20 7v5h-5M4 17v-5h5M5 9a8 8 0 0 1 13-4l2 3M19 15a8 8 0 0 1-13 4l-2-3\"/>","spark":"<path d=\"m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z\"/>","grid":"<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>","check":"<path d=\"m5 12 4 4L19 6\"/>","clock":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>","light":"<path d=\"M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0l-1 2H9z\"/>","color":"<path d=\"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4c-1-1 0-3 2-3h2a3 3 0 0 0 3-3 9 9 0 0 0-9-8Z\"/><path d=\"M7 10h.01M11 7h.01M16 8h.01M6 14h.01\" stroke-width=\"3\"/>","shots":"<rect x=\"3\" y=\"5\" width=\"8\" height=\"6\" rx=\"1\"/><rect x=\"13\" y=\"5\" width=\"8\" height=\"6\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"6\" rx=\"1\"/><rect x=\"13\" y=\"13\" width=\"8\" height=\"6\" rx=\"1\"/>","close":"<path d=\"m6 6 12 12M18 6 6 18\"/>","trash":"<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7\"/>","lens":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"m12 3 4 6m5 3-6 4m-3 5-4-6m-5-3 6-4\"/>","move":"<path d=\"M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3\"/>","framing":"<path d=\"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5\"/><rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\"/>","arrow":"<path d=\"M7 17 17 7M7 7h10v10\"/>","style":"<path d=\"m3 17 4 4L21 7l-4-4Z M13 7l4 4\"/>"};
+    const iconFor=label=>({'Camera':'camera','Film':'film','Lighting':'light','Color':'color','Shots':'shots','Movement':'move','Framing':'framing','Camera look':'camera','Lens':'lens','Depth of field':'lens','Genre':'film','Era':'clock','Pacing':'clock','Visual style':'style','Open studio':'arrow','Apply saved direction to prompt':'check','Close ×':'close','+ Add shot':'plus','Remove':'trash','Reset all':'refresh','Save direction':'check','Apply direction':'check'})[label]||'spark';
+    function glyph(key){const node=doc.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('class','cine-action-icon');node.setAttribute('viewBox','0 0 24 24');node.setAttribute('fill','none');node.setAttribute('stroke','currentColor');node.setAttribute('stroke-width','1.7');node.setAttribute('stroke-linecap','round');node.setAttribute('stroke-linejoin','round');node.setAttribute('aria-hidden','true');node.setAttribute('focusable','false');node.innerHTML=iconPaths[key]||iconPaths.spark;return node;}
+    const button=(cls,text,fn)=>{const n=make('button',cls);n.type='button';if(text){n.append(glyph(iconFor(text)),make('span','',text));n.setAttribute('aria-label',text);}if(fn)n.addEventListener('click',fn);return n;};
     const art='/assets/site-art/', still='/assets/showcase/';
     const defaultImage=art+'home-blue-hour.webp';
     const tabs=[
@@ -83,11 +86,13 @@
     function hasDirection(state){return Object.entries(state).some(([k,v])=>k==='shots'?v.length>0:Boolean(clean(v)));}
     function renderLauncher(){
       launcher.replaceChildren();
-      const heading=make('div','cmm-cine-launch-head');heading.append(make('strong','','Cinema Studio'),button('cmm-cine-link','Open studio',()=>open('camera')));launcher.append(heading);
+      const heading=make('div','cmm-cine-launch-head');heading.append(make('strong','','Director controls'),button('cmm-cine-link','Open studio',()=>open('camera')));launcher.append(heading);
       const choices=make('div','cmm-cine-launch-grid');
       tabs.forEach(([key,label])=>{
         const b=button('cmm-cine-launch-chip','',()=>open(key));
-        b.append(make('span','cmm-cine-chip-name',label),make('span','cmm-cine-chip-value',summary(key,saved)));
+        b.setAttribute('aria-label',label+' · '+summary(key,saved));
+        const artTile=make('span','cmm-cine-launch-art');const preview=make('img');preview.src=({camera:defaultImage,film:still+'rainy-street.webp',light:still+'rooftops-at-dusk.webp',color:art+'home-blue-glass.webp',story:still+'through-the-forest.webp'})[key];preview.alt='';preview.loading='lazy';artTile.append(preview,glyph(iconFor(label)));
+        b.append(artTile,make('span','cmm-cine-chip-name',label),make('span','cmm-cine-chip-value',summary(key,saved)));
         if(summary(key,saved)!=='Auto'&&summary(key,saved)!=='Single shot')b.classList.add('is-set');
         choices.append(b);
       });launcher.append(choices);
@@ -160,7 +165,7 @@
         const grid=make('div','cmm-cine-grid');
         ['',...values].forEach((v,index)=>{
           const b=button('cmm-cine-card','',()=>{const scroll=body.scrollTop;draft[sub]=v;renderDialog();dialog.querySelector('.cmm-cine-body').scrollTop=scroll;const replacement=dialog.querySelectorAll('.cmm-cine-card')[index];replacement?.focus({preventScroll:true});});
-          b.setAttribute('aria-label',v||'Let model decide');b.setAttribute('aria-pressed',String(draft[sub]===v));b.append(getIllustration(sub,v,index-1),make('span','cmm-cine-card-name',v||'Let model decide'));grid.append(b);
+          b.setAttribute('aria-label',v||'Let model decide');b.setAttribute('aria-pressed',String(draft[sub]===v));const name=make('span','cmm-cine-card-name');name.append(glyph(v?iconFor(label):'spark'),make('span','',v||'Let model decide'));b.append(getIllustration(sub,v,index-1),name);grid.append(b);
         });picker.append(grid);
         const idx=values.indexOf(draft[sub]);if(idx>=0){const choice=getIllustration(sub,draft[sub],idx);const image=choice.querySelector('img');if(image){img.src=image.src;img.style.cssText=image.style.cssText;frame.dataset.motion=choice.dataset.motion||'static';}}
       }
