@@ -88,20 +88,26 @@
       launcher.replaceChildren();
       const heading=make('div','cmm-cine-launch-head');heading.append(make('strong','','Director controls'),button('cmm-cine-link','Open studio',()=>open('camera')));launcher.append(heading);
       const choices=make('div','cmm-cine-launch-grid');
-      tabs.forEach(([key,label])=>{
-        const b=button('cmm-cine-launch-chip','',()=>open(key));
-        b.setAttribute('aria-label',label+' · '+summary(key,saved));
-        const artTile=make('span','cmm-cine-launch-art');const preview=make('img');preview.src=({camera:defaultImage,film:still+'rainy-street.webp',light:still+'rooftops-at-dusk.webp',color:art+'home-blue-glass.webp',story:still+'through-the-forest.webp'})[key];preview.alt='';preview.loading='lazy';artTile.append(preview,glyph(iconFor(label)));
-        b.append(artTile,make('span','cmm-cine-chip-name',label),make('span','cmm-cine-chip-value',summary(key,saved)));
-        if(summary(key,saved)!=='Auto'&&summary(key,saved)!=='Single shot')b.classList.add('is-set');
+      const launchTabs=[['camera','Camera','move'],['lens','Lens','lens'],['light','Lighting'],['film','Film'],['color','Color']];
+      launchTabs.forEach(([key,label,field])=>{
+        const value=key==='lens'?(saved.lens||'Auto'):summary(key,saved);
+        const b=button('cmm-cine-launch-chip','',()=>open(key==='lens'?'camera':key,field));
+        b.setAttribute('aria-label',label+' · '+value);
+        const artTile=make('span','cmm-cine-launch-art');const preview=make('img');preview.src=({camera:defaultImage,lens:still+'footprints-in-snow.webp',film:still+'rainy-street.webp',light:still+'rooftops-at-dusk.webp',color:art+'home-blue-glass.webp'})[key];preview.alt='';preview.loading='lazy';artTile.append(preview,glyph(iconFor(label)));
+        b.append(artTile,make('span','cmm-cine-chip-name',label),make('span','cmm-cine-chip-value',value));
+        if(value!=='Auto')b.classList.add('is-set');
         choices.append(b);
       });launcher.append(choices);
+      const story=make('div','cmm-cine-story-strip');const storyHead=make('div','cmm-cine-launch-head');storyHead.append(make('strong','','Storyboard'),button('cmm-cine-link','+ Add shot',()=>open('story',null,true)));story.append(storyHead);
+      const track=make('div','cmm-cine-story-track');
+      (saved.shots.length?saved.shots:[{action:'Describe your scene in the prompt below',size:'Single scene'}]).forEach((shot,index)=>{const card=button('cmm-cine-story-card','',()=>open('story'));card.setAttribute('aria-label','Edit shot '+(index+1));const top=make('span','cmm-cine-story-number');top.append(glyph('shots'),make('span','',String(index+1).padStart(2,'0')));card.append(top,make('strong','',shot.size||'Shot '+(index+1)),make('span','cmm-cine-story-text',shot.action||'Describe the shot'));track.append(card);});
+      story.append(track);launcher.append(story);
       if(hasDirection(saved))launcher.append(button('cmm-cine-link','Apply saved direction to prompt',()=>{const error=applySettings(saved);notify(error||'Direction applied. Review your prompt and credit quote before generating.');if(!error)prompt.focus();}));
     }
     function notify(msg){status.textContent=msg;status.hidden=!msg;}
-    function open(key){
+    function open(key,field,addShot=false){
       if(typeof dialog.showModal!=='function'){notify('This browser does not support Cinema Studio. Update your browser to use it.');return;}
-      returnFocus=doc.activeElement;draft=copy(saved);active=key;sub=groups[key]?.[0][0]||'';renderDialog();dialog.showModal();
+      returnFocus=doc.activeElement;draft=copy(saved);active=key;sub=field||groups[key]?.[0][0]||'';if(addShot&&draft.shots.length<12)draft.shots.push({action:'',move:'',size:''});renderDialog();dialog.showModal();
     }
     function close(){dialog.close();}
     dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();});
