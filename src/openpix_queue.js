@@ -2,12 +2,20 @@
 const {VercelQueue,savedOptions,videoSubmissionDiagnostic,VIDEO_SUBMISSION_REVIEW,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
 const {OpenPixClient,promptLengthError,remoteTask,receiptDiagnostic,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
 const {errorDetails}=require('./activity_log');
-const {backendPaymentFailure}=require('./provider_errors');
+const {backendPaymentFailure,failureMessage}=require('./provider_errors');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
 const {createHash}=require('node:crypto');
 const WAIT_RECEIPT='Checking whether the original video request was accepted.';
+// Only sanitized diagnostic fields enter Admin Activity, never a customer error.
+function receiptActivityMessage(diagnostic){
+  const reason=[diagnostic?.errorCode,diagnostic?.providerMessage].filter(Boolean).join(': ');
+  return 'Original video receipt requires reconciliation.'+(reason?' '+reason:' No explicit rejection reason returned.');
+}
+function sameReceiptReason(a,b){
+  return !!a&&['receiptState','errorCode','providerMessage'].every(key=>(a[key]??null)===(b[key]??null));
+}
 const paymentReceiptRejected=receipt=>backendPaymentFailure({providerResponse:receipt})||
   backendPaymentFailure({providerResponse:receipt.data,code:receipt.data?.code||receipt.code});
 class OpenPixQueue extends VercelQueue{
@@ -62,7 +70,7 @@ class OpenPixQueue extends VercelQueue{
     }
   }
   pollStatusesSql(){
-    return "(" + super.pollStatusesSql() + " OR (status='submission_review' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) AND "+
+    return "(" + super.pollStatusesSql() + " OR (status='submission_review' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE) AND "+
       "JSON_EXTRACT(IF(JSON_VALID(provider_operation),provider_operation,'{}'),'$.submissionRejection') IS NULL))";
   }
   isPollableStatus(status){return status===VIDEO_SUBMISSION_REVIEW||super.isPollableStatus(status);}
@@ -116,7 +124,7 @@ class OpenPixQueue extends VercelQueue{
       ...errorDetails(submissionError)};
     }
     if(diagnostic)op.submissionFailure=diagnostic;
-    if(!taskId&&!rejection)this.log(job,'submission.receipt_pending',WAIT_RECEIPT,
+    if(!taskId&&!rejection)this.log(job,review?'submission.receipt_rejected':'submission.receipt_pending',review?receiptActivityMessage(diagnostic):WAIT_RECEIPT,
       {requestId:op.requestId,...(diagnostic||videoSubmissionDiagnostic(submissionError))},'warn');
     await this.saveVideoReceipt(db,job,taskId,WAIT_RECEIPT,{operation:op,rejection,review,diagnostic});
   }
@@ -144,7 +152,9 @@ class OpenPixQueue extends VercelQueue{
           const diagnostic=receiptDiagnostic(receipt);
           const [write]=await db.execute("UPDATE generations SET status='submission_review',error_message=?,provider_operation=JSON_SET(provider_operation,'$.submissionFailure',JSON_EXTRACT(?,'$')),updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing','submission_review') AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL",
             [VIDEO_SUBMISSION_REVIEW_MESSAGE,JSON.stringify(diagnostic),job.id]);
-          if(write.affectedRows)this.log(job,'submission.receipt_rejected','Original video receipt requires reconciliation.',diagnostic,'warn');
+          // Repeated reads of an unchanged receipt are expected, not new incidents.
+          if(write.affectedRows&&(job.status!==VIDEO_SUBMISSION_REVIEW||!sameReceiptReason(op.submissionFailure,diagnostic)))
+            this.log(job,'submission.receipt_rejected',receiptActivityMessage(diagnostic),diagnostic,'warn');
           return;
         }
         await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing','submission_review') AND refunded_at IS NULL",[job.id]);
@@ -156,7 +166,11 @@ class OpenPixQueue extends VercelQueue{
     }
     let task;try{task=await client.status(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.status';throw error;}
     const status=task.status||task.data?.status;
-    if(status==='failed')return this.refund(job.id,'failed',promptLengthError(task)?PROMPT_LENGTH_MESSAGE:'Video generation failed. Credits were refunded.',null);
+    if(status==='failed'){
+      const diagnostic=receiptDiagnostic(task);
+      const reason=[diagnostic.errorCode,diagnostic.providerMessage,task.fail_reason,task.data?.fail_reason].filter(v=>typeof v==='string').join(' ');
+      return this.refund(job.id,'failed',promptLengthError(task)?PROMPT_LENGTH_MESSAGE:failureMessage('video',reason,'The video could not be completed. Please try again or contact support'),null,{diagnostic});
+    }
     if(status==='completed'){
       let video;try{video=await client.download(id,key);}catch(error){error.recoveryStage=error.recoveryStage||'video.download';throw error;}
       try{return await this.complete(db,job,video);}catch(error){error.recoveryStage=error.recoveryStage||'video.storage';throw error;}finally{await video.cleanup();}

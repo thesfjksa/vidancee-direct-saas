@@ -31,7 +31,7 @@ function receiptDiagnostic(payload,httpStatus=null){
     stage:'provider_response',httpStatus,
     receiptState:text(payload?.state||payload?.data?.state),
     errorCode:typeof code==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(code)?code:null,
-    providerMessage:text(typeof error==='string'?error:error?.message||payload?.message||payload?.data?.message),
+    providerMessage:text(typeof error==='string'?error:error?.message||error?.detail||error?.reason||error?.error_message||payload?.message||payload?.data?.message||payload?.detail||payload?.data?.detail||payload?.reason||payload?.data?.reason||payload?.error_message||payload?.data?.error_message||payload?.failure_reason||payload?.data?.failure_reason),
     providerRequestId:text(payload?.request_id||payload?.data?.request_id),
   };
 }

@@ -480,3 +480,30 @@ test('OpenPix Mini E uses its separate discount group and constant pricing with 
  const bad={...row.options,pricing:{video_duration_prices:row.options.pricing.video_duration_prices.slice(1)}};
  assert.equal(serializeProviderModel({...db,options_json:JSON.stringify(bad)}).ready,false);
 });
+
+test('repeated unchanged OpenPix receipt does not create another warning or paid task',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const {receiptDiagnostic}=require('../src/provider/openpix');
+ const queue=new OpenPixQueue({refund:async()=>{throw Error('unreconciled receipt must not refund');}});
+ const logs=[],writes=[];queue.log=(...args)=>logs.push(args);
+ const payload={state:'rejected',error:{code:'INVALID_MEDIA',detail:'Reference download failed'}};
+ const op={requestId:'original-request',submissionFailure:receiptDiagnostic(payload)};
+ const job={id:'original-request',status:'submission_review',provider_operation:JSON.stringify(op)};
+ const db={execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}];}};
+ const client={key:()=> 'key',receipt:async()=>payload,submit:async()=>{throw Error('must not resubmit');}};
+ await queue.pollJob(db,client,job);
+ assert.equal(logs.length,0);
+ payload.error.detail='Reference format invalid';
+ await queue.pollJob(db,client,job);
+ assert.equal(logs.length,1);
+ assert.match(logs[0][2],/INVALID_MEDIA: Reference format invalid/);
+ assert.equal(writes.length,2);
+ assert.match(queue.pollStatusesSql(),/INTERVAL 5 MINUTE/);
+});
+test('confirmed failed OpenPix task reports explicit moderation reason',async()=>{
+ const {OpenPixQueue}=require('../src/openpix_queue');
+ const calls=[],queue=new OpenPixQueue({refund:async(...args)=>calls.push(args)});
+ await queue.pollJob({}, {key:()=> 'key',status:async()=>({status:'failed',error:{message:'Blocked due to sensitive content'}})},
+ {id:'original-request',provider_job_id:'task',provider_operation:JSON.stringify({requestId:'original-request'})});
+ assert.match(calls[0][2],/safety filter blocked.*Credits were refunded/);
+});
