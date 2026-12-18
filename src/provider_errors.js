@@ -6,12 +6,12 @@
 const BACKEND_PAYMENT_FAILURE = 'Generation failed due to Backend payment failure, please contact admin';
 const VGENV_BALANCE_REJECTION = 'Insufficient balance. Please recharge before generating.';
 const BALANCE_CODE = /^(?:insufficient_(?:balance|credits|funds|quota)|balance_insufficient|credits_exhausted|out_of_credits|payment_required)$/i;
-const BALANCE_MESSAGE = /\b(?:insufficient|not enough|no remaining|out of|no more) (?:account |available |api )?(?:balance|credits|funds)\b|\b(?:balance|credits) (?:is |are )?(?:insufficient|exhausted|depleted|too low|zero)\b|\bpayment required\b|余额不足|额度不足|积分不足|余额已耗尽/i;
+const BALANCE_MESSAGE = /\b(?:insufficient|not enough|no remaining|out of|no more) (?:account |available |api )?(?:balance|credits|funds|quota)\b|\b(?:balance|credits|quota) (?:is |are )?(?:insufficient|exhausted|depleted|too low|zero)\b|\bpayment required\b|余额不足|额度不足|积分不足|余额已耗尽/i;
 
 // Call this only with a provider response from an actual generation request.
 function backendPaymentFailure(error) {
   if (!error) return false;
-  if (Number(error.statusCode ?? error.providerStatus) === 402) return true;
+  if (Number(error.providerStatus ?? error.statusCode) === 402) return true;
   const values = [
     error, error.message, error.code, error.providerMessage, error.detail,
     error.providerResponse?.detail, error.providerResponse?.error,
@@ -94,7 +94,7 @@ function customerError(text) {
 // but show only actionable, provider-neutral messages to customers.
 function submissionFailureMessage(error, media = 'video', fallback) {
   if (backendPaymentFailure(error)) return BACKEND_PAYMENT_FAILURE;
-  const status = Number(error?.statusCode ?? error?.providerStatus);
+  const status = Number(error?.providerStatus ?? error?.statusCode);
   const code = String(error?.code || '').toUpperCase();
   const reason = providerFailureReason(error) + ' ' + providerFailureReason(error?.providerResponse);
   const moderation = KNOWN.find(([pattern]) => pattern.test(reason));
@@ -112,6 +112,8 @@ function submissionFailureMessage(error, media = 'video', fallback) {
     return 'A reference file is too large. Reduce its size and try again.' + suffix;
   const known = KNOWN.find(([pattern]) => pattern.test(reason));
   if (known) return known[1].replace('video', media) + '.' + suffix;
+  if (status === 409 && /(?:DANCE_OUT_OF_STOCK|OUT_OF_STOCK)/.test(code))
+    return 'The selected model is temporarily out of capacity. Please try again later.' + suffix;
   if (status === 429)
     return 'The service is busy right now. Please try again in a few minutes.' + suffix;
   if (status === 400 || /BAD_REQUEST|INVALID_ARGUMENT/.test(code))

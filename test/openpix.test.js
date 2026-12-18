@@ -480,3 +480,45 @@ test('OpenPix Mini E uses its separate discount group and constant pricing with 
  const bad={...row.options,pricing:{video_duration_prices:row.options.pricing.video_duration_prices.slice(1)}};
  assert.equal(serializeProviderModel({...db,options_json:JSON.stringify(bad)}).ready,false);
 });
+
+test('December precharge receipt separates the payment reason from final billing confirmation',async()=>{
+  const {receiptDiagnostic,paymentReceiptRejected}=require('../src/provider/openpix');
+  const precharge={state:'rejected',receipt_status:'not_submitted',error_code:'submission_failed',
+    reason_code:'precharge_failed',message:'预扣额度失败，请核对账户余额和密钥可用额度。',next_action:'new_request'};
+  const diagnostic=receiptDiagnostic(precharge);
+  assert.equal(diagnostic.reasonCode,'precharge_failed');
+  assert.equal(diagnostic.errorCode,'submission_failed');
+  assert.equal(diagnostic.billingStatus,null);
+  assert.equal(paymentReceiptRejected(precharge),false,'reason alone does not prove billing');
+  assert.equal(paymentReceiptRejected({state:'rejected',message:precharge.message}),false);
+  assert.equal(paymentReceiptRejected({...precharge,billing_status:'not_charged'}),true);
+  assert.equal(paymentReceiptRejected({...precharge,billing_status:'refunded'}),true);
+  assert.equal(paymentReceiptRejected({...precharge,billing_status:'charged'}),false);
+  assert.equal(paymentReceiptRejected({...precharge,billing_status:'not_charged',task_id:'original-task'}),false);
+  assert.equal(paymentReceiptRejected({...precharge,billing_status:'not_charged',next_action:'check_receipt'}),false);
+  const client=new OpenPixClient({},{fetchImpl:async()=>Response.json({...precharge,billing_status:'not_charged'},{status:400})});
+  await assert.rejects(client.request('/v2/videos/requests/original-request','key',{}),error=>error.paymentRejected&&error.billingStatus==='not_charged');
+});
+
+test('existing reviewed OpenPix jobs refund only after the original receipt confirms no charge',async()=>{
+  const {OpenPixQueue}=require('../src/openpix_queue');
+  const {receiptDiagnostic}=require('../src/provider/openpix');
+  const receipt={state:'rejected',receipt_status:'not_submitted',reason_code:'precharge_failed',
+    message:'预扣额度失败，请核对账户余额和密钥可用额度。',next_action:'new_request'};
+  let payload=receipt,refunds=[],logs=[],reads=0;
+  const queue=new OpenPixQueue({refund:async(...args)=>{refunds.push(args);return true;}});
+  queue.log=(...args)=>logs.push(args);
+  const op={requestId:'original-request',group:'video',credential:'fingerprint',submissionFailure:receiptDiagnostic(receipt)};
+  const job={id:'original-request',status:'submission_review',provider_operation:JSON.stringify(op)};
+  const db={execute:async()=>[{affectedRows:1}]};
+  const client={key:()=> 'key',receipt:async()=>{reads++;return payload;}};
+  await queue.pollJob(db,client,job);
+  assert.equal(refunds.length,0);
+  assert.equal(logs.length,0,'unchanged rejected receipt does not flood the Activity log');
+  payload={...receipt,billing_status:'not_charged'};
+  await queue.pollJob(db,client,job);
+  assert.equal(reads,2);
+  assert.equal(refunds.length,1);
+  assert.match(refunds[0][2],/Backend payment failure/);
+  assert.equal(refunds[0][4].when({status:'submission_review',refunded_at:null,provider_job_id:'original-task'}),false);
+});

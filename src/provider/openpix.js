@@ -26,14 +26,43 @@ function remoteTask(payload){
 function receiptDiagnostic(payload,httpStatus=null){
   const error=payload?.error||payload?.data?.error;
   const text=value=>typeof value==='string'?redact(value).replace(/https?:\/\/[^\s"'<>]+/gi,'[URL removed]').slice(0,1000):null;
-  const code=error?.code||payload?.code||payload?.data?.code;
+  const safeCode=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)?value:null;
+  const receiptStatus=safeCode(payload?.receipt_status||payload?.data?.receipt_status);
+  const rawState=safeCode(payload?.state||payload?.data?.state);
+  const code=payload?.error_code||payload?.data?.error_code||error?.code||payload?.code||payload?.data?.code;
   return {
     stage:'provider_response',httpStatus,
-    receiptState:text(payload?.state||payload?.data?.state),
-    errorCode:typeof code==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(code)?code:null,
+    receiptState:rawState||(receiptStatus==='not_submitted'?'rejected':receiptStatus),
+    receiptStatus,
+    errorCode:safeCode(code),
+    reasonCode:safeCode(payload?.reason_code||payload?.data?.reason_code),
+    billingStatus:safeCode(payload?.billing_status||payload?.data?.billing_status),
+    nextAction:safeCode(payload?.next_action||payload?.data?.next_action),
     providerMessage:text(typeof error==='string'?error:error?.message||payload?.message||payload?.data?.message),
     providerRequestId:text(payload?.request_id||payload?.data?.request_id),
   };
+}
+
+
+// The December receipt contract separates the rejection reason from billing.
+// A precharge failure is a payment problem, not proof that the account was
+// never charged. Only a final, explicit not_charged/refunded receipt can
+// settle such a job automatically. A task ID always wins over an error.
+function paymentReceiptRejected(payload,httpStatus=null){
+  if(remoteTask(payload))return false;
+  const d=receiptDiagnostic(payload,httpStatus);
+  if(['accepted','unconfirmed','dispatching','unknown','queued','in_progress'].includes(d.receiptState)||d.nextAction==='check_task')return false;
+  if(d.receiptStatus&&['accepted','unconfirmed','dispatching','unknown','queued','in_progress'].includes(d.receiptStatus))return false;
+  const precharge=/^(?:precharge_failed|insufficient_quota)$/i.test(d.reasonCode||'')||
+    /^precharge_failed$/i.test(d.errorCode||'')||/预扣额度失败|precharge (?:quota )?failed/i.test(d.providerMessage||'');
+  const oldPayment=backendPaymentFailure({providerStatus:httpStatus,providerResponse:payload,code:d.errorCode,providerMessage:d.providerMessage})||
+    backendPaymentFailure({providerResponse:payload?.data,code:payload?.data?.code});
+  const hasModernFields=Boolean(d.receiptStatus||d.reasonCode||d.billingStatus||d.nextAction);
+  if(precharge||hasModernFields)
+    return (precharge||oldPayment)&&['not_charged','refunded'].includes(d.billingStatus)&&
+      (d.receiptState==='rejected'||d.receiptStatus==='not_submitted')&&d.nextAction!=='check_receipt';
+  // Preserve previously supported, explicit legacy payment rejections.
+  return oldPayment;
 }
 
 class OpenPixClient{
@@ -48,12 +77,9 @@ class OpenPixClient{
       const retryHeader=response.headers.get('retry-after'),seconds=Number(retryHeader);
       const retryAfterMs=retryHeader?(Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retryHeader)-Date.now())||0):0;
       const rawTask=remoteTask(payload),remoteTaskId=typeof rawTask==='string'&&/^[a-zA-Z0-9_-]{1,191}$/.test(rawTask)?rawTask:null;
-      const state=payload?.state||payload?.data?.state;
-      const paymentRejected=Boolean(body&&!remoteTaskId&&[400,402,403,422].includes(response.status)&&
-        !['accepted','unconfirmed','dispatching','unknown'].includes(state)&&
-        backendPaymentFailure({providerStatus:response.status,providerResponse:payload}));
-      const rejectedPrompt=[400,422].includes(response.status)&&!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
       const diagnostic=receiptDiagnostic(payload,response.status);
+      const paymentRejected=Boolean(body&&!remoteTaskId&&[400,402,403,422].includes(response.status)&&paymentReceiptRejected(payload,response.status));
+      const rejectedPrompt=[400,422].includes(response.status)&&!!payload&&!remoteTask(payload)&&!['accepted','unconfirmed','dispatching','unknown'].includes(payload.state||payload.data?.state)&&promptLengthError(payload);
       throw Object.assign(Error(rejectedPrompt?PROMPT_LENGTH_MESSAGE:'Video service returned HTTP '+response.status),{...diagnostic,providerStatus:response.status,code:diagnostic.errorCode,promptLengthRejected:rejectedPrompt,retryAfterMs,remoteTaskId,paymentRejected});
     }
     return response;
@@ -78,4 +104,4 @@ class OpenPixClient{
   status(id,key){return this.json('/v2/videos/'+safeId(id),key);}
   async download(id,key){const response=await this.request('/v2/videos/'+safeId(id)+'/content',key);return stageVideo(response.body,{contentLength:response.headers.get('content-length'),maxBytes:256*1024*1024});}
 }
-module.exports={OpenPixClient,fingerprint,promptLengthError,remoteTask,receiptDiagnostic,PROMPT_LENGTH_MESSAGE};
+module.exports={OpenPixClient,fingerprint,promptLengthError,remoteTask,receiptDiagnostic,paymentReceiptRejected,PROMPT_LENGTH_MESSAGE};

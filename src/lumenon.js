@@ -3,6 +3,8 @@ const {mp4Seconds,validateReferences,quoteGateway}=require('./vercel_models');
 const {publicVideoModel}=require('./provider_models');
 const {CREDITS_PER_USD}=require('./billing');
 const {providerFailureReason}=require('./provider_errors');
+const {readBounded}=require('./provider/vercel');
+const {redact}=require('./activity_log');
 
 const models={
   dance_2_5:{name:'Dance 2.5',images:30,videos:10,audios:10},
@@ -18,9 +20,26 @@ async function api(key,path,body){
     body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(45000)
   });
   if(!response.ok){
-    let reason='';
-    try{const raw=await response.text();try{reason=providerFailureReason(JSON.parse(raw));}catch{reason=raw.slice(0,2000);}}catch{}
-    throw Object.assign(new Error('Lumenon returned HTTP '+response.status),{providerStatus:response.status,statusCode:503,providerMessage:reason});
+    let reason='',code=null;
+    try{
+      const raw=(await readBounded(response,64*1024)).toString('utf8');
+      let payload;try{payload=JSON.parse(raw);}catch{}
+      if(payload){
+        reason=providerFailureReason(payload);
+        const rawCode=payload.code||payload.error?.code;
+        if(typeof rawCode==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(rawCode))code=rawCode;
+      }
+      else reason=raw.slice(0,1000);
+    }catch{}
+    reason=redact(reason).replace(/https?:\/\/[^\s"'<>]+/gi,'[URL removed]').slice(0,1000);
+    // Keep web requests provider-neutral (503), but retain the actual upstream
+    // status and exact documented quota error for worker classification.
+    if(response.status===400&&/^Insufficient quota$/i.test(reason.trim()))code='insufficient_quota';
+    const stage=path.split(/[/?]/)[0];
+    throw Object.assign(new Error('Video service returned HTTP '+response.status),{
+      providerStatus:response.status,statusCode:503,providerMessage:reason,code,
+      recoveryStage:'lumenon.'+stage,requestMethod:body?'POST':'GET'
+    });
   }
   return response.json();
 }

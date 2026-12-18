@@ -63,3 +63,13 @@ test('explicit moderation takes precedence over HTTP access errors',()=>{
   assert.equal(providerFailureReason({prompt:'sensitive content',status:'failed'}),'');
   assert.match(submissionFailureMessage({statusCode:403,providerResponse:{error:{code:'CONTENT_POLICY_VIOLATION'}}}),/safety filter blocked/);
 });
+
+test('upstream HTTP status and quota rejection override transport wrapper status',()=>{
+  const {backendPaymentFailure,submissionFailureMessage,BACKEND_PAYMENT_FAILURE}=require('../src/provider_errors');
+  assert.equal(backendPaymentFailure({statusCode:503,providerStatus:400,providerMessage:'Insufficient quota'}),true);
+  assert.equal(submissionFailureMessage({statusCode:503,providerStatus:400,providerMessage:'Insufficient quota'}),BACKEND_PAYMENT_FAILURE);
+  assert.match(submissionFailureMessage({statusCode:503,providerStatus:400,providerMessage:'Invalid duration'}),/rejected the selected settings/);
+  assert.match(submissionFailureMessage({statusCode:503,providerStatus:429}),/busy/);
+  assert.match(submissionFailureMessage({statusCode:503,providerStatus:409,code:'dance_out_of_stock'}),/out of capacity/);
+  assert.equal(backendPaymentFailure({statusCode:503,providerStatus:402}),true);
+});
