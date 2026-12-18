@@ -48,3 +48,22 @@ test('failed task uses actual moderation reason and retains diagnostics',async t
   assert.match(calls[1][2],/could not be completed/);
   assert.doesNotMatch(calls[1][2],/safety|Lumenon/i);
 });
+
+test('documented insufficient quota response is preserved and classified without exposing the provider',async t=>{
+  const {api}=require('../src/lumenon');
+  const {submissionFailureMessage,BACKEND_PAYMENT_FAILURE}=require('../src/provider_errors');
+  const calls=[];
+  t.mock.method(global,'fetch',async(url,init)=>{
+    calls.push([url,init.method]);
+    return Response.json({error:'Insufficient quota'},{status:400});
+  });
+  await assert.rejects(api('private-key','videos',{model:'happywanx'}),error=>{
+    assert.equal(error.providerStatus,400);
+    assert.equal(error.code,'insufficient_quota');
+    assert.equal(error.recoveryStage,'lumenon.videos');
+    assert.equal(submissionFailureMessage(error),BACKEND_PAYMENT_FAILURE);
+    assert.doesNotMatch(error.message,/lumenon|private-key/i);
+    return true;
+  });
+  assert.equal(calls.length,1);
+});
