@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 18 December 2026 — fit admin Generations table to the viewport
+
+- Owner reported that the right-hand Generations fields were clipped. Expand this tab to the browser width, use a fixed 12-column table with wrapped identifiers and compact controls, and show all 12 labeled fields in a responsive record grid at 1100px and below. The prompt/error excerpt is limited to three lines; existing Details and Activity actions remain available. No generation, provider, billing or customer data changes.
+- Inline client script and browser regression syntax checked. Added mock generation records containing very long IDs, emails, models, prompts and action buttons; assert all 12 fields and actions fit at eight viewport sizes (320–1920px). Browser and Node CI, merge and Hostinger rollout pending. Verify the admin tab after deployment; no actual customer generation or paid request needed.
+
 ## 17 December 2026 — Cinema Studio visual director
 
 - Owner provided a screen recording to explain progressive visual controls. Replace the expanded planner with a compact five-category launcher and original CMM split-preview director. Camera movement (24 presets), framing, camera/lens/depth-of-field looks, film genre/era/pacing, visual style, lighting, eight color palettes and optional 12-shot continuity planning. Reuse existing CMM showcase and homepage stills; motion previews are illustrative CSS transforms, not true 3D camera motion or provider-native controls. Direction is composed into the editable prompt upon explicit application, with selected-model character limits; save before writing a prompt if desired. Existing references, catalog, credits, submission and worker stay unchanged. Fix missing explicit cinema JS/CSS asset routes and cache-key JS from content.

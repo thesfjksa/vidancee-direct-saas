@@ -32,6 +32,11 @@ const out=join(process.cwd(),'artifacts','site-visuals');
     perSecond:[{name:'Example Seedance model',minSeconds:5,maxSeconds:5,minCredits:50,maxCredits:50,perSecondFrom:10,perSecondTo:10}],
    }});
    if(url.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[],plans:[],generations:[],user:null,stats:{},pricing:[]}});
+
+   if(url.pathname==='/admin/generations')return route.fulfill({json:{ok:true,generations:[
+    {id:'fixture-long',user_id:1,user_email:'very.long.customer.email.for.layout.testing@example.test',media_type:'video',status:'submission_review',provider:'api888',model:'long_model_identifier_'.repeat(6),duration:20,resolution:'1080p',credits_cost:1211.7,provider_job_id:'job_'+('a'.repeat(180)),created_at:'2026-12-18T10:00:00Z',prompt:'A very long cinematic prompt '.repeat(30),video_url:'/fixture.mp4',thumb_url:'/assets/cmmtools-icon.png'},
+    {id:'fixture-failed',user_id:2,user_email:'example@example.test',media_type:'image',status:'failed',provider:'lumenon',model:'dance_video_happywanx',credits_cost:12.9,error_message:'Long provider error '.repeat(25),created_at:'2026-12-18T10:00:00Z'}
+   ]}});
    const mapping=pages.find(([,uri])=>uri===url.pathname);
    const file=mapping?join(root,mapping[2]):join(root,url.pathname.replace(/^\//,''));
    if(!existsSync(file))return route.fulfill({status:404,body:'Not found'});
@@ -110,6 +115,42 @@ const out=join(process.cwd(),'artifacts','site-visuals');
     }
     await tab.screenshot({path:join(out,name+'-'+mode+'.png'),fullPage:false,animations:'disabled'});
    }
+  }
+
+  // Exercise the actual Generations renderer with long values and all 12 fields.
+  await tab.goto(origin+'/admin-console',{waitUntil:'domcontentloaded'});
+  await tab.evaluate(()=>{
+   document.getElementById('loginBox').classList.add('hide');
+   document.getElementById('adminApp').classList.remove('hide');
+   window.tab('generations');
+  });
+  await tab.locator('#generationRows tr').nth(1).waitFor();
+  for(const width of [1920,1440,1280,1101,1100,768,390,320]){
+   await tab.setViewportSize({width,height:900});
+   await tab.evaluate(()=>document.fonts.ready);
+   const bounds=await tab.locator('#generationTable').evaluate(table=>{
+    const wrapper=table.parentElement, r=wrapper.getBoundingClientRect();
+    return {wrapperWidth:wrapper.clientWidth,scrollWidth:wrapper.scrollWidth,left:r.left,right:r.right,
+     columns:[...table.tHead.rows[0].cells].map(cell=>cell.textContent),
+     rows:[...table.tBodies[0].rows].map(row=>[...row.cells].map(cell=>{
+      const rect=cell.getBoundingClientRect();
+      return {label:cell.dataset.label,left:rect.left,right:rect.right,width:rect.width,
+       overflow:cell.scrollWidth>cell.clientWidth+2};
+     })),
+     actions:[...table.querySelectorAll('button')].map(b=>({label:b.textContent,left:b.getBoundingClientRect().left,right:b.getBoundingClientRect().right}))
+    };
+   });
+   assert.equal(bounds.columns.length,12);
+   assert(bounds.left>=0&&bounds.right<=width+1,'Generations wrapper exceeds viewport '+width);
+   assert(bounds.scrollWidth<=bounds.wrapperWidth+1,'Generations wrapper scrolls at '+width);
+   for(const row of bounds.rows){
+    assert.deepEqual(row.map(c=>c.label),bounds.columns);
+    assert(row.every(c=>c.width>0&&c.left>=bounds.left-1&&c.right<=bounds.right+1&&!c.overflow),'Clipped generation cell at '+width+': '+JSON.stringify(row));
+   }
+   assert(bounds.actions.some(a=>a.label==='Details'));
+   assert(bounds.actions.some(a=>a.label==='Activity'));
+   assert(bounds.actions.every(a=>a.left>=bounds.left-1&&a.right<=bounds.right+1),'Clipped generation action at '+width);
+   if(width===1440||width===390) await tab.screenshot({path:join(out,'admin-generations-'+width+'.png'),animations:'disabled'});
   }
   assert.deepEqual(broken,[]);
   console.log('Site-wide CMMTools illustrations: six pages × desktop/mobile rendered with no broken images or horizontal overflow.');
