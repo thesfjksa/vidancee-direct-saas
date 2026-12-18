@@ -1,15 +1,12 @@
 'use strict';
 const {VercelQueue,savedOptions,videoSubmissionDiagnostic,VIDEO_SUBMISSION_REVIEW,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
-const {OpenPixClient,promptLengthError,remoteTask,receiptDiagnostic,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
+const {OpenPixClient,promptLengthError,remoteTask,receiptDiagnostic,paymentReceiptRejected,PROMPT_LENGTH_MESSAGE}=require('./provider/openpix');
 const {errorDetails}=require('./activity_log');
-const {backendPaymentFailure}=require('./provider_errors');
 const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
 const {createHash}=require('node:crypto');
 const WAIT_RECEIPT='Checking whether the original video request was accepted.';
-const paymentReceiptRejected=receipt=>backendPaymentFailure({providerResponse:receipt})||
-  backendPaymentFailure({providerResponse:receipt.data,code:receipt.data?.code||receipt.code});
 class OpenPixQueue extends VercelQueue{
   constructor(opts={}){
     super({...opts,provider:'openpix'});
@@ -96,14 +93,14 @@ class OpenPixQueue extends VercelQueue{
       taskId=remoteTask(receipt)||null;
       if(!taskId){diagnostic=receiptDiagnostic(receipt);review=['rejected','unknown'].includes(diagnostic.receiptState);}
       if(taskId)this.accepted();
-      else if((receipt.state||receipt.data?.state)==='rejected'){
-        if(paymentReceiptRejected(receipt))rejection={kind:'payment',httpStatus:null};
+      else if(diagnostic?.receiptState==='rejected'){
+        if(paymentReceiptRejected(receipt))rejection={kind:'payment',httpStatus:null,details:diagnostic};
         else if(promptLengthError(receipt))rejection={kind:'prompt'};
       }
     }catch(error){
       this.throttled(error);taskId=error.remoteTaskId||null;submissionError=error;
       if(!taskId&&error.paymentRejected){
-        rejection={kind:'payment',httpStatus:error.providerStatus,details:{requestId:op.requestId}};
+        rejection={kind:'payment',httpStatus:error.providerStatus,details:{requestId:op.requestId,reasonCode:error.reasonCode||null,billingStatus:error.billingStatus||null}};
       }else if(!taskId&&error.promptLengthRejected){
         rejection={kind:'prompt'};
       }
@@ -112,7 +109,8 @@ class OpenPixQueue extends VercelQueue{
     if(submissionError){
       review=['rejected','unknown'].includes(submissionError.receiptState);
       diagnostic={...videoSubmissionDiagnostic(submissionError),
-      receiptState:submissionError.receiptState||null,
+      receiptState:submissionError.receiptState||null,receiptStatus:submissionError.receiptStatus||null,
+      reasonCode:submissionError.reasonCode||null,billingStatus:submissionError.billingStatus||null,nextAction:submissionError.nextAction||null,
       ...errorDetails(submissionError)};
     }
     if(diagnostic)op.submissionFailure=diagnostic;
@@ -134,17 +132,18 @@ class OpenPixQueue extends VercelQueue{
       const receipt=await client.receipt(op.requestId,key);
       id=remoteTask(receipt);
       if(!id){
-        const state=receipt.state||receipt.data?.state;
+        const diagnostic=receiptDiagnostic(receipt);
+        const state=diagnostic.receiptState;
         if(state==='rejected'&&paymentReceiptRejected(receipt))
-          return this.refundRejectedPayment(job,null);
+          return this.refundRejectedPayment(job,null,diagnostic);
         if(state==='rejected'&&promptLengthError(receipt))return this.settleVideoRejection(job,{kind:'prompt'});
         // Unknown/rejected receipts must be reconciled against upstream history
         // and billing, not automatically refunded or resubmitted.
         if(['unknown','rejected'].includes(state)){
-          const diagnostic=receiptDiagnostic(receipt);
           const [write]=await db.execute("UPDATE generations SET status='submission_review',error_message=?,provider_operation=JSON_SET(provider_operation,'$.submissionFailure',JSON_EXTRACT(?,'$')),updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing','submission_review') AND NULLIF(provider_job_id,'') IS NULL AND refunded_at IS NULL",
             [VIDEO_SUBMISSION_REVIEW_MESSAGE,JSON.stringify(diagnostic),job.id]);
-          if(write.affectedRows)this.log(job,'submission.receipt_rejected','Original video receipt requires reconciliation.',diagnostic,'warn');
+          if(write.affectedRows&&(job.status!=='submission_review'||!Object.keys(diagnostic).every(key=>op.submissionFailure?.[key]===diagnostic[key])))
+            this.log(job,'submission.receipt_rejected','Original video receipt requires reconciliation.',diagnostic,'warn');
           return;
         }
         await db.execute("UPDATE generations SET updated_at=UTC_TIMESTAMP() WHERE id=? AND status IN ('submitted','processing','submission_review') AND refunded_at IS NULL",[job.id]);
@@ -185,7 +184,7 @@ async function inspectOriginalOpenPix(job,client){
       if(error.providerStatus===404)return {requestId:op.requestId,receiptState:'not_found',taskId:null,taskStatus:null};
       throw recoveryError('OpenPix receipt lookup unavailable. Do not refund or resubmit while its outcome is unknown.',503);
     }
-    const rawState=receipt?.state||receipt?.data?.state;
+    const rawState=receiptDiagnostic(receipt).receiptState;
     state=['accepted','unconfirmed','dispatching','unknown','rejected'].includes(rawState)?rawState:'unrecognized';
     taskId=remoteTask(receipt)||null;
   }
