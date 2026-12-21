@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 21 December 2026 — discounted video catalog
+
+Group available Lumenon videos under Discounted Models. Register Klingx 4.5 Preview with text and first/last frame modes. Recognize Dance 2.6 and Dance 2.6 Flash only on matching live in-stock, positively priced account options. Public OpenAPI lists Klingx but does not document Dance 2.6 reference inputs. Offer text input for those routes until verified. No production credits spent. Focused catalog and picker tests run locally. Account entitlement, CI and deployment pending.
+
+
 ## 18 December 2026 — provider quota rejections and safe receipt settlement
 
 - Owner reported widespread missing provider job IDs. In authenticated production Activity, three recent Lumenon HappyWanx submissions returned HTTP 400 `Insufficient quota`; OpenPix rejected original receipts with `预扣额度失败，请核对账户余额和密钥可用额度。` (precharge failed; check account and key quota). EveAPIs previously rejected payment and its saved-key check returned unlimited key allowance but ¥2.49 available account balance. One EveAPIs Seedance Mini job completed this morning. Both production web and worker health were reachable, and VGenV had successful jobs. These observations identify provider-side funding/quota issues, not a shared worker outage; provider balance or key limits must be corrected by the owner. No paid generation, account payment, key or model visibility change performed.

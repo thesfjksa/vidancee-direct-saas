@@ -9,6 +9,11 @@ const {redact}=require('./activity_log');
 const models={
   dance_2_5:{name:'Dance 2.5',images:30,videos:10,audios:10},
   dance_2_5_flash:{name:'Dance 2.5 Flash',images:10,videos:5,audios:5},
+  // The public specification has no 2.6 reference contract yet. Only offer
+  // text generation, and only for priced options returned by the account.
+  dance_2_6:{name:'Dance 2.6',images:0,videos:0,audios:0},
+  dance_2_6_flash:{name:'Dance 2.6 Flash',images:0,videos:0,audios:0},
+  klingx_4_5:{name:'Klingx 4.5 Preview',images:2,videos:0,audios:0,framesOnly:true,promptMax:50000},
   happywanx:{name:'HappyWanx',images:50,videos:10,audios:10},
 };
 const prefix='dance_video_';
@@ -57,17 +62,20 @@ async function options(key,referenceSeconds=0,fresh=false){
 function modelFromRows(id,rows,usd){
   const spec=models[id],happy=id==='happywanx',offers=rows.filter(r=>r.model===id);
   if(!offers.length||!(usd>0))fail('This Lumenon model is unavailable.',503);
-  const cap=(max,roles,formats,maxBytes)=>({max,min:0,supported:true,roles,formats,maxBytes});
+  const cap=(max,roles,formats,maxBytes)=>({max,min:0,supported:max>0,roles:max>0?roles:[],formats,maxBytes});
+  const imageRoles=spec.framesOnly?['start_image','end_image']:['image_references','start_image','end_image'];
+  const aspectRatios=['16:9','9:16','1:1','4:3','3:4','21:9'];
+  if(!spec.framesOnly&&spec.images)aspectRatios.push('auto');
   const seconds={minSeconds:happy?2:1.8,maxSeconds:happy?45.2:30.2,maxTotalSeconds:happy?45.2:30.2};
   const referenceCapabilities={textOnly:true,totalMax:spec.images+spec.videos+spec.audios,
-    image:{...cap(spec.images,['image_references','start_image','end_image'],['jpg','png','webp'],20000000),minPixels:300,maxPixels:6000,maxAspectRatio:2.5},
+    image:{...cap(spec.images,imageRoles,['jpg','png','webp'],20000000),minPixels:300,maxPixels:6000,maxAspectRatio:2.5},
     video:{...cap(spec.videos,['video_references'],['mp4'],50000000),...seconds},
     audio:{...cap(spec.audios,['audio_references'],['mp3','wav'],15000000),...seconds}};
   const first=offers.find(r=>r.resolution==='720p'&&r.duration===5)||offers[0];
   return {publicModelId:prefix+id,providerModelId:id,provider:'lumenon',label:spec.name,mediaType:'video',adapterSupported:true,
-    inputLimits:{text:{max_chars:happy?24000:15000}},referenceCapabilities,mediaRoles:referenceCapabilities.image.roles,
+    inputLimits:{text:{max_chars:spec.promptMax||(happy?24000:15000)}},referenceCapabilities,mediaRoles:referenceCapabilities.image.roles,
     durations:[...new Set(offers.map(r=>r.duration))].sort((a,b)=>a-b),resolutions:[...new Set(offers.map(r=>r.resolution))],
-    defaultResolution:first.resolution,defaultDuration:first.duration,aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9','auto'],defaultAspectRatio:'16:9',
+    defaultResolution:first.resolution,defaultDuration:first.duration,aspectRatios,defaultAspectRatio:'16:9',
     lumenonPrices:Object.fromEntries(offers.map(r=>[r.resolution+'/'+r.duration,r.price*usd/100]))};
 }
 async function catalog(s){
@@ -88,6 +96,12 @@ async function quote(s,input,preview=false){
   validateReferences(model,input,{forQuote:preview});
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder):input.referenceOrder||[];
   const roles=order.map(r=>r.role),frames=roles.filter(r=>['start_image','end_image'].includes(r));
+  if(models[model.providerModelId].framesOnly){
+    if(roles.some(role=>!['start_image','end_image'].includes(role)))fail('Choose a start frame and optional end frame for this model.');
+    const reused=input.reuseImageIds||[];
+    const count=(input.images||[]).length+(typeof reused==='string'?JSON.parse(reused):reused).length;
+    if(count>1&&!frames.length)fail('Assign the start and end frames before submitting.');
+  }
   if(frames.length&&(!frames.includes('start_image')||new Set(frames).size!==frames.length||frames.length!==roles.length||input.audios?.length||input.videos?.length))fail('Choose a start frame and optional end frame, or ordinary reference files.');
   return {model,quote:{...quoteGateway(model,input,CREDITS_PER_USD),referenceSeconds}};
 }
