@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 22 December 2026 — Muse 2
+
+Video Studio → Discounted Models now includes Muse 2 when enabled in Admin → Provider → Oairegbox. Pin muse-video-2.0@ID82610 to ¥0.03 per output second. Check the public feed again before dispatch. Supports 720p at 4–30 seconds, six ratios, frames or multimodal references. Review ambiguous receipts without replaying paid requests.
+
+Verified the pricing response and 40 focused tests with mocked generation. Merge triggers the normal deployment. Production activation and a paid smoke test remain pending. Save a server-side key and enable the source before testing.
+
 ## 21 December 2026 — Dance 2.6 multimodal references
 
 The owner's Lumenon Dance 2.6 studio shows JPEG/PNG/WebP (20 MB), MP4 (50 MB), MP3/WAV (15 MB), up to 30/10/10 files respectively and 50 total. Enable the existing Lumenon frame and reference submission paths for this exact model. Reference videos use the existing duration-inclusive quote. Flash evidence remains pending. Mocked tests cover accepted media keys and quote parameters; deployment and paid verification pending.

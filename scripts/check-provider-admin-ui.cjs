@@ -110,7 +110,7 @@ const {renderAdminPage}=require('../src/page_assets');
   await page.locator('#adminApp').waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Provider', exact: true }).click();
   const retired=["aivid","argolink","higgsfield","wxksai","puream","huiqu","omnibiu","sluice","longai","vercel","smartaipi"];
-  const retained=["api888","vidancee","openpix","lumenon","eveapis","vgenv","vibi","fal"];
+  const retained=["api888","vidancee","openpix","oairegbox","lumenon","eveapis","vgenv","vibi","fal"];
   assert.deepEqual((await page.locator('[data-source-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sourceKey))).sort(),retained.sort());
   for(const key of retired){
     assert.equal(await page.locator('[data-source-key="'+key+'"]').count(),0);

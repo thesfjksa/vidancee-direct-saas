@@ -3,7 +3,7 @@
 // Permanently retired provider keys. Preserve historical receipts, output and
 // credentials for collection/reconciliation; never restore new paid work.
 const RETIRED_PROVIDERS=Object.freeze(["aivid","argolink","higgsfield","wxksai","puream","huiqu","omnibiu","sluice","longai","vercel","smartaipi"]);
-const ACTIVE_PROVIDERS=Object.freeze(["api888","vidancee","openpix","lumenon","eveapis","vgenv","vibi","fal"]);
+const ACTIVE_PROVIDERS=Object.freeze(["api888","vidancee","openpix","oairegbox","lumenon","eveapis","vgenv","vibi","fal"]);
 const isRetiredProvider=provider=>RETIRED_PROVIDERS.includes(String(provider||'').toLowerCase());
 function activeAdminSettings(settings){
   return Object.fromEntries(Object.entries(settings).filter(([key])=>!isRetiredProvider(key)));
