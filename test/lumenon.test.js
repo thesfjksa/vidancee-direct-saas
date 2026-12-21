@@ -80,12 +80,33 @@ test('new discounted routes use priced account options and model-specific inputs
     const {model,quote:priced}=await quote(s,{model:item.id,prompt:'A sunrise'});
     assert.equal(item.id,'dance_video_'+model.providerModelId);
     assert.equal(priced.cost,404);
-    assert.equal(item.capabilities.audio.supported,false);
-    assert.equal(item.capabilities.video.supported,false);
-    assert.equal(item.capabilities.image.supported,model.providerModelId==='klingx_4_5');
+    assert.equal(item.capabilities.audio.supported,model.providerModelId==='dance_2_6');
+    assert.equal(item.capabilities.video.supported,model.providerModelId==='dance_2_6');
+    assert.equal(item.capabilities.image.supported,model.providerModelId!=='dance_2_6_flash');
   }
   const kling=video.find(v=>v.id.endsWith('klingx_4_5'));
   assert.deepEqual(kling.capabilities.image.roles,['start_image','end_image']);
   assert.equal(kling.aspectRatios.includes('auto'),false);
   await assert.rejects(quote(s,{model:kling.id,referenceOrder:[{role:'image_references'}]}),/start frame/);
+});
+
+test('Dance 2.6 quotes reference-video seconds and maps audio and video uploads',async t=>{
+  const s={lumenonEnabled:true,lumenonApiKey:'dance-reference-test',lumenonUsdPerCredit:0.03};
+  const requests=[];
+  t.mock.method(global,'fetch',async(url,init)=>{
+    requests.push(url);
+    if(url.includes('/options?'))return Response.json({options:[{model:'dance_2_6',resolution:'720p',duration:30,in_stock:true,price:600}]});
+    if(url.endsWith('/uploads'))return Response.json({uploads:JSON.parse(init.body).files.map((file,i)=>({
+      key:'ref/'+i,url:'https://storage.example/'+i,content_type:file.content_type
+    }))});
+    return new Response(null,{status:200});
+  });
+  const {model,quote:priced}=await quote(s,{model:'dance_video_dance_2_6',duration:30,resolution:'720p',previewVideoSeconds:[2,3]},true);
+  const caps=model.referenceCapabilities;
+  assert.deepEqual([caps.image.max,caps.video.max,caps.audio.max,caps.totalMax],[30,10,10,50]);
+  assert.equal(priced.referenceSeconds,5);
+  assert.equal(priced.cost,1210);
+  assert.ok(requests[0].endsWith('/options?reference_seconds=5'));
+  const files=['video','audio'].map((kind,i)=>({media_kind:kind,media_role:kind+'_references',mime_type:['video/mp4','audio/mpeg'][i],media_data:Buffer.from('fixture')}));
+  assert.deepEqual(await upload('test',files),{reference_videos:['ref/0'],reference_audios:['ref/1']});
 });

@@ -1,5 +1,10 @@
 # CMMTools project handoff
 
+## 21 December 2026 — Dance 2.6 multimodal references
+
+The owner's Lumenon Dance 2.6 studio shows JPEG/PNG/WebP (20 MB), MP4 (50 MB), MP3/WAV (15 MB), up to 30/10/10 files respectively and 50 total. Enable the existing Lumenon frame and reference submission paths for this exact model. Reference videos use the existing duration-inclusive quote. Flash evidence remains pending. Mocked tests cover accepted media keys and quote parameters; deployment and paid verification pending.
+
+
 ## 21 December 2026 — discounted video catalog
 
 Group available Lumenon videos under Discounted Models. Register Klingx 4.5 Preview with text and first/last frame modes. Recognize Dance 2.6 and Dance 2.6 Flash only on matching live in-stock, positively priced account options. Public OpenAPI lists Klingx but does not document Dance 2.6 reference inputs. Offer text input for those routes until verified. No production credits spent. Focused catalog and picker tests run locally. Account entitlement, CI and deployment pending.

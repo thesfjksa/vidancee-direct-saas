@@ -9,9 +9,8 @@ const {redact}=require('./activity_log');
 const models={
   dance_2_5:{name:'Dance 2.5',images:30,videos:10,audios:10},
   dance_2_5_flash:{name:'Dance 2.5 Flash',images:10,videos:5,audios:5},
-  // The public specification has no 2.6 reference contract yet. Only offer
-  // text generation, and only for priced options returned by the account.
-  dance_2_6:{name:'Dance 2.6',images:0,videos:0,audios:0},
+  dance_2_6:{name:'Dance 2.6',images:30,videos:10,audios:10},
+  // The Flash variant's reference inputs have not been verified.
   dance_2_6_flash:{name:'Dance 2.6 Flash',images:0,videos:0,audios:0},
   klingx_4_5:{name:'Klingx 4.5 Preview',images:2,videos:0,audios:0,framesOnly:true,promptMax:50000},
   happywanx:{name:'HappyWanx',images:50,videos:10,audios:10},
