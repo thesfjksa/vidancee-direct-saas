@@ -1,0 +1,54 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {catalog,quote,verify}=require('../src/oairegbox');
+const {OairegboxQueue,payload}=require('../src/oairegbox_queue');
+const settings={oairegboxEnabled:true,oairegboxApiKey:'mock'};
+const input={model:'muse_video_2',duration:30,aspectRatio:'21:9',resolution:'720p',prompt:'Ocean'};
+const listing={code:'ID82610',flat:{model_price:0.03,group_ratio:1},group_ratio:1,pool_status:{available:1},
+  capabilities:{resolutions:[{tier:'720p',price:0.03,is_default:true}]}};
+const pricing=src=>({success:true,data:[{model_name:'muse-video-2.0',billing_mode:'per_second',listings:[src]}]});
+test('Muse only accepts the specified price and source',()=>{
+  for(const change of [{code:'other'},{group_ratio:2},{pool_status:{available:0}},{flat:{model_price:0.13,group_ratio:1}}])
+    assert.throws(()=>verify(pricing({...listing,...change})),/unavailable/);
+});
+test('Muse quotes, validates, rechecks and records a single pinned submission',async t=>{
+  let src=listing,posts=0;
+  t.mock.method(global,'fetch',async(url,init)=>{
+    if(url.endsWith('/api/pricing'))return Response.json(pricing(src));
+    posts++;
+    assert.equal(url,'https://api.oairegbox.cc/v1/videos');
+    assert.equal(init.headers.Authorization,'Bearer mock');
+    assert.deepEqual(JSON.parse(init.body),{model:'muse-video-2.0@ID82610',prompt:'Ocean',seconds:'30',aspect_ratio:'21:9',
+      reference_images:['i'],reference_videos:['v'],reference_audios:['a']});
+    return Response.json({id:'video-1'});
+  });
+  assert.deepEqual(await catalog({}),{video:[]});
+  const {video}=await catalog(settings);
+  assert.equal(video[0].id,input.model);
+  assert.equal(video[0].resolutions[0].durations.length,27);
+  const priced=await quote(settings,input);
+  assert.equal(priced.quote.cost,864);
+  for(const duration of [3,31])await assert.rejects(quote(settings,{...input,duration}));
+  for(const [kind,n] of [['images',21],['videos',6],['audios',6]])
+    await assert.rejects(quote(settings,{...input,[kind]:Array(n).fill({})}),/too many/);
+  const q=new OairegboxQueue(),writes=[];
+  q.references=async()=>['image/png','video/mp4','audio/mpeg'].map(mimeType=>({mimeType,url:mimeType[0]}));
+  const db={execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}]}};
+  const job={id:'job',prompt:input.prompt,generation_options:JSON.stringify({...priced.quote,model:priced.model})};
+  await q.submit(db,job,'mock');
+  assert.equal(writes[1][0],'video-1');
+  assert.equal(writes[1][2],'submitted');
+  src={...listing,group_ratio:2};
+  await assert.rejects(q.submit(db,job,'mock'),/unavailable/);
+  assert.equal(posts,1);
+  const frames=payload(input,[{role:'start_image',url:'first'},{role:'end_image',url:'last'}]);
+  assert.equal(frames.first_frame,'first');
+  assert.equal(frames.last_frame,'last');
+});
+test('Muse polls existing receipts and handles failed tasks',async t=>{
+  const q=new OairegboxQueue();
+  t.mock.method(global,'fetch',async url=>Response.json({status:'failed'}));
+  q.refund=async(id,status)=>[id,status];
+  assert.deepEqual(await q.pollJob({},'mock',{id:'job',provider_job_id:'video-1'}),['job','failed']);
+});

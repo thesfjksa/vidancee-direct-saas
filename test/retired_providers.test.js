@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {RETIRED_PROVIDERS,ACTIVE_PROVIDERS,retiredAdminRoute,retiredPublicRoute,safelyUnsent,refundRetiredQueued,activeProviderPatch,activeAdminSettings}=require('../src/retired_providers');
 const {visibleProviderAccess,validateVisibilityPatch}=require('../src/provider_visibility');
 test('all retired providers are excluded even by explicit grants and remain separate from retained providers',()=>{
-  assert.equal(RETIRED_PROVIDERS.length,11);assert.equal(ACTIVE_PROVIDERS.length,8);assert.ok(ACTIVE_PROVIDERS.includes('lumenon'));
+  assert.equal(RETIRED_PROVIDERS.length,11);assert.equal(ACTIVE_PROVIDERS.length,9);assert.ok(ACTIVE_PROVIDERS.includes('lumenon'));
   for(const key of RETIRED_PROVIDERS){
     assert.equal(visibleProviderAccess({[key]:2},{[key]:true})[key],false);
     assert.throws(()=>validateVisibilityPatch({[key]:true}),{statusCode:400});
