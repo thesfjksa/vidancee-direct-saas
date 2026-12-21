@@ -67,3 +67,25 @@ test('documented insufficient quota response is preserved and classified without
   });
   assert.equal(calls.length,1);
 });
+
+test('new discounted routes use priced account options and model-specific inputs',async t=>{
+  const s={lumenonEnabled:true,lumenonApiKey:'new-options-test',lumenonUsdPerCredit:0.03};
+  const ids=['dance_2_6','dance_2_6_flash','klingx_4_5'];
+  t.mock.method(global,'fetch',async()=>Response.json({options:ids.map(model=>({
+    model,duration:5,resolution:'480p',in_stock:true,price:200
+  }))}));
+  const {video}=await catalog(s);
+  assert.equal(video.length,3);
+  for(const item of video){
+    const {model,quote:priced}=await quote(s,{model:item.id,prompt:'A sunrise'});
+    assert.equal(item.id,'dance_video_'+model.providerModelId);
+    assert.equal(priced.cost,404);
+    assert.equal(item.capabilities.audio.supported,false);
+    assert.equal(item.capabilities.video.supported,false);
+    assert.equal(item.capabilities.image.supported,model.providerModelId==='klingx_4_5');
+  }
+  const kling=video.find(v=>v.id.endsWith('klingx_4_5'));
+  assert.deepEqual(kling.capabilities.image.roles,['start_image','end_image']);
+  assert.equal(kling.aspectRatios.includes('auto'),false);
+  await assert.rejects(quote(s,{model:kling.id,referenceOrder:[{role:'image_references'}]}),/start frame/);
+});
