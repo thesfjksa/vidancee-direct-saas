@@ -147,26 +147,8 @@ class GenerationWorker {
     this.stopped = false;
     this.vercelQueue.start();
     this.api888Queue.start();
+    // Drain image orders accepted before the OpenPix-only change.
     this.falImageQueue.start();
-    const {falCatalogStatus,queueFalCatalogSync,runFalCatalogSync}=require('./fal_catalog_jobs.js');
-    const queueDailyCatalog=async()=>{
-      try{
-        const last=await falCatalogStatus();
-        if(Date.now()-(Date.parse(last.requestedAt)||0)>=24*60*60*1000 && (await getProviderSettings()).falApiKey){
-          await queueFalCatalogSync();
-        }
-      }catch(error){console.error('[worker] fal.ai catalog schedule failed:',error.message);}
-    };
-    const pollCatalog=async()=>{
-      try{await runFalCatalogSync();}
-      catch(error){console.error('[worker] fal.ai catalog queue failed:',error.message);}
-      finally{if(!this.stopped)this.falCatalogPollTimer=setTimeout(pollCatalog,3000).unref();}
-    };
-    this.falCatalogPollTimer=setTimeout(pollCatalog,1000).unref();
-    this.falSyncTimer=setTimeout(()=>{
-      void queueDailyCatalog();
-      this.falSyncInterval=setInterval(queueDailyCatalog,24*60*60*1000).unref();
-    },60000).unref();
     // Once per start: re-fetch recent 888API videos that were saved incomplete.
     setTimeout(()=>Promise.resolve().then(()=>this.api888Queue.repairIncompleteVideos(getPool())).catch(()=>{}),30000).unref?.();
     this.argoLinkQueue.start();
@@ -196,7 +178,6 @@ class GenerationWorker {
     this.vercelQueue.stop();
     this.api888Queue.stop();
     this.falImageQueue.stop();
-    clearTimeout(this.falSyncTimer);clearInterval(this.falSyncInterval);clearTimeout(this.falCatalogPollTimer);
     this.argoLinkQueue.stop();
     this.higgsfieldQueue.stop();
     this.sluiceQueue.stop();

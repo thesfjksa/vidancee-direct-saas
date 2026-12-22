@@ -5,7 +5,7 @@ const {mediaModels}=require('../src/vercel_models.js');
 const source=require('../src/provider/vercel_catalog.json');
 const {describeFalImageModel}=require('../src/fal_images.js');
 
-test('retired Gateway routes reject new jobs, historical playback works, and retained fal.ai still quotes and reserves',async t=>{
+test('Only OpenPix images can be listed, quoted and reserved, while historical playback remains available',async t=>{
   process.env.PORT='0';process.env.HOST='127.0.0.1';process.env.WORKER_ENABLED='false';process.env.ADMIN_TOKEN='admin-test-only';process.env.WORKER_WAKE_URL='';
   process.env.APP_URL='https://studio.example.com';
   const users=new Map([1,2].map(id=>[id,{id,email:'user'+id+'@example.com',credits:50000,status:'active',plan_code:'pro',role:'user'}]));
@@ -123,16 +123,31 @@ test('retired Gateway routes reject new jobs, historical playback works, and ret
   assert.equal(transactions.length,0);
   const falSettings=await request('/admin/provider-settings',{admin:true,method:'POST',body:{falApiKey:'fal-test-only',falEnabled:true}});
   assert.equal(falSettings.status,200);
-  const falCatalog=(await request('/api/config')).data.imagePricing;
-  const editConfig=falCatalog.find(m=>m.id===falEdit.publicModelId);
-  assert.equal(editConfig.capabilities.image.supported,true);
-  assert.equal(editConfig.capabilities.image.min,1);
-  const editInput={model:falEdit.publicModelId,prompt:'Change the background',aspectRatio:'16:9'};
+  assert.deepEqual((await request('/api/config')).data.imagePricing,[]);
+  assert.equal((await request('/admin/fal/images/sync',{method:'POST',admin:true,body:{background:true}})).status,410);
+  for(const model of [falEdit.publicModelId,falGpt.publicModelId,'api888_gpt_image_2_1k','gpt_image_2_studio']){
+    const body={model,prompt:'A mountain',aspectRatio:'1:1',mediaType:'image'};
+    assert.equal((await request('/api/model-cost',{method:'POST',body})).status,403);
+    assert.equal((await request('/api/image-generations',{method:'POST',body})).status,503);
+  }
+  assert.equal(transactions.length,0);
+  const {groups,catalog}=require('../src/openpix_images');
+  const key='mock-image-key',group=groups.gpt,id='gpt-image-2';
+  const [r]=catalog({success:true,data:[{model_name:id,enable_groups:[group],group_model_prices:{[group]:0.008}}],
+    image_routing:{[id]:{[group]:[{qualities:['high']}]}}},
+    {[group]:{ids:new Set([id]),fingerprint:require('node:crypto').createHash('sha256').update(key).digest('hex')}},0.14);
+  modelRows.push({id:6,provider:'openpix',provider_model_id:id,public_model_id:r.publicModelId,
+    label:r.label,media_type:'image',options_json:JSON.stringify(r.options),enabled:1,available:1});
+  const savedKeys=await request('/admin/provider-settings',{admin:true,method:'POST',body:{
+    openpixEnabled:true,openpixImageKeys:{gpt:key},openpixUsdPerCredit:0.14}});
+  assert.equal(savedKeys.status,200);
+  assert.doesNotMatch(JSON.stringify(savedKeys),/mock-image-key/);
+  const studio=(await request('/api/config')).data;
+  assert.deepEqual(studio.imagePricing.map(m=>m.id),[r.publicModelId]);
+  assert.deepEqual(studio.imagePricing[0].qualities,['high']);
+  const editInput={model:r.publicModelId,prompt:'Change the background',aspectRatio:'16:9',quality:'low'};
   const editQuote=await request('/api/model-cost',{method:'POST',body:{...editInput,mediaType:'image'}});
   assert.equal(editQuote.status,200);
-  assert.equal((await request('/api/image-generations',{method:'POST',body:editInput})).status,400);
-  assert.equal(transactions.length,0);
-
   const form=new FormData();
   for(const [key,value] of Object.entries(editInput))form.append(key,value);
   const refBytes=Buffer.from('89504e470d0a1a0a','hex');
@@ -143,33 +158,12 @@ test('retired Gateway routes reject new jobs, historical playback works, and ret
   assert.equal(savedEdit.mode,'reference-to-image');
   assert.equal(savedEdit.credits_cost,editQuote.data.cost);
   assert.equal(transactions.length,1);
-  const {FalImageQueue}=require('../src/fal_image_queue.js');
-  const [reference]=await new FalImageQueue().references(db,jobs.get(savedEdit.id));
+  assert.equal(jobs.get(savedEdit.id).provider,'openpix');
+  assert.equal(jobs.get(savedEdit.id).image_quality,'high');
+  const {OpenPixQueue}=require('../src/openpix_queue.js');
+  const [reference]=await new OpenPixQueue().references(db,jobs.get(savedEdit.id));
   const url=new URL(reference.url);
   const refResponse=await fetch(origin+url.pathname+url.search);
   assert.equal(refResponse.status,200);
   assert.deepEqual(Buffer.from(await refResponse.arrayBuffer()),refBytes);
-
-  const gptConfig=falCatalog.find(m=>m.id===falGpt.publicModelId);
-  assert.equal(gptConfig.referencePricing,true);
-  assert.equal(gptConfig.capabilities.image.min,0);
-  const gptInput={model:falGpt.publicModelId,prompt:'Keep the subject',quality:'high',aspectRatio:'1:1'};
-  const textPrice=gptConfig.costTable['1:1|high|'];
-  const editPrice=gptConfig.costTable['1:1|high||reference'];
-  assert.ok(editPrice>textPrice);
-  assert.ok(gptConfig.costEstimates.includes('1:1|high||reference'));
-  const gptQuote=await request('/api/model-cost',{method:'POST',body:{...gptInput,mediaType:'image',previewHasReferences:true}});
-  assert.equal(gptQuote.data.cost,editPrice);
-  assert.equal(gptQuote.data.isEstimate,true);
-  const gptText=await request('/api/image-generations',{method:'POST',body:{...gptInput,previewHasReferences:true}});
-  assert.equal(gptText.data.generation.credits_cost,textPrice);
-  const gptForm=new FormData();
-  for(const [key,value] of Object.entries(gptInput))gptForm.append(key,value);
-  gptForm.append('images',new Blob([refBytes],{type:'image/png'}),'reference.png');
-  const gptResponse=await fetch(origin+'/api/image-generations',{method:'POST',headers:{'x-test-user':'1'},body:gptForm});
-  assert.equal(gptResponse.status,201);
-  const savedGpt=(await gptResponse.json()).generation;
-  assert.equal(savedGpt.credits_cost,editPrice);
-  assert.equal(jobs.get(savedGpt.id).provider_cost_unit,'usd-estimate');
-  assert.equal(JSON.parse(jobs.get(savedGpt.id).generation_options).model.falImage.edit.endpoint,gptEditId);
 });
