@@ -52,3 +52,19 @@ test('Muse polls existing receipts and handles failed tasks',async t=>{
   q.refund=async(id,status)=>[id,status];
   assert.deepEqual(await q.pollJob({},'mock',{id:'job',provider_job_id:'video-1'}),['job','failed']);
 });
+for(const fallback of [false,true])test('Muse recovers a processing job via '+(fallback?'content redirect':'direct link'),async t=>{
+  const q=new OairegboxQueue(),calls=[];
+  const base='https://api.oairegbox.cc/v1/videos/task_123',link='https://muse.ai/files/test.mp4';
+  const mp4=Buffer.from('0000000866747970000000086d6f6f76000000086d646174','hex');
+  t.mock.method(global,'fetch',async(url,init)=>{
+    calls.push([url,init.method,init.headers.Authorization]);
+    if(url===base)return Response.json(fallback?{data:{status:'SUCCESS',video_url:link}}:{status:'completed',video_url:link});
+    if(url===link&&fallback)return new Response(null,{status:403});
+    if(url===base+'/content')return Response.redirect(link+'?fresh');
+    return new Response(mp4);
+  });
+  q.complete=async(db,job,out)=>[job.id,out.size];
+  assert.deepEqual(await q.pollJob({},'mock',{id:'existing',provider_job_id:'task_123',status:'processing'}),['existing',mp4.length]);
+  assert.deepEqual(calls,[[base,'GET','Bearer mock'],[link,'GET',undefined],
+    ...(fallback?[[base+'/content','GET','Bearer mock'],[link+'?fresh','GET',undefined]]:[])]);
+});

@@ -88,3 +88,24 @@ test('MJ returns all four native images on one lossless canvas',async()=>{
   const meta=await sharp(result.data).metadata();
   assert.deepEqual([meta.width,meta.height,meta.format],[16,20,'png']);
 });
+test('one auto key covers authorized images and videos, retaining existing overrides',async()=>{
+  const {VIDEO_GROUP}=require('../src/openpix_catalog');
+  const feed=fixture(),id='kling-v4.0-flash';
+  feed.group_ratio={[VIDEO_GROUP]:1};
+  feed.data.push({model_name:id,enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],quota_type:1,model_price:.08});
+  const fetchImpl=async(url,init)=>{
+    if(url.endsWith('/api/pricing'))return Response.json(feed);
+    const image=url.endsWith('/v1/images/models');
+    return Response.json({data:(image?ids:[id]).map(id=>({id}))});
+  };
+  const s={openpixUniversalKey:'mock-universal',openpixUsdPerCredit:.14};
+  const c=new OpenPixClient(s,{fetchImpl}),rows=await c.models();
+  assert.equal(rows.length,30);
+  assert.ok(rows.every(r=>c.key(r.options.openpix)===s.openpixUniversalKey));
+  assert.ok(!JSON.stringify(rows).includes(s.openpixUniversalKey));
+  const op=rows.find(r=>r.mediaType==='image').options.openpix;
+  assert.equal((await c.imageModels(op.group,op.credential)).length,29);
+  const both=new OpenPixClient({...s,openpixVideoKey:'specific'},{fetchImpl});
+  assert.equal(both.key((await both.models({videoOnly:true}))[0].options.openpix),'specific');
+  assert.equal(both.key(op),s.openpixUniversalKey);
+});

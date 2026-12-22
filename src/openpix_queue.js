@@ -16,7 +16,7 @@ class OpenPixQueue extends VercelQueue{
     this.concurrency=Math.min(10,this.concurrencyCeiling);
     this.cooldownUntil=0;this.nextIncreaseAt=0;this.catalogRead=null;
   }
-  apiKey(s){return Object.keys(s.openpixImageKeys||{}).length||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey?createHash('sha256').update(JSON.stringify([s.openpixImageKeys,s.openpixVideoKey,s.openpixSeedanceKey,s.openpixDiscountKey,s.openpixUsdPerCredit])).digest('hex'):'';}
+  apiKey(s){return Object.keys(s.openpixImageKeys||{}).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey?createHash('sha256').update(JSON.stringify([s.openpixImageKeys,s.openpixUniversalKey,s.openpixVideoKey,s.openpixSeedanceKey,s.openpixDiscountKey,s.openpixUsdPerCredit])).digest('hex'):'';}
   sourceEnabled(s){return !!(s.openpixEnabled&&s.openpixUsdPerCredit>0);}
   // Grow with accepted traffic; back off on real provider throttling. The
   // ceiling is an operator setting, not a published upstream limit.
