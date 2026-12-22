@@ -2713,7 +2713,7 @@ async function updateImageCost(){
       aspectRatio:$('imageRatio').value,
       quality:quality||undefined,
       imageSize:imageSize||undefined,
-      ...(previewHasReferences?{previewHasReferences}:{}),
+      ...(previewHasReferences?{previewHasReferences,previewImageCount:imageReferenceItems.length}:{}),
     });
     if(seq===imageCostRequestSeq){$('imageCost').textContent=Number(d.cost);$('imagePriceNote').classList.toggle('hide',!d.isEstimate);}
   }catch(e){

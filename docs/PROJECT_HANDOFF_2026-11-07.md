@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 22 December 2026 — OpenPix Image Studio
+
+Added the 29 image IDs in the public price feed. Admin → Provider → OpenPix → Image group keys accepts separate encrypted credentials. Save matching keys, verify the quota conversion, enable the provider and check/import the catalog. Customer visibility requires account access and a quote. The worker checks price and access again before submitting. GPT Image requests High, MJ requests quality 2 and delivers a lossless four-image sheet, Grok 2 uses its highest published tier of medium. Other models use their native controls. Grok reference fees use the published 2K price schedule and need review if rates change.
+
+Verified the public feed with simulated entitlements and 80 focused tests. Normal deployment follows merge. Production keys, group access and live paid outputs remain unverified.
+
 ## 22 December 2026 — Muse 2
 
 Video Studio → Discounted Models now includes Muse 2 when enabled in Admin → Provider → Oairegbox. Pin muse-video-2.0@ID82610 to ¥0.03 per output second. Check the public feed again before dispatch. Supports 720p at 4–30 seconds, six ratios, frames or multimodal references. Review ambiguous receipts without replaying paid requests.

@@ -219,12 +219,16 @@
 </div>
 <div class="card provider-source-card" data-provider-source="openpix" hidden>
   <div class="provider-model-visibility"><label><input id="modelsVisible-openpix" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-openpix').disabled=false"> Show models to all customers by default</label><button id="saveModelsVisible-openpix" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('openpix')">Save visibility</button><span id="modelsVisibleMsg-openpix" role="status"></span></div>
-  <div class="source-head"><h3>Video Studio · OpenPix</h3><label class="source-switch"><input id="openpixEnabled" type="checkbox" aria-label="Enable OpenPix" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
+  <div class="source-head"><h3>Image &amp; Video Studio · OpenPix</h3><label class="source-switch"><input id="openpixEnabled" type="checkbox" aria-label="Enable OpenPix" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
   <div id="openpixEnabledText" class="source-state"></div>
-  <p>Save separate keys from the Video, Seedance Video and Seedance Discount groups. Import performs read-only model access and pricing checks. No video is generated.</p>
+  <p>Save the keys for the groups you use. Import checks model access and pricing without generating images or videos.</p>
   <div class="field"><label for="openpixVideoKey">Video group key (视频分组)</label><input id="openpixVideoKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixSeedanceKey">Seedance video group key (seedance视频分组)</label><input id="openpixSeedanceKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixDiscountKey">Seedance discount group key (seedance视频特惠分组（随时死）)</label><input id="openpixDiscountKey" type="password" autocomplete="new-password"><p class="muted">Unstable route; may be withdrawn without notice.</p></div>
+  <details><summary>Image group keys</summary>
+    <p class="muted">Use the matching group key for each image family. Blank fields keep saved keys. Save changes, then check and import the catalog. GPT Image uses High.</p>
+    <div id="openpixImageKeys"></div>
+  </details>
   <div class="field"><label for="openpixUsdPerCredit">Actual USD paid per provider quota credit</label><input id="openpixUsdPerCredit" type="number" min="0" step="any"></div>
   <div id="openpixSecretStatus" class="muted"></div>
   <button class="secondary" onclick="syncOpenPix(this)">Check and import catalog</button>
@@ -1582,6 +1586,9 @@ async function loadProviderSettings(){try{
   $('oairegboxSecretStatus').textContent=s.oairegbox?.configured?'Saved key: configured':'Saved key: not configured';
   $('lumenonSecretStatus').textContent=s.lumenon?.configured?'Saved key: configured':'Saved key: not configured';
   $('openpixEnabled').checked=s.openpix?.enabled===true;
+  $('openpixImageKeys').innerHTML=Object.entries(s.openpix?.imageGroups||{}).map(([id,group])=>
+    '<div class="field"><label>'+esc(id.toUpperCase())+' · '+esc(group)+'<input type="password" autocomplete="new-password" data-image-key="'+esc(id)+'" placeholder="'+
+    (s.openpix.configuredGroups?.includes(group)?'Saved':'Not configured')+'"></label></div>').join('');
   $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';
   $('openpixUsdPerCredit').value=s.openpix?.usdPerCredit||0;
   $('openpixSecretStatus').textContent=(s.openpix?.configured?'Saved key: configured':'Saved key: not configured')+' · Discount key: '+(s.openpix?.discountKeyConfigured?'configured':'not configured');
@@ -1613,6 +1620,7 @@ async function saveProviderSettings(){
     vgenvBaseUrl:$('vgenvBaseUrl').value.trim(),vgenvApiKey:$('vgenvApiKey').value.trim(),clearVgenvApiKey:$('clearVgenvApiKey').checked,vgenvMaxInflight:Number($('vgenvInflight').value),
     api888Enabled:$('api888Enabled').checked,api888MaxInflight:Number($('api888Inflight').value),api888ApiKey:$('api888ApiKey').value.trim(),clearApi888ApiKey:$('clearApi888ApiKey').checked,
     oairegboxEnabled:$('oairegboxEnabled').checked,oairegboxApiKey:$('oairegboxApiKey').value.trim(),lumenonEnabled:$('lumenonEnabled').checked,lumenonApiKey:$('lumenonApiKey').value.trim(),lumenonUsdPerCredit:Number($('lumenonUsdPerCredit').value),
+    openpixImageKeys:Object.fromEntries([...$('openpixImageKeys').querySelectorAll('[data-image-key]')].map(el=>[el.dataset.imageKey,el.value.trim()])),
     openpixEnabled:$('openpixEnabled').checked,openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
     vidanceeEnabled:$('vidanceeEnabled').checked,vidanceeEmail:$('vidanceeEmail').value.trim(),clearVidanceeEmail:$('clearVidanceeApiKey').checked,vidanceePassword:$('vidanceePassword').value,clearVidanceePassword:$('clearVidanceePassword').checked,vidanceeMaxInflight:Number($('vidanceeInflight').value),
     falEnabled:$('falEnabled').checked,clearFalApiKey:$('clearFalApiKey').checked,falMaxInflight:Number($('falInflight').value),falCustomerCreditsPerUsd:Number($('falCreditsPerUsd').value),

@@ -5,6 +5,7 @@ const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const {redact}=require('../activity_log');
 const {backendPaymentFailure}=require('../provider_errors');
+const images=require('../openpix_images');
 const fingerprint=key=>createHash('sha256').update(key).digest('hex');
 const safeId=id=>{if(!/^[a-zA-Z0-9_-]{1,191}$/.test(String(id)))throw Error('Invalid task ID');return id;};
 // Recognize explicit prompt-length errors only; never expose raw provider text or secrets.
@@ -66,7 +67,7 @@ function paymentReceiptRejected(payload,httpStatus=null){
 }
 
 class OpenPixClient{
-  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey,[DISCOUNT_GROUP]:settings.openpixDiscountKey};}
+  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={...settings.openpixImageKeys,[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey,[DISCOUNT_GROUP]:settings.openpixDiscountKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
@@ -85,15 +86,24 @@ class OpenPixClient{
     return response;
   }
   async json(path,key,body){return JSON.parse((await readBounded(await this.request(path,key,body),8*1024*1024)).toString('utf8'));}
-  async models(){
+  async imageModels(group){
+    const key=this.keys[group];
+    if(!key||!Object.values(images.groups).includes(group))return [];
+    const [pricing,result]=await Promise.all([this.json('/api/pricing'),this.json('/v1/images/models',key)]);
+    return images.catalog(pricing,{[group]:{ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)}},this.settings.openpixUsdPerCredit);
+  }
+  async models({videoOnly=false}={}){
     const pricing=await this.json('/api/pricing'),accounts={};
     await Promise.all(Object.entries(this.keys).filter(([,key])=>key).map(async([group,key])=>{
       let result;
-      try{result=await this.json('/v1/models',key);}catch(error){if(group===DISCOUNT_GROUP&&[401,403].includes(error.providerStatus))return;throw error;}
+      const image=Object.values(images.groups).includes(group);
+      if(videoOnly&&image)return;
+      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((image||group===DISCOUNT_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
       if(!Array.isArray(result.data))throw Error('Invalid account model catalog');
       accounts[group]={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
     }));
-    return mediaModels(pricing,accounts,this.settings.openpixUsdPerCredit);
+    return [...mediaModels(pricing,accounts,this.settings.openpixUsdPerCredit),
+      ...images.catalog(pricing,accounts,this.settings.openpixUsdPerCredit)];
   }
   key(model){const key=this.keys[model.group];return key&&fingerprint(key)===model.credential?key:null;}
   async submit(requestId,model,options,refs,key){

@@ -239,9 +239,10 @@ class VercelQueue {
   pollStatusesSql(){return "status IN ('submitted','processing')";}
   isPollableStatus(status){return ['submitted','processing'].includes(status);}
   pollableSql(){return "";}
+  pollMediaSql(){return "media_type='video'";}
   async pollVideos(db,client) {
     const limit=Math.min(this.pollBatchSize(),Math.max(0,12-this.pollTasks.size));if(!limit)return;
-    const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND media_type='video'
+    const [jobs]=await db.query(`SELECT * FROM generations WHERE provider='${this.provider}' AND ${this.pollMediaSql()}
       AND ${this.pollStatusesSql()} AND refunded_at IS NULL ${this.pollableSql()} ORDER BY updated_at ASC LIMIT ${limit}`);
     for(const job of jobs) {
       if(this.tasks.has(job.id))continue;
@@ -251,7 +252,7 @@ class VercelQueue {
       runVideoPoll(db,()=>this.exclusive(db,job,async fresh=>{
         const stamp=fresh.submitted_at||fresh.created_at;
         const age=Date.now()-(stamp instanceof Date?stamp.getTime():Date.parse(String(stamp).replace(' ','T')+'Z'));
-        if(age>this.timeoutFor(fresh))return this.refund(fresh.id,'failed','Video generation timed out. Credits were refunded.',null);
+        if(age>this.timeoutFor(fresh))return this.refund(fresh.id,'failed',(fresh.media_type==='image'?'Image':'Video')+' generation timed out. Credits were refunded.',null);
         try{await this.pollJob(db,client,fresh);}
         catch(error){
           this.recordPollError(fresh,error);

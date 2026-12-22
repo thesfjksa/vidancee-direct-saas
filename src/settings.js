@@ -8,6 +8,7 @@ const { DEFAULT_VERCEL_CREDITS_PER_USD } = require('./vercel_models.js');
 const { CREDITS_PER_USD, CREDITS_PER_CNY } = require('./billing.js');
 const { LONG_AI_CUSTOMER_CREDITS_PER_USD } = require('./longai_models.js');
 
+const imageGroups=require('./openpix_images').groups;
 const DEFAULTS = {
   vercel_api_key: '',
   vercel_enabled: 'true',
@@ -236,6 +237,7 @@ async function getProviderSettings(db = getPool()) {
     lumenonApiKey:String(read('lumenon_api_key')||'').trim(),
     lumenonEnabled:asBool(read('lumenon_enabled')),
     lumenonUsdPerCredit:Number(read('lumenon_usd_per_credit')||0),
+    openpixImageKeys:Object.fromEntries(Object.entries(imageGroups).map(([id,group])=>[group,String(read('openpix_image_'+id+'_key')||'').trim()]).filter(([,v])=>v)),
     openpixVideoKey: String(read('openpix_video_key')||'').trim(),
     openpixSeedanceKey: String(read('openpix_seedance_key')||'').trim(),
     openpixDiscountKey: String(read('openpix_discount_key')||'').trim(),
@@ -315,7 +317,7 @@ async function getAdminProviderSettings() {
     omnibiu: {enabled:s.omnibiuEnabled,configured:!!s.omnibiuApiKey,active:!!(s.omnibiuEnabled&&s.omnibiuApiKey),creditsPerUsd:CREDITS_PER_USD},
     oairegbox:{enabled:s.oairegboxEnabled,configured:Boolean(s.oairegboxApiKey),active:Boolean(s.oairegboxEnabled&&s.oairegboxApiKey)},
     lumenon:{enabled:s.lumenonEnabled,configured:Boolean(s.lumenonApiKey),active:Boolean(s.lumenonEnabled&&s.lumenonApiKey&&s.lumenonUsdPerCredit>0),usdPerCredit:s.lumenonUsdPerCredit},
-    openpix: {enabled:s.openpixEnabled,configured:!!(s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey),active:!!(s.openpixEnabled&&(s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,discountKeyConfigured:!!s.openpixDiscountKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
+    openpix: {imageGroups,configuredGroups:Object.keys(s.openpixImageKeys),enabled:s.openpixEnabled,configured:!!(Object.keys(s.openpixImageKeys).length||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey),active:!!(s.openpixEnabled&&(Object.keys(s.openpixImageKeys).length||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,discountKeyConfigured:!!s.openpixDiscountKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
     huiqu: {
       baseUrl: require('./huiqu_models.js').BASE_URL,
       apiKeyConfigured: Boolean(s.huiquApiKey), configured: require('./huiqu_credentials').credentials(s,{activeOnly:true}).length>0,
@@ -469,6 +471,14 @@ async function updateProviderSettings(input = {}) {
   for(const [field,key] of [['oairegboxApiKey','oairegbox_api_key'],['lumenonApiKey','lumenon_api_key'],['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key'],['openpixDiscountKey','openpix_discount_key']]){
     if(Object.hasOwn(input,field)&&(typeof input[field]!=='string'||input[field].length>512||/\s/.test(input[field].trim())))throw Object.assign(Error('Invalid video API key'),{statusCode:400});
     if(input[field]?.trim())await put(key,input[field].trim(),true);
+  }
+  if(input.openpixImageKeys){
+    for(const id of Object.keys(imageGroups)){
+      const value=input.openpixImageKeys[id];
+      if(value===undefined||value==='')continue;
+      if(typeof value!=='string'||value.length>512||/\s/.test(value.trim()))throw Object.assign(Error('Invalid image group key.'),{statusCode:400});
+      if(value.trim())await put('openpix_image_'+id+'_key',value.trim(),true);
+    }
   }
   if(Object.hasOwn(input,'openpixUsdPerCredit')){
     const n=Number(input.openpixUsdPerCredit);
