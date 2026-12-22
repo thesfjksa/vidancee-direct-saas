@@ -19,7 +19,7 @@ async function saveReceipt(queue,db,job,response){
 async function submit(queue,db,job,client){
   const o=savedOptions(job),saved=await queue.getModel('openpix',job.model,'image');
   if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==o.model.openpix.credential)throw Error('Image model access changed.');
-  const row=(await client.imageModels(saved.openpix.group)).find(m=>m.publicModelId===job.model);
+  const row=(await client.imageModels(saved.openpix.group,saved.openpix.credential)).find(m=>m.publicModelId===job.model);
   if(!row||row.providerModelId!==o.model.providerModelId)throw Error('Image model unavailable.');
   const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'image'};
   const refs=await queue.references(db,job);

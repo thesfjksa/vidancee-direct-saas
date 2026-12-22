@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 22 December 2026 — Muse retrieval and OpenPix universal key
+
+The worker downloads Muse results from completion links and falls back to authenticated content on the existing task. No repeat POST. OpenPix accepts a single encrypted auto key for verified images and videos, retaining group overrides. Auto image quotes budget for the highest verified candidate rate. Targeted Muse, OpenPix and route tests passed locally with mocked providers. Deployment pending CI and merge. Verify worker pickup of the existing processing task and save the auto key in Admin → Provider → OpenPix before checking the imported counts. No production credentials or paid requests used.
+
 ## 22 December 2026 — Kling Flash refund recovery
 
 OpenPix video submissions and receipt checks now settle final rejections such as invalid_spec when billing confirms refunded or not_charged and there is no task. The worker rechecks existing review jobs. The transaction guards against duplicate refunds and late task IDs. All 31 OpenPix tests passed locally including a reproduction of the held credits. Deployment pending merge. Verify the worker restart and ledger entry after deployment.

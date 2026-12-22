@@ -104,8 +104,20 @@ class OpenPixClient{
     return response;
   }
   async json(path,key,body){return JSON.parse((await readBounded(await this.request(path,key,body),8*1024*1024)).toString('utf8'));}
-  async imageModels(group){
-    const key=this.keys[group];
+  async universalModels(pricing,image){
+    const key=this.settings.openpixUniversalKey;
+    if(!key)return [];
+    const result=await this.json(image?'/v1/images/models':'/v1/models',key);
+    if(!Array.isArray(result.data))throw Error('Invalid universal model catalog');
+    const account={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
+    const groups=image?Object.values(images.groups):[VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP];
+    const accounts=Object.fromEntries(groups.map(group=>[group,account]));
+    const usd=this.settings.openpixUsdPerCredit;
+    return image?images.catalog(pricing,accounts,usd,{auto:true}):mediaModels(pricing,accounts,usd);
+  }
+  async imageModels(group,credential){
+    const key=credential?this.key({group,credential}):this.keys[group];
+    if(key&&key===this.settings.openpixUniversalKey)return this.universalModels(await this.json('/api/pricing'),true);
     if(!key||!Object.values(images.groups).includes(group))return [];
     const [pricing,result]=await Promise.all([this.json('/api/pricing'),this.json('/v1/images/models',key)]);
     return images.catalog(pricing,{[group]:{ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)}},this.settings.openpixUsdPerCredit);
@@ -116,14 +128,25 @@ class OpenPixClient{
       let result;
       const image=Object.values(images.groups).includes(group);
       if(videoOnly&&image)return;
-      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((image||group===DISCOUNT_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
+      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((this.settings.openpixUniversalKey||image||group===DISCOUNT_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
       if(!Array.isArray(result.data))throw Error('Invalid account model catalog');
       accounts[group]={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
     }));
-    return [...mediaModels(pricing,accounts,this.settings.openpixUsdPerCredit),
-      ...images.catalog(pricing,accounts,this.settings.openpixUsdPerCredit)];
+    const usd=this.settings.openpixUsdPerCredit;
+    const videos=mediaModels(pricing,accounts,usd),photos=images.catalog(pricing,accounts,usd);
+    if(!this.settings.openpixUniversalKey)return [...videos,...photos];
+    const [autoVideos,autoImages]=await Promise.all([
+      this.universalModels(pricing,false),videoOnly?[]:this.universalModels(pricing,true)
+    ]);
+    const merged=new Map([...autoVideos,...autoImages].map(m=>[m.publicModelId,m]));
+    for(const row of [...videos,...photos]){
+      if(row.options.openpix.accessible||row.mediaType==='image'||!merged.has(row.publicModelId))merged.set(row.publicModelId,row);
+    }
+    return [...merged.values()];
   }
-  key(model){const key=this.keys[model.group];return key&&fingerprint(key)===model.credential?key:null;}
+  key(model){
+    return [this.keys[model.group],this.settings.openpixUniversalKey].find(key=>key&&fingerprint(key)===model.credential)||null;
+  }
   async submit(requestId,model,options,refs,key){
     const media=buildMedia(model,options.duration,refs);
     return this.json('/v2/videos/requests/'+safeId(requestId),key,{model:model.providerModelId,prompt:options.prompt,duration:options.duration,resolution:options.resolution,aspect_ratio:options.aspectRatio,...(media.length?{media}:{})});

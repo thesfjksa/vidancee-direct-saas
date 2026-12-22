@@ -33,7 +33,7 @@ function units(row,group,type){
   const prices=row.group_quality_prices?.[group];
   return Number(prices?.high??prices?.default??row.group_model_prices?.[group]);
 }
-function catalog(feed,accounts,usdPerCredit){
+function catalog(feed,accounts,usdPerCredit,{auto=false}={}){
   if(feed?.success!==true||!Array.isArray(feed.data))throw Error('Image catalog unavailable.');
   const rows=[];
   for(const row of feed.data){
@@ -45,7 +45,8 @@ function catalog(feed,accounts,usdPerCredit){
       if(type==='gpt'&&!feed.image_routing?.[id]?.[group]?.some(r=>r.qualities?.includes('high')))return [];
       return [{group,rate,credential:account.fingerprint}];
     }).sort((a,b)=>a.rate-b.rate);
-    const route=candidates[0];
+    // Auto routing may retry another group. Budget for the highest verified rate.
+    const route=auto?candidates.at(-1):candidates[0];
     if(!route)continue;
     const fixed=/-([24])k$/.exec(id);
     const sizes=fixed?[fixed[1]+'K']:type==='mj'?['1K']:['seedream','kolors','grok'].includes(type)?['2K']:['1K','2K','4K'];

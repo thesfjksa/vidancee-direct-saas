@@ -1672,7 +1672,7 @@ const server=http.createServer(async (req,res)=>{
           providerSettings.vgenv.active ||
           providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
-        imageGenerationReady=Boolean(providerSettings.openpix?.active&&providerSettings.openpix.configuredGroups?.length);
+        imageGenerationReady=Boolean(providerSettings.openpix?.active&&(providerSettings.openpix.universalKeyConfigured||providerSettings.openpix.configuredGroups?.length));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
       }
       return sendJson(res,200,{
@@ -2620,7 +2620,8 @@ const server=http.createServer(async (req,res)=>{
       if(req.method==='POST'&&['/admin/openpix/check','/admin/openpix/sync'].includes(routePath)){
         requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models();
         const stored=await syncProviderModels('openpix',models);
-        return sendJson(res,200,{ok:true,total:models.length,ready:stored.filter(m=>m.ready&&m.enabled&&m.available).length});
+        const ready=stored.filter(m=>m.ready&&m.enabled&&m.available);
+        return sendJson(res,200,{ok:true,total:models.length,ready:ready.length,images:ready.filter(m=>m.mediaType==='image').length});
       }
       if(req.method==='POST'&&['/admin/huiqu/check','/admin/huiqu/sync'].includes(routePath)){
         requireDatabase();
@@ -3110,7 +3111,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.falApiKey?{falApiKey:'[REDACTED]'}:{}),...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.falApiKey?{falApiKey:'[REDACTED]'}:{}),...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixUniversalKey?{openpixUniversalKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){

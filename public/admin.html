@@ -221,7 +221,8 @@
   <div class="provider-model-visibility"><label><input id="modelsVisible-openpix" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-openpix').disabled=false"> Show models to all customers by default</label><button id="saveModelsVisible-openpix" class="secondary" type="button" disabled onclick="saveProviderModelVisibility('openpix')">Save visibility</button><span id="modelsVisibleMsg-openpix" role="status"></span></div>
   <div class="source-head"><h3>Image &amp; Video Studio · OpenPix</h3><label class="source-switch"><input id="openpixEnabled" type="checkbox" aria-label="Enable OpenPix" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
   <div id="openpixEnabledText" class="source-state"></div>
-  <p>Save the keys for the groups you use. Import checks model access and pricing without generating images or videos.</p>
+  <p>Use one auto-routing key for all supported image and video models enabled by your OpenPix groups. Individual group keys are optional and take priority. Blank fields keep saved keys. Import checks model access and pricing without generating images or videos.</p>
+  <div class="field"><label for="openpixUniversalKey">Universal API key · Images and videos (auto)</label><input id="openpixUniversalKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixVideoKey">Video group key (视频分组)</label><input id="openpixVideoKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixSeedanceKey">Seedance video group key (seedance视频分组)</label><input id="openpixSeedanceKey" type="password" autocomplete="new-password"></div>
   <div class="field"><label for="openpixDiscountKey">Seedance discount group key (seedance视频特惠分组（随时死）)</label><input id="openpixDiscountKey" type="password" autocomplete="new-password"><p class="muted">Unstable route; may be withdrawn without notice.</p></div>
@@ -1496,7 +1497,14 @@ async function loadOpenPixModels(){
 }
 async function syncOpenPix(button){
   button.disabled=true;
-  try{const d=await api('/admin/openpix/sync',{method:'POST',body:'{}'});$('openpixActionMsg').textContent=d.total+' models · '+d.ready+' ready';await loadOpenPixModels();}
+  try{
+    const key=$('openpixUniversalKey').value.trim();
+    if(key){
+      await api('/admin/provider-settings',{method:'POST',body:JSON.stringify({openpixUniversalKey:key,openpixEnabled:$('openpixEnabled').checked,openpixUsdPerCredit:Number($('openpixUsdPerCredit').value)})});
+      $('openpixUniversalKey').value='';$('openpixUniversalKey').placeholder='Saved';
+      $('openpixSecretStatus').textContent='Universal key saved';
+    }
+    const d=await api('/admin/openpix/sync',{method:'POST',body:'{}'});$('openpixActionMsg').textContent=d.images+' image models · '+(d.ready-d.images)+' video models ready';await loadOpenPixModels();}
   catch(e){$('openpixActionMsg').textContent=e.message;}
   finally{button.disabled=false;}
 }
@@ -1522,6 +1530,7 @@ async function loadProviderSettings(){try{
   $('openpixImageKeys').innerHTML=Object.entries(s.openpix?.imageGroups||{}).map(([id,group])=>
     '<div class="field"><label>'+esc(id.toUpperCase())+' · '+esc(group)+'<input type="password" autocomplete="new-password" data-image-key="'+esc(id)+'" placeholder="'+
     (s.openpix.configuredGroups?.includes(group)?'Saved':'Not configured')+'"></label></div>').join('');
+  $('openpixUniversalKey').value='';$('openpixUniversalKey').placeholder=s.openpix?.universalKeyConfigured?'Saved':'Paste auto-routing key';
   $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';
   $('openpixUsdPerCredit').value=s.openpix?.usdPerCredit||0;
   $('openpixSecretStatus').textContent=(s.openpix?.configured?'Saved key: configured':'Saved key: not configured')+' · Discount key: '+(s.openpix?.discountKeyConfigured?'configured':'not configured');
@@ -1552,7 +1561,7 @@ async function saveProviderSettings(){
     api888Enabled:$('api888Enabled').checked,api888MaxInflight:Number($('api888Inflight').value),api888ApiKey:$('api888ApiKey').value.trim(),clearApi888ApiKey:$('clearApi888ApiKey').checked,
     oairegboxEnabled:$('oairegboxEnabled').checked,oairegboxApiKey:$('oairegboxApiKey').value.trim(),lumenonEnabled:$('lumenonEnabled').checked,lumenonApiKey:$('lumenonApiKey').value.trim(),lumenonUsdPerCredit:Number($('lumenonUsdPerCredit').value),
     openpixImageKeys:Object.fromEntries([...$('openpixImageKeys').querySelectorAll('[data-image-key]')].map(el=>[el.dataset.imageKey,el.value.trim()])),
-    openpixEnabled:$('openpixEnabled').checked,openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
+    openpixEnabled:$('openpixEnabled').checked,openpixUniversalKey:$('openpixUniversalKey').value.trim(),openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
     vidanceeEnabled:$('vidanceeEnabled').checked,vidanceeEmail:$('vidanceeEmail').value.trim(),clearVidanceeEmail:$('clearVidanceeApiKey').checked,vidanceePassword:$('vidanceePassword').value,clearVidanceePassword:$('clearVidanceePassword').checked,vidanceeMaxInflight:Number($('vidanceeInflight').value),
     falEnabled:$('falEnabled').checked,falApiKey:$('falApiKey').value.trim(),clearFalApiKey:$('clearFalApiKey').checked,falMaxInflight:Number($('falInflight').value),falCustomerCreditsPerUsd:Number($('falCreditsPerUsd').value),
     vibiBaseUrl:$('vibiBaseUrl').value.trim(),vibiApiKey:$('vibiApiKey').value.trim(),clearVibiApiKey:$('clearVibiApiKey').checked,vibiMaxInflight:Number($('vibiInflight').value),vibiCloneSourceCost:Number($('vibiCloneCost').value||0),

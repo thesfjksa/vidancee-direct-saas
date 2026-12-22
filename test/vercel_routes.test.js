@@ -138,6 +138,12 @@ test('Only OpenPix images can be listed, quoted and reserved, while historical p
     {[group]:{ids:new Set([id]),fingerprint:require('node:crypto').createHash('sha256').update(key).digest('hex')}},0.14);
   modelRows.push({id:6,provider:'openpix',provider_model_id:id,public_model_id:r.publicModelId,
     label:r.label,media_type:'image',options_json:JSON.stringify(r.options),enabled:1,available:1});
+  const universal=await request('/admin/provider-settings',{admin:true,method:'POST',body:{
+    openpixEnabled:true,openpixUniversalKey:key,openpixUsdPerCredit:0.14}});
+  assert.equal(universal.data.settings.openpix.universalKeyConfigured,true);
+  assert.deepEqual(universal.data.settings.openpix.configuredGroups,[]);
+  assert.doesNotMatch(JSON.stringify(universal),/mock-image-key/);
+  assert.deepEqual((await request('/api/config')).data.imagePricing.map(m=>m.id),[r.publicModelId]);
   const savedKeys=await request('/admin/provider-settings',{admin:true,method:'POST',body:{
     openpixEnabled:true,openpixImageKeys:{gpt:key},openpixUsdPerCredit:0.14}});
   assert.equal(savedKeys.status,200);
