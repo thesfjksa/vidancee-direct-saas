@@ -44,13 +44,13 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const crypto = require('node:crypto');
 const Busboy = require('busboy');
-const { SmartAipiClient, validateSmartReference } = require('./src/provider/smartaipi.js');
-const { smartImageModel, smartImageQuote, publicSmartImagePricing, SMART_IMAGE_REFS, SMART_IMAGE_MODELS } = require('./src/smartaipi_images.js');
+const { SmartAipiClient } = require('./src/provider/smartaipi.js');
+const { SMART_IMAGE_MODELS } = require('./src/smartaipi_images.js');
 const { VibiClient } = require('./src/provider/vibi.js');
 const { WorkerWakeup } = require('./src/worker_wakeup.js');
 const { RuntimeDiagnostics, recordBoot, listBoots, routeLabel } = require('./src/runtime_diagnostics.js');
 const { normalizeCartoonRequest, publicCartoonConfig, CARTOON_MODELS } = require('./src/cartoon.js');
-const { providerUsage, readProviderStatus } = require('./src/provider_usage.js');
+const { providerUsage } = require('./src/provider_usage.js');
 const { logActivity, errorDetails, listActivity, pruneActivity, maskEmail, SUPPORT_KEY_SETTING, newSupportKey, hashSupportKey, supportKeyMatches } = require('./src/activity_log.js');
 const authModule = require('./src/auth.js');
 // Remembers who made the request, for the activity log.
@@ -143,8 +143,7 @@ const { quoteLongH3Video } = require('./src/vgenv_long_video.js');
 const { isCinematicUpscale, cinematicUpscaleAvailable, cinematicVideoView, quoteCinematicUpscale } = require('./src/vgenv_cinematic.js');
 const { H3_AUDIO_CAPABILITY, H3_VIDEO_CAPABILITY, validateH3Media } = require('./src/h3_references.js');
 const { presignUpload, collectDirectUploads, removeDirectUploads } = require('./src/direct_uploads.js');
-const { isFalImageModel, verifyFalCatalogKey, PROVIDER: FAL_IMAGE_PROVIDER } = require('./src/fal_images.js');
-const { publicImagePricing, IMAGE_ASPECT_RATIOS } = require('./src/image_pricing.js');
+const { IMAGE_ASPECT_RATIOS } = require('./src/image_pricing.js');
 const { creditMultiplier, roundCredits, BOOSTED_PRICE_RATE, customerRate, priceRate, applyPriceRate, scalePrices } = require('./src/billing.js');
 const { quoteVideoTool, prepareVideoTool } = require('./src/vgenv_video_tools.js');
 const {
@@ -227,7 +226,6 @@ const { SluiceClient } = require('./src/provider/sluice.js');
 const { isVidanceeModel, vidanceeMediaModels, vidanceeCreditsForDuration } = require('./src/vidancee_models.js');
 const { VidanceeClient } = require('./src/provider/vidancee.js');
 const { applyWanCap } = require('./src/wan_pricing.js');
-const { submissionFailover, isOutOfCredits } = require('./src/image_failover.js');
 const { argoVideoView, wanVideoView, quoteArgoVideo, falReady } = require('./src/argo_hd.js');
 const { isGatewayModel, mediaModels, quoteGateway, validateReferences, mp4Seconds } = require('./src/vercel_models.js');
 const { serveVideoOutput, byteRange } = require('./src/video_outputs.js');
@@ -240,7 +238,6 @@ const { attachReusedImageReferences } = require('./src/reference_reuse.js');
 const { createConnector } = require('./src/connector.js');
 const {
   publicProviderCatalog,
-  addMissingImageModels,
   listProviderModels,
   getProviderModelByPublicId,
   setProviderModelEnabled,
@@ -657,7 +654,8 @@ async function api888StudioCatalog(){
 async function sourceMediaCatalog(access,adminSettings=null){
   access=Object.fromEntries(Object.entries(access).filter(([key])=>!isRetiredProvider(key)));
   const providerSettings=adminSettings||await getAdminProviderSettings();
-  let video=[],image=[],falReferenceModels=[];
+  let video=[];
+  const image=[];
   const safeCatalog=async(source,load)=>{
     try{return await load();}
     catch(error){
@@ -666,36 +664,15 @@ async function sourceMediaCatalog(access,adminSettings=null){
       return {video:[],image:[]};
     }
   };
-  const creditStatus=await readProviderStatus(getPool()).catch(()=>({}));
-  const argoReady=Boolean(access.argolink && providerSettings.argolink.active);
-  const usable=source=>!(argoReady&&isOutOfCredits(creditStatus,source));
-  if (access.smartaipi && providerSettings.smartaipi.active && usable('smartaipi')) {
-    const catalog=await safeCatalog('smartaipi',async()=>({image:publicSmartImagePricing(await getProviderSettings())}));
-    image.push(...catalog.image);
-  }
-  if(access.vercel && providerSettings.vercel.active && usable('vercel')){
-    const catalog=await safeCatalog('vercel',()=>publicProviderCatalog('vercel',{creditsPerUsd:providerSettings.vercel.customerCreditsPerUsd}));
-    image=addMissingImageModels(image,catalog.image);
-  }
-  // fal.ai image models: same customer switch and credit rate as the fal source.
-  if(access.fal && providerSettings.fal.active){
-    const catalog=await safeCatalog(FAL_IMAGE_PROVIDER,()=>publicProviderCatalog(FAL_IMAGE_PROVIDER,{creditsPerUsd:providerSettings.fal.customerCreditsPerUsd}));
-    // Keep the reference variants even when another provider already has
-    // the same model family in the picker.
-    falReferenceModels=catalog.image.filter(model=>model.capabilities?.image?.supported);
-    image=addMissingImageModels(image,catalog.image.filter(model=>!model.capabilities?.image?.supported));
-  }
   if(access.argolink && providerSettings.argolink.active){
     const hd=falReady(await getProviderSettings());
     const hdOff=await argoHdOffModels();
     const catalog=await safeCatalog('argolink',()=>publicProviderCatalog('argolink',{creditsPerUsd:providerSettings.argolink.customerCreditsPerUsd,transform:model=>argoVideoView(model,hd,{hd:!hdOff.has(model.publicModelId)})}));
     video=catalog.video;
-    image=addMissingImageModels(image,catalog.image);
   }
   if(access.api888 && providerSettings.api888.active){
     const catalog=await safeCatalog('api888',api888StudioCatalog);
     video.push(...catalog.video);
-    image.push(...catalog.image);
   }
   // Higgsfield's Wan 3.0: 480p native; 720p/1080p rendered lower and upscaled by fal.
   if(access.higgsfield && providerSettings.higgsfield.active){
@@ -762,7 +739,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
   video=[...video,...directVideoModels(access,providerSettings)];
   return {
     video:video.filter(model=>!isRetiredModel(model)),
-    image:[...image,...falReferenceModels].filter(model=>!isRetiredModel(model)),
+    image:image.filter(model=>openPixImages.isImage(model.id)&&!isRetiredModel(model)),
     upscaler:publicUpscalerConfig(Boolean(access.fal && providerSettings.fal.active)),
   };
 }
@@ -782,9 +759,7 @@ function modelVendor(id){
   if(isHiggsfieldModel(id))return 'Higgsfield';
   if(isSluiceModel(id))return 'Sluice';
   if(isVidanceeModel(id))return 'Vidancee';
-  if(isFalImageModel(id))return 'fal.ai';
   if(isGatewayModel(id))return 'Vercel AI Gateway';
-  if(smartImageModel(id))return 'SmartAIPI';
   if(isH3Model(id))return 'vgenv';
   return '';
 }
@@ -831,6 +806,9 @@ async function priceExamples(){
   for(const m of catalog.image){
     let credits=Number(m.cost)||null;
     if(!credits&&m.costTable){const values=Object.values(m.costTable).map(Number).filter(n=>n>0);credits=values.length?Math.min(...values):null;}
+    if(!credits&&m.dynamicCost){
+      try{credits=(await quote({model:m.id,mediaType:'image'})).cost;}catch{}
+    }
     if(credits>0)image.push({name:m.label,credits});
   }
   const data={video,image,perSecond,upscaler:catalog.upscaler?.enabled||false};
@@ -863,6 +841,7 @@ async function customerQuote(userId,body){
 }
 
 async function openPixImageOrder(access,settings,body,preview=false){
+  if(!openPixImages.isImage(body.model))throw httpError(403,'This image model is no longer available. Choose a current image model.');
   if(!access.openpix||!settings.openpixEnabled)throw httpError(403,'This image model is unavailable.');
   const model=await getProviderModelByPublicId('openpix',body.model,'image');
   if(!model?.ready||!new OpenPixClient(settings).key(model.openpix)||model.openpix.usdPerCredit!==settings.openpixUsdPerCredit)
@@ -878,6 +857,10 @@ async function quoteModelForUser(userId,body){
   const providerSettings=await getAdminProviderSettings();
   const access=await getVisibleUserProviderAccess(userId,providerSettings);
   const mediaType=body.mediaType==='image'?'image':'video';
+  if(mediaType==='image'){
+    const {quote}=await openPixImageOrder(access,await getProviderSettings(),body,true);
+    return {cost:quote.cost,isEstimate:false};
+  }
   if(mediaType==='video'&&DIRECT_VIDEO_MODELS.includes(String(body.model))){
     if(!directVideoSourceActive(String(body.model),access,providerSettings))throw httpError(403,'This model source is unavailable for your account.');
     if(isCinematicUpscale(body.model,body.resolution)){
@@ -917,10 +900,6 @@ async function quoteModelForUser(userId,body){
   if(lumenon.isModel(body.model)&&mediaType==='video'){
     if(!access.lumenon)throw httpError(403,'This model source is unavailable.');
     const {quote}=await lumenon.quote(await getProviderSettings(),body,true);
-    return {cost:quote.cost,isEstimate:false};
-  }
-  if(mediaType==='image'&&openPixImages.isImage(body.model)){
-    const {quote}=await openPixImageOrder(access,await getProviderSettings(),body,true);
     return {cost:quote.cost,isEstimate:false};
   }
   if(isOpenPixModel(body.model)&&mediaType==='video'){
@@ -969,7 +948,7 @@ async function quoteModelForUser(userId,body){
     if(!access.argolink||!providerSettings.argolink.active)throw httpError(403,'This model source is unavailable for your account.');
     const model=await getProviderModelByPublicId('argolink',String(body.model),mediaType);
     if(!model?.ready)throw httpError(404,'This model is currently unavailable.');
-    const quote=mediaType==='video'?await quoteArgoStudioVideo(model,body,await getProviderSettings()):quoteGateway(model,body,providerSettings.argolink.customerCreditsPerUsd);
+    const quote=await quoteArgoStudioVideo(model,body,await getProviderSettings());
     return {cost:quote.cost,isEstimate:quote.isEstimate};
   }
   if(isSluiceModel(body.model)&&mediaType==='video'){
@@ -999,13 +978,6 @@ async function quoteModelForUser(userId,body){
     const model=await getProviderModelByPublicId('higgsfield',String(body.model),'video');
     if(!model?.ready)throw httpError(404,'This model is currently unavailable.');
     const quote=await quoteHiggsfieldVideo(model,body,await getProviderSettings());
-    return {cost:quote.cost,isEstimate:quote.isEstimate};
-  }
-  if(isFalImageModel(body.model)&&mediaType==='image'){
-    if(!access.fal||!providerSettings.fal.active)throw httpError(403,'This model source is unavailable for your account.');
-    const model=await getProviderModelByPublicId(FAL_IMAGE_PROVIDER,String(body.model),'image');
-    if(!model?.ready)throw httpError(404,'This model is currently unavailable.');
-    const quote=quoteGateway(model,body,providerSettings.fal.customerCreditsPerUsd);
     return {cost:quote.cost,isEstimate:quote.isEstimate};
   }
   if(isGatewayModel(body.model)){
@@ -1309,107 +1281,17 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
 
 // Image Studio submissions (the website and the Claude connector).
 async function submitImageGeneration(user,body,req=null,apiRequest=null){
-  const createImage=(userId,input,options={})=>createImageGenerationForUser(userId,input,{...options,apiRequest});
-  const providerSettings=await getProviderSettings();
-  if (!providerSettings.allowProviderCharges) {
-    throw httpError(503,'Generation submissions are currently paused.');
-  }
-
+  const settings=await getProviderSettings();
+  if(!settings.allowProviderCharges)throw httpError(503,'Generation submissions are currently paused.');
+  if(!openPixImages.isImage(body.model))throw httpError(503,'This image model is no longer available. Choose a current image model.');
   await attachReusedImageReferences(getPool(),user.id,body);
-  let requestedModel=String(body.model||'');
-  if(isRetiredModel(requestedModel))throw httpError(404,'This model is no longer available.');
-  const customerAccess=await getVisibleUserProviderAccess(user.id,providerSettings);
-  let generation=null;
-
-  // AI Gateway and SmartAIPI come first; while one is out of credits its
-  // models run on the same ArgoLink model instead.
-  const firstSource=isGatewayModel(requestedModel)?'vercel':smartImageModel(requestedModel)?'smartaipi':null;
-  if(firstSource){
-    const label=firstSource==='vercel'?(await getProviderModelByPublicId('vercel',requestedModel,'image'))?.label:smartImageModel(requestedModel).label;
-    const swap=await submissionFailover(getPool(),{source:firstSource,label,body,settings:providerSettings,access:customerAccess});
-    if(swap){
-      requestedModel=swap.model.publicModelId;
-      for(const key of ['imageSize','quality'])if(key in swap.body)body[key]=swap.body[key];else delete body[key];
-    }
-  }
-
-  if(openPixImages.isImage(requestedModel)){
-    const {model,quote}=await openPixImageOrder(customerAccess,providerSettings,body);
-    generation=await createImage(user.id,{...body,aspectRatio:quote.aspectRatio},{
-      provider:'openpix',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
-      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',imageQuality:quote.quality,
-      generationOptions:{...quote,model:{providerModelId:model.providerModelId,openpix:model.openpix}}
-    });
-  }
-  if(isGatewayModel(requestedModel)){
-    if(!customerAccess.vercel||!providerSettings.vercelEnabled||!providerSettings.vercelApiKey)throw httpError(503,'This image model is currently unavailable.');
-    const model=await getProviderModelByPublicId('vercel',requestedModel,'image');
-    if(!model?.ready)throw httpError(404,'This image model is currently unavailable.');
-    validateReferences(model,body);
-    const quote=quoteGateway(model,body,providerSettings.vercelCustomerCreditsPerUsd);
-    generation=await createImage(user.id,{...body,aspectRatio:quote.aspectRatio},{
-      provider:'vercel',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
-      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd-estimate',imageQuality:quote.quality,
-      generationOptions:{...quote,model},
-    });
-  }
-
-  if(isFalImageModel(requestedModel)){
-    if(!customerAccess.fal||!providerSettings.falEnabled||!providerSettings.falApiKey)throw httpError(503,'This image model is currently unavailable.');
-    const model=await getProviderModelByPublicId(FAL_IMAGE_PROVIDER,requestedModel,'image');
-    if(!model?.ready)throw httpError(404,'This image model is currently unavailable.');
-    // Only the uploaded and restored files determine the charged price.
-    const input={...body,previewHasReferences:false,reuseImageIds:undefined};
-    validateReferences(model,input);
-    const quote=quoteGateway(model,input,providerSettings.falCustomerCreditsPerUsd);
-    generation=await createImage(user.id,{...input,aspectRatio:quote.aspectRatio},{
-      provider:FAL_IMAGE_PROVIDER,dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
-      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:quote.isEstimate?'usd-estimate':'usd',
-      imageQuality:quote.quality,
-      generationOptions:{...quote,model},
-    });
-  }
-
-  if(isApi888Model(requestedModel)){
-    if(!customerAccess.api888||!providerSettings.api888Enabled||!providerSettings.api888ApiKey)throw httpError(503,'888API image generation is unavailable.');
-    const model=await getProviderModelByPublicId('api888',requestedModel,'image');
-    if(!model?.ready)throw httpError(404,'888API image model not ready.');
-    if(!isApi888Available(await loadApi888Health().catch(()=>null),model.providerModelId))
-      throw httpError(503,'Model under maintenance. Please choose another model.');
-    if((body.images||[]).length||body.reuseImageIds?.length)throw httpError(400,'888API image editing is not yet available.');
-    validateReferences(model,body);
-    const quote=quoteApi888(model,body);
-    generation=await createImage(user.id,{...body,aspectRatio:quote.aspectRatio},{
-      provider:'api888',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
-      costOverride:quote.cost,providerCost:quote.sourceCny,providerCostUnit:'cny',
-      generationOptions:{...quote,model}});
-  }
-  if(isArgoModel(requestedModel)){
-    if(!customerAccess.argolink||!providerSettings.argoLinkEnabled||!providerSettings.argoLinkApiKey)throw httpError(503,'This image model is currently unavailable.');
-    const model=await getProviderModelByPublicId('argolink',requestedModel,'image');
-    if(!model?.ready)throw httpError(404,'This image model is currently unavailable.');
-    validateReferences(model,body);
-    const quote=quoteGateway(model,body,providerSettings.argoLinkCustomerCreditsPerUsd);
-    generation=await createImage(user.id,{...body,aspectRatio:quote.aspectRatio},{
-      provider:'argolink',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
-      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',imageQuality:quote.quality,
-      generationOptions:{...quote,model},
-    });
-  }
-
-  if (smartImageModel(requestedModel)) {
-    if (!customerAccess.smartaipi || !providerSettings.smartAipiEnabled || !providerSettings.smartAipiApiKey) {
-      throw httpError(503,'This image model is currently unavailable.');
-    }
-    const quote=smartImageQuote(requestedModel,String(body.aspectRatio||body.aspect_ratio||''),providerSettings,body.quality??'medium');
-    for(const image of (Array.isArray(body.images)?body.images:[]))validateSmartReference(image?.data);
-    generation=await createImage(user.id,body,{
-      provider:'smartaipi',dynamicModel:true,referenceCapabilities:SMART_IMAGE_REFS,
-      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd-estimate',imageQuality:quote.quality,
-    });
-  }
-
-  if (!generation) throw httpError(503,'This image model is currently unavailable.');
+  const access=await getVisibleUserProviderAccess(user.id,settings);
+  const {model,quote}=await openPixImageOrder(access,settings,body);
+  const generation=await createImageGenerationForUser(user.id,{...body,aspectRatio:quote.aspectRatio},{
+    apiRequest,provider:'openpix',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
+    costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',imageQuality:quote.quality,
+    generationOptions:{...quote,model:{providerModelId:model.providerModelId,openpix:model.openpix}}
+  });
   wakeForNewWork(req);
   return generation;
 }
@@ -1790,7 +1672,7 @@ const server=http.createServer(async (req,res)=>{
           providerSettings.vgenv.active ||
           providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
-        imageGenerationReady=Boolean((providerSettings.openpix?.active&&providerSettings.openpix.configuredGroups?.length)||providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
+        imageGenerationReady=Boolean(providerSettings.openpix?.active&&providerSettings.openpix.configuredGroups?.length);
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
       }
       return sendJson(res,200,{
@@ -2481,35 +2363,7 @@ const server=http.createServer(async (req,res)=>{
       if(retiredAdminRoute(routePath))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
 
 
-      if(routePath==='/admin/fal/images/sync'){
-        const {falCatalogStatus,queueFalCatalogSync}=require('./src/fal_catalog_jobs.js');
-        if(req.method==='GET'){
-          requireDatabase();
-          return sendJson(res,200,{ok:true,job:await falCatalogStatus()});
-        }
-        if(req.method==='POST'){
-          const input=await readJson(req);
-          if(input?.background!==true){
-            return sendJson(res,409,{ok:false,error:'Reload the Admin page to use the new fal.ai connection workflow.'});
-          }
-          if(input.apiKey!==undefined && (typeof input.apiKey!=='string'||input.apiKey.length>512)){
-            return sendJson(res,400,{ok:false,error:'Invalid fal.ai API key.'});
-          }
-          requireDatabase();
-          const {falApiKey}=await getProviderSettings();
-          const apiKey=input.apiKey?.trim()||falApiKey;
-          const current=await falCatalogStatus();
-          if(['queued','running'].includes(current.status)){
-            if(apiKey!==falApiKey)return sendJson(res,409,{ok:false,error:'Wait for the current image import to finish before changing the key.'});
-            return sendJson(res,202,{ok:true,job:current});
-          }
-          await verifyFalCatalogKey(apiKey);
-          if(apiKey!==falApiKey)await updateProviderSettings({falApiKey:apiKey});
-          const job=await queueFalCatalogSync();
-          wakeGenerationWorker(req);
-          return sendJson(res,202,{ok:true,job});
-        }
-      }
+      if(routePath==='/admin/fal/images/sync')return sendJson(res,410,{ok:false,error:'Image import has been retired for this source.'});
       if(req.method==='GET'&&routePath==='/admin/storage/r2'){
         requireDatabase();
         const cfg=await storageConfiguration();
@@ -3256,7 +3110,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.falApiKey?{falApiKey:'[REDACTED]'}:{}),...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){
@@ -3375,7 +3229,7 @@ const server=http.createServer(async (req,res)=>{
         return sendJson(res,200,{ok:true,
           pricing:publicPricing(),
           aspectRatios:ASPECT_RATIOS,
-          imagePricing:publicImagePricing(),
+          imagePricing:(await sourceMediaCatalog({openpix:true},providerSettings)).image,
           imageAspectRatios:IMAGE_ASPECT_RATIOS,
           signupsEnabled:allowSignups,
           workerEnabled:/^(1|true|yes|on)$/i.test(String(process.env.WORKER_ENABLED||'true')),

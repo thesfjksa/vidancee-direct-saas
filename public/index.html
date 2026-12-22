@@ -2630,6 +2630,10 @@ document.addEventListener('pointerup',event=>{
 
 function renderImageConfig(){
   if(!config)return;
+  const available=Boolean(config.imagePricing?.length);
+  const generate=$('generateImageBtn');
+  if(!generate.hasAttribute('aria-busy'))generate.disabled=!available;
+  generate.textContent=available?'Generate image':'No image models available';
   $('imageModel').innerHTML=(config.imagePricing||[]).map(m=>
     '<option value="'+escapeHtml(m.id)+'">'+escapeHtml(m.label)+'</option>'
   ).join('');

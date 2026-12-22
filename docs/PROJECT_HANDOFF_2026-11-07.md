@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 22 December 2026 — OpenPix-only Image Studio
+
+Only authorized OpenPix image IDs appear in the catalog, accept quotes and reserve credits. Disable fal.ai image import and its daily refresh. The fal.ai key remains editable for video upscaling. Preserve historical outputs and allow previously accepted orders to finish. With no eligible OpenPix models, Image Studio shows an unavailable state without falling back to another provider.
+
+Verified 79 focused tests, including blocked legacy requests, OpenPix reference uploads and High quality. Local desktop and mobile Studio and admin checks passed. Normal deployment follows merge. Live image availability depends on configured OpenPix group keys.
+
 ## 22 December 2026 — OpenPix Image Studio
 
 Added the 29 image IDs in the public price feed. Admin → Provider → OpenPix → Image group keys accepts separate encrypted credentials. Save matching keys, verify the quota conversion, enable the provider and check/import the catalog. Customer visibility requires account access and a quote. The worker checks price and access again before submitting. GPT Image requests High, MJ requests quality 2 and delivers a lossless four-image sheet, Grok 2 uses its highest published tier of medium. Other models use their native controls. Grok reference fees use the published 2K price schedule and need review if rates change.
