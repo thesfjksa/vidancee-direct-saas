@@ -6,6 +6,7 @@ const {syncProviderModels}=require('./provider_models');
 const {quoteGateway}=require('./vercel_models');
 const {getPool}=require('./db');
 const {createHash}=require('node:crypto');
+const imageJobs=require('./openpix_image_jobs');
 const WAIT_RECEIPT='Checking whether the original video request was accepted.';
 class OpenPixQueue extends VercelQueue{
   constructor(opts={}){
@@ -15,7 +16,7 @@ class OpenPixQueue extends VercelQueue{
     this.concurrency=Math.min(10,this.concurrencyCeiling);
     this.cooldownUntil=0;this.nextIncreaseAt=0;this.catalogRead=null;
   }
-  apiKey(s){return s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey?createHash('sha256').update(JSON.stringify([s.openpixVideoKey,s.openpixSeedanceKey,s.openpixDiscountKey,s.openpixUsdPerCredit])).digest('hex'):'';}
+  apiKey(s){return Object.keys(s.openpixImageKeys||{}).length||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey?createHash('sha256').update(JSON.stringify([s.openpixImageKeys,s.openpixVideoKey,s.openpixSeedanceKey,s.openpixDiscountKey,s.openpixUsdPerCredit])).digest('hex'):'';}
   sourceEnabled(s){return !!(s.openpixEnabled&&s.openpixUsdPerCredit>0);}
   // Grow with accepted traffic; back off on real provider throttling. The
   // ceiling is an operator setting, not a published upstream limit.
@@ -35,12 +36,19 @@ class OpenPixQueue extends VercelQueue{
     }
   }
   health(){return {...super.health(),concurrency:this.concurrency,concurrencyCeiling:this.concurrencyCeiling,cooldownUntil:this.cooldownUntil?new Date(this.cooldownUntil).toISOString():null};}
-  models(client){
+  models(client,videoOnly=false){
+    if(videoOnly){
+      if(this.videoRead?.client===client)return this.videoRead.promise;
+      const promise=client.models({videoOnly:true}).catch(error=>{this.throttled(error);throw error;}).finally(()=>{if(this.videoRead?.promise===promise)this.videoRead=null;});
+      this.videoRead={client,promise};
+      return promise;
+    }
     if(this.catalogRead?.client===client)return this.catalogRead.promise;
     const promise=client.models().catch(error=>{this.throttled(error);throw error;}).finally(()=>{if(this.catalogRead?.promise===promise)this.catalogRead=null;});
     this.catalogRead={client,promise};return promise;
   }
-  timeoutFor(){return Infinity;}
+  timeoutFor(job){return job?.media_type==='image'?60*60*1000:Infinity;}
+  pollMediaSql(){return "(media_type='video' OR (media_type='image' AND provider_operation IS NOT NULL AND status IN ('submitted','processing')))";}
   async runOnce(db=getPool(),settings=null){
     const s=settings||await this.getSettings(),signature=this.apiKey(s);
     if(signature!==this.fingerprint){this.fingerprint=signature;this.client=signature?new OpenPixClient(s):null;this.refreshAfter=0;}
@@ -51,6 +59,9 @@ class OpenPixQueue extends VercelQueue{
     return super.runOnce(db,s);
   }
   async recoverInterrupted(db){
+    const [stale]=await db.execute("SELECT id FROM generations WHERE provider='openpix' AND media_type='image' AND status='processing' AND provider_operation IS NULL AND refunded_at IS NULL AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE) LIMIT 20");
+    for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Image submission interrupted. Credits were refunded.',null,
+      {when:row=>row.status==='processing'&&!row.provider_operation&&!row.refunded_at});
     await this.recoverVideoSubmissions(db,WAIT_RECEIPT,{includeQueued:true});
     await this.recoverVideoRejections(db);
     if(Date.now()>=(this.nextReceiptReview||0)){
@@ -64,6 +75,7 @@ class OpenPixQueue extends VercelQueue{
   }
   isPollableStatus(status){return status===VIDEO_SUBMISSION_REVIEW||super.isPollableStatus(status);}
   pollFailureMessage(job,error){
+    if(job.media_type==='image')return 'Waiting for the image service.';
     if(job.status===VIDEO_SUBMISSION_REVIEW)return VIDEO_SUBMISSION_REVIEW_MESSAGE;
     return !job.provider_job_id?WAIT_RECEIPT:super.pollFailureMessage(job,error);
   }
@@ -71,10 +83,11 @@ class OpenPixQueue extends VercelQueue{
     await db.execute("UPDATE generations SET status='queued',updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[job.id]);
   }
   async submit(db,job,client){
+    if(job.media_type==='image')return imageJobs.submit(this,db,job,client);
     const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video',{allowRetired:true});
     if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==options.model.openpix.credential)throw Error('Model access changed. Try again.');
     let rows;
-    try{rows=await this.models(client);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}
+    try{rows=await this.models(client,true);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}
     const row=rows.find(m=>m.providerModelId===saved.providerModelId);
     if(!row?.options.adapterSupported)throw Error('Model is no longer available.');
     const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'video'};
@@ -119,6 +132,7 @@ class OpenPixQueue extends VercelQueue{
     await this.saveVideoReceipt(db,job,taskId,WAIT_RECEIPT,{operation:op,rejection,review,diagnostic});
   }
   async pollJob(db,client,job){
+    if(job.media_type==='image')return imageJobs.poll(this,db,client,job);
     const op=JSON.parse(job.provider_operation||'{}');
     if(op.submissionRejection)return;
     if(!job.provider_job_id&&!op.requestId)throw Error('The original provider request ID is unavailable.');

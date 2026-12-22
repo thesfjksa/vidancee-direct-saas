@@ -14,7 +14,7 @@ function serializeImageGeneration(row) {
   try { savedOptions = JSON.parse(row.generation_options || '{}'); } catch {}
   let quality = null;
   if (row.provider === 'smartaipi') quality = row.image_quality || 'medium';
-  if (['vercel', 'argolink', 'api888', 'falimg'].includes(row.provider)) quality = row.image_quality || null;
+  if (['vercel', 'argolink', 'api888', 'falimg', 'openpix'].includes(row.provider)) quality = row.image_quality || null;
   // Older fal image jobs saved the selected quality only in the provider quote.
   if (row.provider === 'falimg' && !quality) quality = savedOptions?.quality || null;
   return {

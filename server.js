@@ -208,6 +208,7 @@ const { PureamClient } = require('./src/provider/puream.js');
 const {isOpenPixModel,validateCounts:validateOpenPixCounts,validateInputReferences:validateOpenPixInputReferences}=require('./src/openpix_catalog');
 const oairegbox=require('./src/oairegbox');
 const lumenon=require('./src/lumenon');
+const openPixImages=require('./src/openpix_images');
 const {OpenPixClient}=require('./src/provider/openpix');
 const { isHuiquModel } = require('./src/huiqu_models.js');
 const { HuiquGroupPool } = require('./src/provider/huiqu.js');
@@ -732,8 +733,9 @@ async function sourceMediaCatalog(access,adminSettings=null){
   }
   if(access.openpix && providerSettings.openpix?.active){
     const settings=await getProviderSettings(),client=new OpenPixClient(settings);
-    const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[]}}));
+    const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[],mediaType:'unavailable'}}));
     video.push(...catalog.video);
+    image.push(...catalog.image.map(m=>({...m,referencePricing:true})));
   }
   if(access.huiqu && providerSettings.huiqu?.active){
     const settings=await getProviderSettings();
@@ -767,6 +769,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
+  if(openPixImages.isImage(id))return 'OpenPix';
   if(isEveModel(id))return 'EveAPIs';
   if(require('./src/omnibiu_catalog').MODELS.some(m=>m.publicId===id))return 'OmniBiu';
   if(isPureamModel(id))return 'Puream';
@@ -859,6 +862,17 @@ async function customerQuote(userId,body){
   return {...quote,cost:applyPriceRate(quote.cost,rate)};
 }
 
+async function openPixImageOrder(access,settings,body,preview=false){
+  if(!access.openpix||!settings.openpixEnabled)throw httpError(403,'This image model is unavailable.');
+  const model=await getProviderModelByPublicId('openpix',body.model,'image');
+  if(!model?.ready||!new OpenPixClient(settings).key(model.openpix)||model.openpix.usdPerCredit!==settings.openpixUsdPerCredit)
+    throw httpError(503,'This image model is temporarily unavailable.');
+  const input={...body,reuseImageIds:undefined};
+  validateReferences(model,input,{forQuote:preview});
+  const count=preview?(body.previewImageCount??0):(body.images?.length||0);
+  return {model,quote:openPixImages.quote(model,input,count)};
+}
+
 async function quoteModelForUser(userId,body){
   if(isRetiredModel(String(body.model||'')))throw httpError(404,'This model is no longer available.');
   const providerSettings=await getAdminProviderSettings();
@@ -903,6 +917,10 @@ async function quoteModelForUser(userId,body){
   if(lumenon.isModel(body.model)&&mediaType==='video'){
     if(!access.lumenon)throw httpError(403,'This model source is unavailable.');
     const {quote}=await lumenon.quote(await getProviderSettings(),body,true);
+    return {cost:quote.cost,isEstimate:false};
+  }
+  if(mediaType==='image'&&openPixImages.isImage(body.model)){
+    const {quote}=await openPixImageOrder(access,await getProviderSettings(),body,true);
     return {cost:quote.cost,isEstimate:false};
   }
   if(isOpenPixModel(body.model)&&mediaType==='video'){
@@ -1315,6 +1333,14 @@ async function submitImageGeneration(user,body,req=null,apiRequest=null){
     }
   }
 
+  if(openPixImages.isImage(requestedModel)){
+    const {model,quote}=await openPixImageOrder(customerAccess,providerSettings,body);
+    generation=await createImage(user.id,{...body,aspectRatio:quote.aspectRatio},{
+      provider:'openpix',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
+      costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',imageQuality:quote.quality,
+      generationOptions:{...quote,model:{providerModelId:model.providerModelId,openpix:model.openpix}}
+    });
+  }
   if(isGatewayModel(requestedModel)){
     if(!customerAccess.vercel||!providerSettings.vercelEnabled||!providerSettings.vercelApiKey)throw httpError(503,'This image model is currently unavailable.');
     const model=await getProviderModelByPublicId('vercel',requestedModel,'image');
@@ -1764,7 +1790,7 @@ const server=http.createServer(async (req,res)=>{
           providerSettings.vgenv.active ||
           providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
-        imageGenerationReady=Boolean(providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
+        imageGenerationReady=Boolean((providerSettings.openpix?.active&&providerSettings.openpix.configuredGroups?.length)||providerSettings.vercel.active || providerSettings.argolink.active || (providerSettings.smartaipi.active && providerSettings.smartaipi.models.some(m=>m.enabled && Object.values(m.qualitySourceUsd).some(n=>n>0))));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
       }
       return sendJson(res,200,{
@@ -3230,7 +3256,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){

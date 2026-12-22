@@ -1,0 +1,90 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {groups,catalog,quote,payload,isImage}=require('../src/openpix_images');
+const {OpenPixClient}=require('../src/provider/openpix');
+const {OpenPixQueue}=require('../src/openpix_queue');
+const {serializeProviderModel}=require('../src/provider_models');
+const {output}=require('../src/openpix_image_jobs');
+const sharp=require('sharp');
+const ids=['gpt-image-2','gpt-image-2-1k','gpt-image-2-2k','gpt-image-2-4k','gpt-image-2.5',
+  ...['2.5','2.6'].flatMap(v=>['flare','sunburst'].flatMap(name=>['','-1k','-max'].map(s=>'gpt-image-'+v+'-'+name+s))),
+  'gemini-nano-banana-2.1','gemini-nano-banana-3','gemini-3.1-flash-image-preview','gemini-3-pro-image-preview',
+  'mj-v6.1','mj-v7','mj-v8.1','mj-v8.2','grok-imagine-image','grok-imagine-image-2.0','kolors-4.0','seedream-5.5'];
+function fixture(){
+  const feed={success:true,data:[],image_routing:{}};
+  for(const id of ids){
+    const group=id.startsWith('gemini')?groups.banana:groups[id.split('-')[0]];
+    feed.data.push({model_name:id,enable_groups:[group],group_model_prices:{[group]:0.008},
+      billing_plugin_variants:[{billing_expr:group===groups.mj?'tier("request", 0.25)':'tier("image", u("charge_milli") / 1000)'}]});
+    feed.image_routing[id]={[group]:[{qualities:['high']}]};
+  }
+  return feed;
+}
+const accounts=Object.fromEntries(Object.values(groups).map(group=>[group,{ids:new Set(ids),fingerprint:'test'}]));
+const hydrate=r=>serializeProviderModel({provider:'openpix',provider_model_id:r.providerModelId,media_type:'image',
+  public_model_id:r.publicModelId,options_json:JSON.stringify(r.options),enabled:1,available:1,label:r.label});
+test('29 priced image IDs round trip through the catalog with locked native quality',()=>{
+  const feed=fixture(),models=catalog(feed,accounts,0.14).map(hydrate);
+  assert.equal(new Set(models.map(m=>m.publicModelId)).size,29);
+  for(const m of models){
+    assert.ok(m.ready&&isImage(m.publicModelId));
+    const q=quote(m,{quality:'low'}),body=payload(m,q,[{url:'first'},{url:'second'}]);
+    assert.ok(q.cost>0);
+    assert.deepEqual(body.images,['first','second']);
+    if(m.openpix.type==='gpt')assert.equal(body.quality,'high');
+    else if(m.openpix.type==='mj')assert.equal(body.quality,2);
+    else if(m.providerModelId==='grok-imagine-image-2.0')assert.equal(body.quality,'medium');
+    else assert.equal(body.quality,undefined);
+  }
+  assert.equal(catalog(feed,{},0.14).length,0);
+  feed.image_routing[ids[0]][groups.gpt][0].qualities=['medium'];
+  assert.equal(catalog(feed,accounts,0.14).length,28);
+  const mj=models.find(m=>m.openpix.type==='mj');
+  assert.throws(()=>quote(mj,{prompt:'a'.repeat(2891)},1),/3,000/);
+  const grok=models.find(m=>m.providerModelId==='grok-imagine-image-2.0');
+  assert.equal(quote(grok,{},1).sourceUsd,0.118*0.14);
+  assert.throws(()=>quote(grok,{},6),/Too many/);
+});
+test('price guard, one paid request, ambiguous receipt recovery and authenticated task poll',async()=>{
+  const feed=fixture(),calls=[],writes=[];
+  const png=await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer();
+  const client=new OpenPixClient({openpixImageKeys:{[groups.gpt]:'secret'},openpixUsdPerCredit:0.14},{fetchImpl:async(url,init)=>{
+    calls.push([url,init]);
+    if(url.endsWith('/api/pricing'))return Response.json(feed);
+    if(url==='https://cdn.example.com/a.png'){assert.equal(init.headers,undefined);return new Response(png);}
+    assert.equal(init.headers.authorization,'Bearer secret');
+    if(url.endsWith('/v1/images/models'))return Response.json({data:[{id:ids[0]}]});
+    if(init.method==='POST'){
+      assert.equal(JSON.parse(init.body).quality,'high');
+      throw Error('disconnected');
+    }
+    if(url.endsWith('/v1/images/requests/original'))return Response.json({state:'accepted',task_id:'task'});
+    assert.ok(url.endsWith('/v1/images/tasks/task'));
+    return Response.json({status:'completed',result:{data:[{url:'https://cdn.example.com/a.png'}]}});
+  }});
+  const m=hydrate((await client.models())[0]),o=quote(m,{});
+  const q=new OpenPixQueue({getModel:async()=>m});
+  q.recordPollError=()=>{};
+  q.references=async()=>[];
+  q.complete=async(db,j,image)=>image.data;
+  const job={id:'original',model:m.publicModelId,prompt:'tree',media_type:'image',provider_cost:o.sourceUsd,
+    generation_options:JSON.stringify({...o,model:m})};
+  const db={execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}]}};
+  feed.data[0].group_model_prices[groups.gpt]=0.12;
+  await assert.rejects(q.submit(db,job,client),/price changed/);
+  assert.equal(writes.length,0);
+  feed.data[0].group_model_prices[groups.gpt]=0.008;
+  await q.submit(db,job,client);
+  job.provider_operation=writes[0][0];
+  await q.pollJob(db,client,job);
+  job.provider_job_id=writes[1][0];
+  assert.deepEqual(await q.pollJob(db,client,job),png);
+  assert.equal(calls.filter(([,init])=>init.method==='POST').length,1);
+});
+test('MJ returns all four native images on one lossless canvas',async()=>{
+  const png=await sharp({create:{width:8,height:10,channels:3,background:'red'}}).png().toBuffer();
+  const result=await output({fetch:async()=>new Response(png)},Array(4).fill({url:'https://cdn.example.com/a.png'}),'mj');
+  const meta=await sharp(result.data).metadata();
+  assert.deepEqual([meta.width,meta.height,meta.format],[16,20,'png']);
+});
