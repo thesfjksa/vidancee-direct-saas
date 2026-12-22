@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 22 December 2026 — Kling Flash refund recovery
+
+OpenPix video submissions and receipt checks now settle final rejections such as invalid_spec when billing confirms refunded or not_charged and there is no task. The worker rechecks existing review jobs. The transaction guards against duplicate refunds and late task IDs. All 31 OpenPix tests passed locally including a reproduction of the held credits. Deployment pending merge. Verify the worker restart and ledger entry after deployment.
+
 ## 22 December 2026 — Video model selector
 
 Removed the Discounted Models submenu. All previously grouped entries appear directly in the main list with their original selection indices. Minimax Variants, model access and pricing remain unchanged. All 28 picker tests passed. Normal deployment follows merge, then verify the live selector markup.

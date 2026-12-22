@@ -522,3 +522,56 @@ test('existing reviewed OpenPix jobs refund only after the original receipt conf
   assert.match(refunds[0][2],/Backend payment failure/);
   assert.equal(refunds[0][4].when({status:'submission_review',refunded_at:null,provider_job_id:'original-task'}),false);
 });
+
+test('Kling Flash refunds final invalid_spec receipts once on submit and review, including HTTP errors',async()=>{
+  const {OpenPixQueue}=require('../src/openpix_queue');
+  const row=mediaModels(rows,accounts,.1).find(m=>m.providerModelId==='kling-v4.0-flash');
+  const receipt={request_id:'original-request',state:'rejected',receipt_status:'rejected',
+    error_code:'submission_rejected',reason_code:'invalid_spec',billing_status:'refunded',next_action:'new_request'};
+  for(const status of [200,422]){
+    let payload=receipt;
+    const client=new OpenPixClient({},{fetchImpl:async()=>Response.json(payload,{status})});
+    client.key=()=> 'key';
+    const job={id:receipt.request_id,status:'submission_review',model:row.publicModelId,provider_cost:1,prompt:'Boat',
+      provider_operation:JSON.stringify({requestId:receipt.request_id}),
+      generation_options:JSON.stringify({model:{providerModelId:row.providerModelId,openpix:row.options.openpix},duration:11,resolution:'720p',aspectRatio:'16:9'})};
+    const db={execute:async()=>[{affectedRows:1}]};
+    let count=0,locked={...job};
+    const queue=new OpenPixQueue({getModel:async()=>({ready:true,providerModelId:row.providerModelId,openpix:row.options.openpix}),
+      refund:async(id,state,message,cost,{when})=>{
+        if(!when(locked))return false;
+        assert.equal(id,job.id);
+        assert.equal(state,'failed');
+        assert.equal(cost,0);
+        assert.match(message,/Credits were refunded/);
+        assert.doesNotMatch(message,/openpix/i);
+        locked.refunded_at=new Date();
+        count++;
+        return true;
+      }});
+    queue.models=async()=>[row];
+    queue.references=async()=>[{url:'https://example.test/image.jpg',mimeType:'image/jpeg'}];
+    queue.log=()=>{};
+    await queue.submit(db,{...job,status:'submitting'},client);
+    assert.equal(count,1);
+    locked={...job};
+    await queue.pollJob(db,client,job);
+    await queue.pollJob(db,client,job);
+    assert.equal(count,2);
+    locked={...job,provider_job_id:'late-task'};
+    await queue.pollJob(db,client,job);
+    assert.equal(count,2);
+    if(status===200){
+      locked={...job};
+      for(const change of [{billing_status:null},{billing_status:'charged'},{state:'unknown'},
+        {receipt_status:'accepted'},{next_action:'check_receipt'},{request_id:'different'}]){
+        payload={...receipt,...change};
+        await queue.pollJob(db,client,job);
+      }
+      assert.equal(count,2);
+      payload={data:{...receipt,billing_status:'not_charged',receipt_status:'not_submitted'}};
+      await queue.pollJob(db,client,job);
+      assert.equal(count,3);
+    }
+  }
+});
