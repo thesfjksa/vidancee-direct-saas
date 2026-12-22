@@ -82,7 +82,7 @@ function groupEveCatalog(routes,{splitBilling=false}={}) {
   });
 }
 
-function selectEveRoute(family,routes,input,{forQuote=false}={}) {
+function selectEveRoute(family,routes,input,{forQuote=false,deferImageFit=false}={}) {
   const candidates=[];
   for(const model of routes){
     if(!eveFamilyContains(family,model.publicModelId))continue;
@@ -108,7 +108,7 @@ function selectEveRoute(family,routes,input,{forQuote=false}={}) {
       if((spec.needsImage&&(counts[1]||counts[2])||spec.needsAudioImage&&counts[2])&&!counts[0])continue;
       if(spec.needsAudioVisual&&counts[2]&&!counts[0]&&!counts[1])continue;
       if(spec.lowerResolutionVideoOnly&&counts[1]&&!HD.includes(input.resolution||model.defaultResolution))continue;
-      const quote=eveQuote(model,input,{forQuote});
+      const quote=eveQuote(model,input,{forQuote,deferImageFit});
       candidates.push({model,quote});
     }catch(error){if(error.statusCode!==400&&!(error instanceof SyntaxError))throw error;}
   }
@@ -291,9 +291,9 @@ function eveSourcePrice(model,chosen,referenceSeconds=0) {
   return roundYuanCredits(rate*(spec.billing==='seconds'?chosen.duration+Math.ceil(refs):1));
 }
 
-function validateEveReferences(model,input,{forQuote=false}={}) {
+function validateEveReferences(model,input,{forQuote=false,deferImageFit=false}={}) {
   const {validateReferences}=require('./vercel_models');
-  validateReferences(model,input,{forQuote});
+  validateReferences(model,input,{forQuote,deferImageFit});
   const spec=byPublicId.get(model.publicModelId);
   const videos=Math.max((input.videos||[]).length,forQuote&&Array.isArray(input.previewVideoSeconds)?input.previewVideoSeconds.length:0), audios=(input.audios||[]).length;
   const reused=typeof input.reuseImageIds==='string'?JSON.parse(input.reuseImageIds||'[]'):input.reuseImageIds||[];
@@ -319,10 +319,10 @@ function validateEveReferences(model,input,{forQuote=false}={}) {
     fail('Use 480p or 720p for this model when adding a video reference.');
 }
 
-function eveQuote(model,input,{forQuote=false}={}) {
+function eveQuote(model,input,{forQuote=false,deferImageFit=false}={}) {
   const {selection}=require('./vercel_models');
   const chosen=selection(model,input);
-  validateEveReferences(model,input,{forQuote});
+  validateEveReferences(model,input,{forQuote,deferImageFit});
   const spec=byPublicId.get(model.publicModelId);
   if(forQuote&&!spec.counts[1]&&Array.isArray(input.previewVideoSeconds)&&input.previewVideoSeconds.length)
     fail('Unsupported video references for this model.');

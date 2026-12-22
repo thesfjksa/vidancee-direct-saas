@@ -1892,6 +1892,7 @@ function capabilitySummary(model,mediaType){
   }
   if(caps.video.supported)parts.push('video refs: '+(caps.video.max||1));
   if(caps.audio.supported)parts.push('audio refs: '+(caps.audio.max||1));
+  if(caps.image.supported&&model?.autoFitImages)parts.push('Images resize automatically. Extra-wide or tall images get padding.');
   if(model&&String(model.id||'').startsWith('api888_')&&Array.isArray(model.aspectRatios)&&model.aspectRatios.length)
     parts.push('aspect ratios: '+model.aspectRatios.join(', '));
 
