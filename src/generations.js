@@ -232,7 +232,7 @@ async function createGenerationForUser(userId, input, options = {}) {
   const duration = Number(input.duration);
   const requestedResolution = String(input.resolution || '').trim();
   const aspectRatio = String(input.aspectRatio || input.aspect_ratio || '');
-  const freshImages = Array.isArray(input.images) ? input.images : [];
+  const freshImages = Array.isArray(input.images) ? input.images.slice() : [];
   const freshVideos = Array.isArray(input.videos) ? input.videos : [];
   const freshAudios = Array.isArray(input.audios) ? input.audios : [];
   const capabilities = normalizeReferenceCapabilities(options);
@@ -316,6 +316,11 @@ async function createGenerationForUser(userId, input, options = {}) {
   const providerCostValue = Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : null;
   const providerCostUnit = providerCostValue == null ? null : String(options.providerCostUnit || 'credits').slice(0, 20);
   const id = crypto.randomUUID();
+
+  // Process uploads sequentially before taking a connection or locking credits.
+  const imageCap=options.dynamicModel&&options.referenceCapabilities?.image;
+  const {fitReference}=require('./fit_reference');
+  if(imageCap)for(let i=0;i<freshImages.length;i++)freshImages[i]=await fitReference(freshImages[i],imageCap);
 
   const db = getPool();
   const conn = await db.getConnection();
@@ -407,6 +412,8 @@ async function createGenerationForUser(userId, input, options = {}) {
         throw error;
       }
     }
+
+    if(imageCap)for(let i=0;i<reusedImages.length;i++)reusedImages[i]=await fitReference(reusedImages[i],imageCap,true);
 
     if (isH3Model(model)) {
       const oversizedReused = reusedImages.find(image => Buffer.isBuffer(image.image_data) && image.image_data.length > 5 * 1024 * 1024);

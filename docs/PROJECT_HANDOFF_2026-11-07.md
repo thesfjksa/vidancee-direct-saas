@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 22 December 2026 — Automatic reference image fitting
+
+Video submissions with declared image dimensions now fit uploaded and reused images before final validation and storage. Compliant files stay untouched. Extreme ratios use black padding to preserve composition. Happy Wan upload, WebP reuse, rotated JPEG, panorama, invalid media, pricing and route tests passed locally. Deployment pending CI and merge. Verify the Studio hint after deployment and check a customer submission with a small reference. No paid jobs started.
+
 ## 22 December 2026 — Muse retrieval and OpenPix universal key
 
 The worker downloads Muse results from completion links and falls back to authenticated content on the existing task. No repeat POST. OpenPix accepts a single encrypted auto key for verified images and videos, retaining group overrides. Auto image quotes budget for the highest verified candidate rate. Targeted Muse, OpenPix and route tests passed locally with mocked providers. Deployment pending CI and merge. Verify worker pickup of the existing processing task and save the auto key in Admin → Provider → OpenPix before checking the imported counts. No production credentials or paid requests used.

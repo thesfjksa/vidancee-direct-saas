@@ -526,6 +526,7 @@ function publicVideoModel(model) {
     dynamicCost: true,
     defaultResolution: model.defaultResolution || (resolutions[0]?.id || null),
     resolutions,
+    ...(model.referenceCapabilities?.image?.minPixels?{autoFitImages:true}:{}),
     durations: durationEntries,
     aspectRatios: model.aspectRatios,
     defaultAspectRatio: model.defaultAspectRatio || null,

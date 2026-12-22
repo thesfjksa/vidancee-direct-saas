@@ -1056,13 +1056,13 @@ async function eveVideoModel(id,access,settings=null){
 async function resolveEveVideo(id,access,body,{forQuote=false,settings=null}={}){
   if(!isEveFamily(id)){
     const model=await eveVideoModel(id,access,settings);
-    return {model,quote:eveQuote(model,body,{forQuote})};
+    return {model,quote:eveQuote(model,body,{forQuote,deferImageFit:true})};
   }
   const current=settings||await getProviderSettings();
   if(!access.eveapis||!current.eveapisEnabled)throw httpError(403,'This model source is unavailable.');
   const models=(await listProviderModels('eveapis',{mediaType:'video',enabledOnly:true,availableOnly:true}))
     .filter(model=>freshEveModel(model,current.eveapisApiKey));
-  return selectEveRoute(id,models,body,{forQuote});
+  return selectEveRoute(id,models,body,{forQuote,deferImageFit:true});
 }
 
 // Video Studio and Cartoon Studio submissions (the website and the Claude connector).

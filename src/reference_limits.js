@@ -3,7 +3,7 @@
 const fail=message=>{throw Object.assign(new Error(message),{statusCode:400});};
 
 // Use the selected model's published limits on the actual uploaded/reused bytes.
-function validateReferenceFiles(capabilities,input){
+function validateReferenceFiles(capabilities,input,{deferImageFit=false}={}){
   for(const kind of ['image','video','audio']){
     const cap=capabilities?.[kind]||{},files=input[kind+'s']||[];
     let totalSeconds=0;
@@ -19,6 +19,7 @@ function validateReferenceFiles(capabilities,input){
         let shape;
         try{shape=require('./image_canvas').dimensions(file.data,mime);}catch{}
         if(!shape||!shape.width||!shape.height)fail('Cannot verify reference image dimensions. Upload a valid image.');
+        if(deferImageFit)continue;
         const {width,height}=shape;
         if((cap.minPixels&&Math.min(width,height)<cap.minPixels)||(cap.maxPixels&&Math.max(width,height)>cap.maxPixels))
           fail('Reference images must have each side between '+cap.minPixels+' and '+cap.maxPixels+' pixels.');

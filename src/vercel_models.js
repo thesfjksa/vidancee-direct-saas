@@ -341,7 +341,7 @@ function videoDimensions(resolution,ratio) {
 }
 
 const AUDIO_FORMATS={'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','audio/vnd.wave':'wav'};
-function validateReferences(model,input={}, { forQuote=false }={}) {
+function validateReferences(model,input={}, { forQuote=false,deferImageFit=false }={}) {
   // Quotes must be possible before users upload mandatory references.
   // This flag is server-owned and used only for /api/model-cost; actual
   // generation validation and the worker remain strict about required media.
@@ -377,7 +377,7 @@ function validateReferences(model,input={}, { forQuote=false }={}) {
   }
   if (model.provider==='puream') require('./puream_models.js').validatePureamReferences(model,input,{forQuote});
   if (model.provider==='huiqu') require('./huiqu_models.js').validateHuiquReferences(model,input,{forQuote});
-  if(!forQuote)require('./reference_limits').validateReferenceFiles(caps,input);
+  if(!forQuote)require('./reference_limits').validateReferenceFiles(caps,input,{deferImageFit});
   if(!forQuote&&caps.audio?.needsImage&&audios.length&&!images.length&&!videos.length&&!reused)fail('Add an image or video reference to use audio with this model.');
   const roles=list(input.referenceOrder).map(r=>r.role);
   const frames=roles.some(r=>r==='start_image'||r==='end_image');

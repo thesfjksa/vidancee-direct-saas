@@ -92,7 +92,7 @@ async function quote(s,input,preview=false){
   const referenceSeconds=Math.ceil(Math.floor(lengths.reduce((sum,n)=>sum+n,0)*10)/10);
   if(referenceSeconds>31)fail('Lumenon can quote up to 31 seconds of reference video per request.');
   const rows=await options(s.lumenonApiKey,referenceSeconds),model=modelFromRows(input.model.slice(prefix.length),rows,s.lumenonUsdPerCredit);
-  validateReferences(model,input,{forQuote:preview});
+  validateReferences(model,input,{forQuote:preview,deferImageFit:true});
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder):input.referenceOrder||[];
   const roles=order.map(r=>r.role),frames=roles.filter(r=>['start_image','end_image'].includes(r));
   if(models[model.providerModelId].framesOnly){
