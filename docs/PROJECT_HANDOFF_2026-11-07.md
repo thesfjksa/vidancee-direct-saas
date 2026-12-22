@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 22 December 2026 — Video model selector
+
+Removed the Discounted Models submenu. All previously grouped entries appear directly in the main list with their original selection indices. Minimax Variants, model access and pricing remain unchanged. All 28 picker tests passed. Normal deployment follows merge, then verify the live selector markup.
+
 ## 22 December 2026 — OpenPix-only Image Studio
 
 Only authorized OpenPix image IDs appear in the catalog, accept quotes and reserve credits. Disable fal.ai image import and its daily refresh. The fal.ai key remains editable for video upscaling. Preserve historical outputs and allow previously accepted orders to finish. With no eligible OpenPix models, Image Studio shows an unavailable state without falling back to another provider.
