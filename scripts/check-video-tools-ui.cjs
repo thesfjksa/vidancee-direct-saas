@@ -36,12 +36,25 @@ const modelFixtures=[
     let generationPosts=0;
     const favorites=new Set();
     let recommended=['dope_seedance_2_0_mini_720p'];
+    let backupNoticeState={id:'initial',deadline:'2026-12-24T03:11:00.000Z'};
+    let backupNoticeWrites=0;
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
       if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:recommended,imagePricing:[],signupsEnabled:true}});
+      if(path==='/api/dashboard')return route.fulfill({json:{ok:true,user,stats:{total:0,completed:0,active:0},generationBackupNotice:backupNoticeState}});
+      if(path==='/admin/generation-backup-notice'){
+        assert.equal(route.request().headers()['x-admin-token'],'fixture-admin');
+        if(route.request().method()==='POST'){
+          const body=route.request().postDataJSON();
+          assert.equal(typeof body.active,'boolean');
+          backupNoticeWrites++;
+          backupNoticeState=body.active?{id:'admin-'+backupNoticeWrites,deadline:'2026-12-24T15:11:00.000Z'}:null;
+        }
+        return route.fulfill({json:{ok:true,notice:backupNoticeState}});
+      }
       if(path==='/admin/model-recommendations'){
         assert.equal(route.request().headers()['x-admin-token'],'fixture-admin');
         if(route.request().method()==='POST')recommended=route.request().postDataJSON().ids;
@@ -84,7 +97,7 @@ const modelFixtures=[
       return route.fulfill({ contentType: mime[extname(file)] || 'application/octet-stream', body: readFileSync(file) });
     });
 
-    // Exercise the temporary notice regardless of the date this CI run starts.
+    // Exercise the active notice regardless of the date this CI run starts.
     await page.clock.setFixedTime(new Date('2026-12-23T15:15:00Z'));
     await page.goto(origin + '/app#video-tools');
     const backupNotice=page.locator('#generationBackupNotice');
@@ -102,7 +115,17 @@ const modelFixtures=[
     await backupNotice.waitFor({state:'hidden'});
     assert.ok(await page.locator('#library').evaluate(node=>node.classList.contains('active')));
     await page.setViewportSize({width:1440,height:1010});
-    // After the deadline the notice no longer obstructs users, even on reload.
+    // Repeated dashboard refreshes respect dismissal until a new publication.
+    await page.evaluate(()=>loadDashboard());
+    assert.equal(await backupNotice.isVisible(),false);
+    backupNoticeState={id:'new-publication',deadline:'2026-12-24T04:42:00.000Z'};
+    await page.evaluate(()=>loadDashboard());
+    await backupNotice.waitFor({state:'visible'});
+    assert.match(await backupNotice.locator('#generationBackupDeadline').textContent(),/24 December 2026.*9:42.*am/i);
+    // Disabling/expiring the announcement closes it in existing tabs.
+    backupNoticeState=null;
+    await page.evaluate(()=>loadDashboard());
+    await backupNotice.waitFor({state:'hidden'});
     await page.clock.setFixedTime(new Date('2026-12-24T03:11:00Z'));
     await page.reload();
     await page.locator('#shell').waitFor({state:'visible'});
@@ -282,6 +305,18 @@ const modelFixtures=[
     await page.goto(origin+'/admin-console');
     await page.locator('#tokenInput').fill('fixture-admin');
     await page.getByRole('button',{name:'Open dashboard'}).click();
+    await page.locator('#backupNoticeAdminStatus').getByText(/Inactive/).waitFor();
+    await page.locator('#backupNoticeActivate').click();
+    await page.locator('#backupNoticeAdminStatus').getByText(/Active · expires/).waitFor();
+    assert.equal(backupNoticeState.id,'admin-1');
+    assert.match(await page.locator('#backupNoticeAdminMessage').textContent(),/Warning published/);
+    await page.locator('#backupNoticeActivate').click();
+    await page.waitForFunction(()=>document.getElementById('backupNoticeActivate').disabled===false);
+    assert.equal(backupNoticeState.id,'admin-2');
+    await page.locator('#backupNoticeDisable').click();
+    await page.locator('#backupNoticeAdminStatus').getByText(/Inactive/).waitFor();
+    assert.equal(backupNoticeState,null);
+    assert.equal(backupNoticeWrites,3);
     await page.getByRole('button',{name:'Recommended Models',exact:true}).click();
     const adminRow=page.locator('[data-recommend-id="video_picker_fixture"]');
     await adminRow.waitFor();
