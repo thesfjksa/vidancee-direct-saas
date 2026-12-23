@@ -134,6 +134,23 @@ const modelFixtures=[
       for(let i=0;i<4;i++)await page.getByRole('button',{name:'Remove reference image',exact:true}).first().click();
     }
     await page.setViewportSize({width:1440,height:1010});
+    // Actual geometry, not just CSS string checks: sidebar and stacked canvas.
+    for(const width of [1440,1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const layout=await page.evaluate(()=>{
+        const rect=id=>document.getElementById(id).getBoundingClientRect();
+        const nav=document.querySelector('.main-nav'),composer=rect('sharedVideoComposer'),history=rect('videoHistory'),prompt=rect('prompt'),refs=rect('videoReferencesBlock');
+        return {nav:getComputedStyle(nav).flexDirection,navWidth:nav.getBoundingClientRect().width,composerLeft:composer.left,composerRight:composer.right,composerBottom:composer.bottom,historyTop:history.top,promptTop:prompt.top,refsTop:refs.top,overflow:document.documentElement.scrollWidth>innerWidth+1};
+      });
+      assert.equal(layout.nav,width>=1000?'column':'row');
+      assert(layout.historyTop>=layout.composerBottom-1,'History must sit below full-width composer '+width);
+      assert(layout.composerRight<=width+1&&!layout.overflow,'Workspace must fit '+width+': '+JSON.stringify(layout));
+      if(width>=1000)assert(layout.composerLeft>=layout.navWidth,'Composer must clear sidebar');
+      if(width===390)assert(layout.promptTop<layout.refsTop,'Prompt must precede references');
+      await page.screenshot({path:join(artifacts,'workspace-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:1010});
     // Dedicated Cinema page reuses one composer and leaves ordinary Video uncluttered.
     assert.equal(await page.locator('#cinemaPlanner').isVisible(),false);
     await page.locator('[data-section="cinema"]').click();

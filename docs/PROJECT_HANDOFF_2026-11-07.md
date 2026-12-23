@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 23 December 2026 — Workspace structure redesign
+
+Owner reported the earlier styling-only changes were not visually distinct enough. Replaced desktop horizontal navigation with a fixed labeled sidebar, retained mobile scrolling navigation, added active workspace title, and restructured Video Studio into a full-width prompt-first composer (references and model/output controls alongside on wide screens) with a full-width generation gallery below. All inputs, IDs, generation handlers, price quotes, access flags and shared Cinema draft preserved. Removed the redundant Video Studio promotional header. No provider, billing, dependency or paid-generation changes. Added actual browser geometry checks at 1440/1024/768/390 and screenshots, alongside source regression coverage. CI and deployment pending; verify before merging. The authenticated live interface has not been visually verified by the agent.
+
 ## 23 December 2026 — Design engineering pass 2
 
 Owner approved applying the audit findings. Extended the first pass: simpler neutral customer canvas and buttons, compact navigation with active-page semantics, removed decorative composer artwork visually (kept assets), smaller reference upload controls, stable cost row, adaptive storyboard/director grids, bounded scrolling director dialog, larger touch targets and reduced-motion press handling. Kept all existing studio controls, shared composer behavior, provider configuration, pricing, billing and submission handlers. No dependency or asset additions. Cache key retains the shared stylesheet version prefix expected by the existing site test.

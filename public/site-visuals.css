@@ -529,3 +529,86 @@ body:has(#shell:not(.hide)){background:#f3f5f7}
  #shell .main-nav button.active{outline:2px solid Highlight;outline-offset:-2px}
  #shell .studio-intro,#shell .creator,#shell .job{border:1px solid CanvasText}
 }
+
+/* Workspace v3: structural redesign, not another color-only pass.
+   Same DOM controls and feature flags; desktop rail, prompt-first composer, full media canvas. */
+#shell .workspace-nav-label{display:none}
+#shell .topnav-label{display:flex;flex-direction:column;min-width:0;gap:0;line-height:1.25}
+#shell .topnav-label strong{font-size:14px;color:#f5fcff;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shell .topnav-label span{font-size:11px;color:#a3b4c1}
+#shell .app-shell{padding-top:20px}
+#shell #create #videoStudioLayout{display:flex;flex-direction:column;gap:24px;align-items:stretch}
+#shell #create #sharedVideoComposer{position:relative;top:auto;width:100%;height:auto;max-height:none;overflow:visible;border:1px solid #d5dfe5;border-radius:16px;background:#fff;box-shadow:0 3px 12px #102b3e08}
+#shell #create #sharedVideoComposer .creator-head{padding:16px 20px;min-height:64px;background:#fff;border-radius:16px 16px 0 0}
+#shell #create #sharedVideoComposer .creator-head strong{font-size:20px;font-weight:680}
+#shell #create #sharedVideoComposer .creator-scroll{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;overflow:visible;padding:18px 20px}
+#shell #create #sharedVideoComposer .creator-scroll>.block{min-width:0;margin:0}
+#shell #create #sharedVideoComposer .video-prompt-block textarea{min-height:132px;height:132px;resize:vertical;background:#f7f9fb;border-color:#dce3e9;line-height:1.55}
+#shell #create #sharedVideoComposer .video-prompt-block .btn{min-height:34px;padding:6px 10px}
+#shell #create #sharedVideoComposer .video-settings-block>label:first-child{margin-top:0}
+#shell #create #sharedVideoComposer .video-settings-block .control-grid{gap:8px}
+#shell #create #sharedVideoComposer .video-settings-block label.meta{margin-top:10px}
+#shell #create #sharedVideoComposer .video-settings-block>label:first-child{margin-top:0}
+#shell #create #sharedVideoComposer #refDrop{min-height:76px}
+#shell #create #sharedVideoComposer #videoReferenceTypeButtons{margin-block:8px!important;gap:6px!important}
+#shell #create #sharedVideoComposer .creator-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;border-radius:0 0 16px 16px;padding:14px 20px;background:#f7f9fb}
+#shell #create #sharedVideoComposer .creator-footer .cost-row{justify-content:flex-start;gap:8px;margin:0}
+#shell #create #sharedVideoComposer .creator-footer .cost-row strong{font-size:16px}
+#shell #create #sharedVideoComposer .creator-footer .generate{grid-column:2;grid-row:1;min-width:180px;padding:0 22px;width:auto;background:#005475}
+#shell #create #sharedVideoComposer .creator-footer .msg,#shell #create #sharedVideoComposer #videoPriceNote,#shell #create #sharedVideoComposer #videoPriceRetry{grid-column:1/-1;margin:0}
+#shell #create #sharedVideoComposer .creator-footer .msg:empty{display:none}
+#shell #create .canvas{width:100%;padding:0;min-width:0}
+#shell #videoHistory .canvas-head{flex-direction:row;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+#shell #videoHistory .canvas-head h1{font-size:21px;letter-spacing:-.035em}
+#shell #videoHistory .canvas-head p{font-size:12px}
+#shell #videoHistory .gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
+#shell #videoHistory .job{border-radius:12px}
+#shell #videoHistory .job-body{padding:12px}
+#shell #videoHistory .job-action{font-size:12px}
+#shell #videoHistory .job-actions{gap:5px}
+#shell #videoHistory .job-prompt{-webkit-line-clamp:2}
+body:has(#shell:not(.hide)) .wa-fab{position:relative;inset:auto;margin:0 20px 20px auto;width:max-content;max-width:calc(100% - 40px);height:44px;min-width:44px;gap:8px;padding:0 12px}
+body:has(#shell:not(.hide)) .wa-fab span{max-width:none;white-space:normal;transition:none}
+body:has(#shell:not(.hide)) .wa-fab:is(:hover,:focus-visible){padding:0 12px;gap:8px}
+@media(min-width:1000px){
+ #shell{--workspace-rail:162px;--app-header-height:64px}
+ #shell .topnav{height:64px;min-height:64px;flex-wrap:nowrap;gap:18px;padding:0 20px;background:#101720;backdrop-filter:none;-webkit-backdrop-filter:none}
+ #shell .topnav .logo{width:calc(var(--workspace-rail) - 20px);height:auto}
+ #shell .topnav .brand-logo{width:118px}
+ #shell .nav-actions{height:auto}
+ #shell .main-nav{position:fixed;top:64px;bottom:0;left:0;width:var(--workspace-rail);height:auto;margin:0;flex:none;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;padding:18px 10px;background:#101720;border:0;border-right:1px solid #25313d;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#526b7b transparent}
+ #shell .main-nav::-webkit-scrollbar{width:5px;height:5px}
+ #shell .workspace-nav-label{display:block;padding:6px 10px 3px;color:#a2b0bd;font-size:10px;letter-spacing:.1em;font-weight:650}
+ #shell .workspace-nav-label:not(:first-child){margin-top:14px;border-top:1px solid #293440;padding-top:14px}
+ #shell .studio-tabs{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:0;border:0;flex:0 0 auto}
+ #shell .main-nav button,#shell .main-nav>a.extension-download{height:auto;min-height:42px;width:100%;padding:9px 10px;gap:9px;border-radius:8px;white-space:normal;text-align:left;flex:0 0 auto}
+ #shell .main-nav button span,#shell .main-nav>a.extension-download span{min-width:0;overflow-wrap:anywhere}
+ #shell .main-nav button.active{background:#84f1e2;border-color:#84f1e2}
+ #shell .app-shell{margin:0 0 0 var(--workspace-rail);max-width:none;padding:22px 24px 40px;min-width:0}
+ #shell .create-layout{grid-template-columns:minmax(240px,310px) minmax(0,1fr);gap:20px}
+ #shell #create #sharedVideoComposer .creator-scroll{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px 22px}
+ #shell #create #sharedVideoComposer .video-settings-block{grid-column:1/-1;border-top:1px solid #e4eaf0;padding-top:12px}
+ #shell #create #sharedVideoComposer .video-settings-block .control-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+ #shell #create #sharedVideoComposer .video-settings-block .control-grid .wide{grid-column:auto}
+}
+@media(min-width:1340px){
+ #shell{--workspace-rail:176px}
+ #shell #create #sharedVideoComposer .creator-scroll{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1fr);gap:20px}
+ #shell #create #sharedVideoComposer .video-settings-block{grid-column:auto;border-top:0;padding-top:0}
+ #shell #create #sharedVideoComposer .creator-scroll>.block+.block{border-left:1px solid #e4eaf0;padding-left:20px}
+ #shell #create #sharedVideoComposer .video-settings-block .control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:801px) and (max-width:999px){
+ #shell #create #sharedVideoComposer .creator-scroll{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+ #shell #create #sharedVideoComposer .video-settings-block{grid-column:1/-1}
+}
+@media(max-width:999px){
+ #shell .topnav-label{display:none}
+}
+@media(max-width:620px){
+ #shell #create #sharedVideoComposer .creator-head,#shell #create #sharedVideoComposer .creator-scroll,#shell #create #sharedVideoComposer .creator-footer{padding-inline:14px}
+ #shell #create #sharedVideoComposer .creator-footer{grid-template-columns:minmax(0,1fr);gap:10px}
+ #shell #create #sharedVideoComposer .creator-footer .generate{grid-column:1;grid-row:auto;width:100%;min-width:0}
+ #shell #videoHistory .gallery{grid-template-columns:minmax(0,1fr)}
+ #shell #create #sharedVideoComposer .video-prompt-block textarea{height:116px;min-height:116px}
+}
