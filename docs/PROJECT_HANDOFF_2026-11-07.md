@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 23 December 2026 — Design engineering pass 1
+
+Reviewed the public landing and app markup plus the active customer styles against [Emil Kowalski's design engineering guidance](https://github.com/emilkowalski/skills/blob/main/skills/emil-design-eng/SKILL.md). The customer workspace now has a more compact media-first header, flatter composer, visible nav scrolling, earlier tablet stacking, short-viewport composer fallback, resilient long labels, larger touch actions, subtle 120ms press feedback, and a non-pulsing support control that does not float over mobile actions. Cinema controls adapt to available width. Existing keyboard focus, reduced-motion support, media previews, model picker and business logic remain intact. No new dependencies or paid requests.
+
+Verification: source review and exact cache-key replacement; live authenticated browser testing and CI are pending. Review at 320, 390, 768, 1024, 1280, 1440 and short landscape heights; test all enabled studio tabs, account menu, model picker, long model names, generation states, keyboard focus and reduced motion. Do not merge/deploy until checks pass. A broader navigation/composer flow redesign and authenticated visual audit remain follow-up work.
+
 ## 22 December 2026 — Automatic reference image fitting
 
 Video submissions with declared image dimensions now fit uploaded and reused images before final validation and storage. Compliant files stay untouched. Extreme ratios use black padding to preserve composition. Happy Wan upload, WebP reuse, rotated JPEG, panorama, invalid media, pricing and route tests passed locally. Deployment pending CI and merge. Verify the Studio hint after deployment and check a customer submission with a small reference. No paid jobs started.
