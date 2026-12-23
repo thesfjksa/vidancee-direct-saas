@@ -461,3 +461,71 @@ body:has(#shell:not(.hide)) .wa-fab:is(:hover,:focus-visible){transform:none}
  #shell :is(.generate,.vt-generate):not(:disabled):active,
  #shell #cinema #cinemaPlanner .cmm-cine-launch-chip:not(:disabled):active{transform:none}
 }
+
+/* Studio refinement: a quiet neutral canvas, compact navigation, predictable controls.
+   Preserve all semantic state colors and existing feature availability. */
+#shell{--glass-canvas:#f3f5f7;--glass-light:#fff;--glass-button-light:#fff;--glass-shadow:0 1px 2px #0f1d2b08;background:var(--glass-canvas)}
+body:has(#shell:not(.hide)){background:#f3f5f7}
+#shell .topnav{box-shadow:none}
+#shell .studio-tabs{gap:3px;padding:3px;background:transparent;border-color:transparent}
+#shell .main-nav{gap:4px}
+#shell .main-nav button,#shell .main-nav>a.extension-download{font-size:13px;font-weight:550;padding-inline:9px;gap:6px}
+#shell .main-nav button.active{font-weight:550;border-color:#84f1e2}
+#shell .main-nav button svg,#shell .main-nav>a.extension-download svg{flex-shrink:0}
+#shell .studio-intro{background:#fff;color:var(--text);border:1px solid #dce3e9;isolation:auto;gap:12px}
+#shell .studio-intro::after{display:none}
+#shell .studio-intro h1{color:var(--text);font-weight:680}
+#shell .studio-intro p{color:var(--muted);max-width:64ch;margin-bottom:0}
+#shell .studio-intro .studio-eyebrow{color:var(--accent-2);letter-spacing:.07em}
+#shell .studio-intro .studio-eyebrow::before{background:var(--accent)}
+#shell .studio-intro .studio-symbol{color:var(--accent-2);background:var(--accent-soft);border-color:#d6ebed;width:44px;height:44px;flex-shrink:0}
+#shell .creator-head .cmm-creator-art,#shell .creator-head .kicker{display:none}
+#shell :is(.creator,.job,.vt-panel,.empty){background:#fff;border-color:#dce3e9;box-shadow:var(--glass-shadow)}
+#shell .empty{border-style:dashed}
+#shell .creator-head{padding-block:14px}
+#shell .creator-scroll .block{margin-bottom:18px}
+#shell .creator-scroll .block:last-child{margin-bottom:10px}
+#shell .creator-scroll .ref-drop{min-height:76px;padding:12px;background:#f8fafb}
+#shell .creator-scroll .ref-icon{margin-bottom:5px}
+#shell .creator-scroll :is(textarea,input,select){min-width:0}
+#shell #videoReferenceTypeButtons>.btn{flex:1 1 auto;min-width:0;white-space:normal;min-height:36px}
+#shell :is(.creator,.vt-panel) :is(.btn.secondary,.btn.neutral):not(.danger){background:#fff;box-shadow:none}
+#shell :is(.creator,.vt-panel) :is(.btn.secondary,.btn.neutral):not(.danger):hover{background:#eef4f6}
+#shell :is(.generate,.vt-generate){background:#005475;border-color:#005475;box-shadow:none}
+#shell :is(.generate,.vt-generate):hover:not(:disabled){background:#004463}
+#shell :is(.generate,.vt-generate):disabled{filter:none}
+#shell .custom-select:not(.model-picker) .custom-select-menu{transform-origin:top center}
+#shell .custom-select:not(.model-picker).drop-up .custom-select-menu{transform-origin:bottom center}
+#shell .custom-select.model-picker .custom-select-menu::backdrop{backdrop-filter:none}
+#shell .model-picker-options{overscroll-behavior:contain}
+#shell .job-actions{gap:8px}
+#shell .job-action{box-shadow:none}
+#shell .job-media{overflow:hidden}
+#shell .job-body .badge{max-width:100%;overflow-wrap:anywhere}
+#shell .credit-pill strong{max-width:16ch;overflow:hidden;text-overflow:ellipsis}
+#shell .user-menu{animation:none}
+#shell .cmm-dialog-backdrop.closing{animation-timing-function:var(--cmm-ease-out)}
+#shell .cmm-dialog{animation-timing-function:var(--cmm-ease-out)}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip{background:#fff;border-color:#dce3e9;box-shadow:none;text-align:left;min-height:0}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip:is(:hover,.is-set){border-color:#007d91;background:#eef9f8}
+#shell #cinema #cinemaPlanner .cmm-cine-chip-value{white-space:normal;line-height:1.4}
+#shell #cinema .cmm-cine-story-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));overflow:visible}
+#shell #cinema .cmm-cine-story-card{min-width:0;background:#fff;border-color:#dce3e9;box-shadow:none}
+#shell #cinema .cmm-cine-story-card:hover{border-color:#007d91}
+@media(max-width:800px){
+ #shell .studio-intro{margin-bottom:14px}
+ #shell .app-shell{padding-inline:clamp(12px,3vw,24px)}
+ #shell .canvas-head{gap:8px}
+ #shell .main-nav{overscroll-behavior-inline:contain}
+ #shell .studio-tabs{padding:0}
+}
+@media(max-width:420px){
+ #shell #cinema #cinemaPlanner .cmm-cine-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shell #cinema .cmm-cine-story-track{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shell .main-nav button,#shell .main-nav>a.extension-download{padding-inline:8px}
+}
+@media(forced-colors:active){
+ #shell .main-nav button.active{outline:2px solid Highlight;outline-offset:-2px}
+ #shell .studio-intro,#shell .creator,#shell .job{border:1px solid CanvasText}
+}

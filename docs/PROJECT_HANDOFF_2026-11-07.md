@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 23 December 2026 — Design engineering pass 2
+
+Owner approved applying the audit findings. Extended the first pass: simpler neutral customer canvas and buttons, compact navigation with active-page semantics, removed decorative composer artwork visually (kept assets), smaller reference upload controls, stable cost row, adaptive storyboard/director grids, bounded scrolling director dialog, larger touch targets and reduced-motion press handling. Kept all existing studio controls, shared composer behavior, provider configuration, pricing, billing and submission handlers. No dependency or asset additions. Cache key retains the shared stylesheet version prefix expected by the existing site test.
+
+Verification: first-pass Studio and provider admin browser checks passed; Node tests reported one failure caused by the cache key prefix (fixed here). New regression test covers the updated cache key, active navigation semantics and responsive/interaction rules. Final revision CI and authenticated production verification pending. Do not deploy with failed checks; no paid jobs started. Full dark-theme conversion is not part of this pass (contrast and existing component states must be validated separately).
+
 ## 23 December 2026 — Design engineering pass 1
 
 Reviewed the public landing and app markup plus the active customer styles against [Emil Kowalski's design engineering guidance](https://github.com/emilkowalski/skills/blob/main/skills/emil-design-eng/SKILL.md). The customer workspace now has a more compact media-first header, flatter composer, visible nav scrolling, earlier tablet stacking, short-viewport composer fallback, resilient long labels, larger touch actions, subtle 120ms press feedback, and a non-pulsing support control that does not float over mobile actions. Cinema controls adapt to available width. Existing keyboard focus, reduced-motion support, media previews, model picker and business logic remain intact. No new dependencies or paid requests.
