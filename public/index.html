@@ -643,12 +643,12 @@
 
 </div>
 
-<!-- Temporary owner-requested storage cleanup notice (expires 24 Dec 2026, 8:11 AM PKT). -->
+<!-- Admin-managed storage cleanup notice; the authenticated dashboard supplies the current deadline. -->
 <dialog id="generationBackupNotice" class="notice-dialog" aria-labelledby="generationBackupTitle" aria-describedby="generationBackupText" style="width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto">
   <form method="dialog" style="gap:12px">
     <div class="notice-mark" aria-hidden="true" style="background:#fff7e6;color:#8a5700;border-color:#f3d9a4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg></div>
     <h2 id="generationBackupTitle" style="font-size:20px">Urgent: Back up your generations</h2>
-    <p id="generationBackupText">Server storage cleanup is planned within 12 hours, by <strong>24 December 2026, 8:11 AM PKT (UTC+5)</strong>. Generated files may no longer be available after cleanup. Please save your work now.</p>
+    <p id="generationBackupText">Server storage cleanup is planned within 12 hours, by <strong id="generationBackupDeadline"></strong>. Generated files may no longer be available after cleanup. Please save your work now.</p>
     <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.55;color:var(--text-2)">
       <li>Open <strong>Library</strong> and select <strong>Download backup</strong>, or use the button below.</li>
       <li>Save the ZIP to your device. It contains available completed videos and their prompts. Open it to confirm your files; check <strong>unavailable-videos.txt</strong> if included and try downloading any missing clips individually.</li>
@@ -956,11 +956,24 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const items=[...$('userMenu').querySelectorAll('[role=menuitem]')],i=items.indexOf(document.activeElement);items[(i+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}
 });
 
-// A fixed maintenance-window deadline, not a rolling 12-hour timer.
-function showGenerationBackupNotice(){
-  if(!me||Date.now()>=Date.parse('2026-12-24T03:11:00Z'))return;
+// Dashboard responses carry the admin's current announcement, if any.
+// Don't reopen a dismissed warning on every poll; a new publication has a new ID.
+let lastShownBackupNoticeId=null,backupNoticeRequestSeq=0,backupNoticeAppliedSeq=0;
+function updateGenerationBackupNotice(notice){
+  if(!me)return;
   const dialog=$('generationBackupNotice');
-  if(dialog&&!dialog.open)dialog.showModal();
+  const deadline=Date.parse(notice?.deadline||'');
+  if(!notice?.id||!Number.isFinite(deadline)){
+    if(dialog.open)dialog.close();
+    return;
+  }
+  if(notice.id===lastShownBackupNoticeId)return;
+  if(document.querySelector('dialog[open]:not(#generationBackupNotice)'))return;
+  $('generationBackupDeadline').textContent=new Intl.DateTimeFormat('en-GB',{
+    timeZone:'Asia/Karachi',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
+  }).format(deadline)+' PKT (UTC+5)';
+  if(!dialog.open)dialog.showModal();
+  lastShownBackupNoticeId=notice.id;
 }
 
 function enterApp(){
@@ -984,7 +997,6 @@ function enterApp(){
   if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
   if(config?.upscaler?.enabled)availableStudios.push('upscaler');
   go(availableStudios.includes(requestedStudio)?requestedStudio:'create');
-  showGenerationBackupNotice();
   loadAll().then(()=>window.openCheckoutFromUrl?.());
   clearInterval(poll);
   lastStatusRefresh=Date.now();
@@ -3018,9 +3030,14 @@ async function loadAll(){
 }
 
 async function loadDashboard(){
+  const noticeRequest=++backupNoticeRequestSeq;
   try{
     const d=await api('/api/dashboard');
     me=d.user;syncUser();
+    if(noticeRequest>backupNoticeAppliedSeq&&Object.hasOwn(d,'generationBackupNotice')){
+      backupNoticeAppliedSeq=noticeRequest;
+      updateGenerationBackupNotice(d.generationBackupNotice);
+    }
     $('statTotal').textContent=d.stats.total;
     $('statCompleted').textContent=d.stats.completed;
     $('statActive').textContent=d.stats.active;
