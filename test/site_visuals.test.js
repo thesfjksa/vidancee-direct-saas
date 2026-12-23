@@ -150,7 +150,7 @@ test('design engineering pass keeps the studio cache key and core interaction af
  const app=read('public/index.html');
  const css=read('public/site-visuals.css');
  const cinema=read('public/cinema-planner.css');
- assert.match(app,/site-visuals\.css\?v=20261123-visuals1-20261223-design-pass2/);
+ assert.match(app,/site-visuals\.css\?v=20261123-visuals1-20261223-workspace/);
  assert.match(app,/aria-current="page" data-section="create"/);
  assert.ok(app.includes("x.setAttribute('aria-current','page')"));
  assert.ok(app.includes("x.removeAttribute('aria-current')"));
@@ -161,4 +161,15 @@ test('design engineering pass keeps the studio cache key and core interaction af
  assert.ok(cinema.includes('max-height:calc(100dvh - 36px)'));
  assert.ok(cinema.includes('overscroll-behavior:contain'));
  assert.ok(cinema.includes('prefers-reduced-motion:reduce'));
+});
+
+test('workspace uses one prompt-first composer, navigation rail and full-width history',()=>{
+ const app=read('public/index.html'),css=read('public/site-visuals.css');
+ assert.ok(app.includes('id="workspaceTitle"'));
+ assert.ok(app.includes('class="workspace-nav-label"'));
+ assert.ok(app.indexOf('class="block video-prompt-block"')<app.indexOf('id="videoReferencesBlock"'));
+ assert.ok(app.indexOf('id="videoReferencesBlock"')<app.indexOf('class="block video-settings-block"'));
+ assert.equal((app.match(/id="sharedVideoComposer"/g)||[]).length,1);
+ assert.ok(css.includes('--workspace-rail:162px'));
+ assert.ok(css.includes('#shell #create #videoStudioLayout{display:flex;flex-direction:column'));
 });
