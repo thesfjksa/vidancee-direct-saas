@@ -104,9 +104,10 @@ const modelFixtures=[
     await page.setViewportSize({width:1440,height:1010});
     // After the deadline the notice no longer obstructs users, even on reload.
     await page.clock.setFixedTime(new Date('2026-12-24T03:11:00Z'));
-    await page.goto(origin + '/app#video-tools');
+    await page.reload();
     await page.locator('#shell').waitFor({state:'visible'});
     assert.equal(await backupNotice.isVisible(),false);
+    await page.locator('[data-section="video-tools"]').click();
     await page.locator('#videoToolPrice').getByText('40 credits', { exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready);
     mkdirSync(artifacts, { recursive: true });
