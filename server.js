@@ -176,6 +176,7 @@ const {
   serializeVoiceGeneration,
 } = require('./src/voice_generations.js');
 const {
+  ensureSettingsTable,
   getProviderSettings,
   getAdminProviderSettings,
   updateProviderSettings,
@@ -230,6 +231,7 @@ const { argoVideoView, wanVideoView, quoteArgoVideo, falReady } = require('./src
 const { isGatewayModel, mediaModels, quoteGateway, validateReferences, mp4Seconds } = require('./src/vercel_models.js');
 const { serveVideoOutput, byteRange } = require('./src/video_outputs.js');
 const { sendVideoBackup } = require('./src/video_backup.js');
+const backupNotice = require('./src/backup_notice.js');
 const { configuredStorage, keyFromMarker, redirectToObject, storageConfiguration, saveStorageSettings, SETTINGS: STORAGE_SETTINGS } = require('./src/object_storage.js');
 const {GoogleDriveStore,configuredDrive,driveConfiguration,driveIdFromMarker,authUrl,exchangeCode,oauthConfig,validateOAuthClient,OAUTH_ID_SETTING,OAUTH_SECRET_SETTING}=require('./src/google_drive.js');
 const {videoMigrationStats}=require('./src/google_drive_migration.js');
@@ -1924,9 +1926,16 @@ const server=http.createServer(async (req,res)=>{
          FROM credit_transactions WHERE user_id=? ORDER BY created_at DESC LIMIT 8`,
         [user.id],
       );
+      // Reuse the authenticated status polling; a settings failure must not break the dashboard.
+      let generationBackupNotice;
+      try {
+        await ensureSettingsTable(db);
+        generationBackupNotice=await backupNotice.readNotice(db);
+      } catch { /* Omit the field on transient failure; clients retain their last known state. */ }
       return sendJson(res,200,{
         ok:true,
         user:userPayload(user),
+        generationBackupNotice,
         stats:{
           total:Object.values(generationCounts).reduce((sum,value)=>sum+Number(value||0),0),
           completed:Number(generationCounts.completed||0),
@@ -2363,6 +2372,17 @@ const server=http.createServer(async (req,res)=>{
       if(retiredAdminRoute(routePath))return sendJson(res,410,{ok:false,error:'This generation source was retired.'});
 
 
+      if(routePath==='/admin/generation-backup-notice'&&['GET','POST'].includes(req.method)){
+        requireDatabase();
+        const db=getPool();
+        await ensureSettingsTable(db);
+        if(req.method==='GET')return sendJson(res,200,{ok:true,notice:await backupNotice.readNotice(db)});
+        const body=await readJson(req);
+        const notice=await backupNotice.writeNotice(db,body?.active);
+        logActivity({category:'admin',event:notice?'generation_backup_notice.activated':'generation_backup_notice.disabled',
+          message:notice?'Published generation backup warning':'Disabled generation backup warning',details:notice?{deadline:notice.deadline}:{}});
+        return sendJson(res,200,{ok:true,notice});
+      }
       if(routePath==='/admin/fal/images/sync')return sendJson(res,410,{ok:false,error:'Image import has been retired for this source.'});
       if(req.method==='GET'&&routePath==='/admin/storage/r2'){
         requireDatabase();
