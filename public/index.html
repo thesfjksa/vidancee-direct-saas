@@ -643,6 +643,24 @@
 
 </div>
 
+<!-- Temporary owner-requested storage cleanup notice (expires 24 Dec 2026, 8:11 AM PKT). -->
+<dialog id="generationBackupNotice" class="notice-dialog" aria-labelledby="generationBackupTitle" aria-describedby="generationBackupText" style="width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto">
+  <form method="dialog" style="gap:12px">
+    <div class="notice-mark" aria-hidden="true" style="background:#fff7e6;color:#8a5700;border-color:#f3d9a4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg></div>
+    <h2 id="generationBackupTitle" style="font-size:20px">Urgent: Back up your generations</h2>
+    <p id="generationBackupText">Server storage cleanup is planned within 12 hours, by <strong>24 December 2026, 8:11 AM PKT (UTC+5)</strong>. Generated files may no longer be available after cleanup. Please save your work now.</p>
+    <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.55;color:var(--text-2)">
+      <li>Open <strong>Library</strong> and select <strong>Download backup</strong>, or use the button below.</li>
+      <li>Save the ZIP to your device. It contains available completed videos and their prompts. Open it to confirm your files; check <strong>unavailable-videos.txt</strong> if included and try downloading any missing clips individually.</li>
+      <li>For images, open <strong>Image Studio</strong> and use <strong>Download</strong> on each result. For audio or dubbing, use <strong>Voice Studio → Voice history → Download</strong> if available.</li>
+    </ol>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;width:100%">
+      <button type="submit" class="btn secondary" value="later">Close for now</button>
+      <button type="button" class="btn secondary" onclick="$('generationBackupNotice').close();go('library')">Open Library</button>
+      <a class="btn primary" href="/api/generations/backup" download>Download video backup</a>
+    </div>
+  </form>
+</dialog>
 <dialog id="noticeDialog" class="notice-dialog" aria-labelledby="noticeTitle" aria-describedby="noticeText">
   <form method="dialog">
     <div class="notice-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></div>
@@ -938,6 +956,13 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const items=[...$('userMenu').querySelectorAll('[role=menuitem]')],i=items.indexOf(document.activeElement);items[(i+(e.key==='ArrowDown'?1:items.length-1))%items.length].focus()}
 });
 
+// A fixed maintenance-window deadline, not a rolling 12-hour timer.
+function showGenerationBackupNotice(){
+  if(!me||Date.now()>=Date.parse('2026-12-24T03:11:00Z'))return;
+  const dialog=$('generationBackupNotice');
+  if(dialog&&!dialog.open)dialog.showModal();
+}
+
 function enterApp(){
   $('bootScreen').classList.add('hide');
   $('auth').classList.add('hide');
@@ -959,6 +984,7 @@ function enterApp(){
   if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
   if(config?.upscaler?.enabled)availableStudios.push('upscaler');
   go(availableStudios.includes(requestedStudio)?requestedStudio:'create');
+  showGenerationBackupNotice();
   loadAll().then(()=>window.openCheckoutFromUrl?.());
   clearInterval(poll);
   lastStatusRefresh=Date.now();

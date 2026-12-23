@@ -84,7 +84,30 @@ const modelFixtures=[
       return route.fulfill({ contentType: mime[extname(file)] || 'application/octet-stream', body: readFileSync(file) });
     });
 
+    // Exercise the temporary notice regardless of the date this CI run starts.
+    await page.clock.setFixedTime(new Date('2026-12-23T15:15:00Z'));
     await page.goto(origin + '/app#video-tools');
+    const backupNotice=page.locator('#generationBackupNotice');
+    await backupNotice.waitFor({state:'visible'});
+    assert.match(await backupNotice.textContent(),/within 12 hours/);
+    assert.match(await backupNotice.textContent(),/available completed videos and their prompts/);
+    assert.match(await backupNotice.textContent(),/Image Studio/);
+    assert.match(await backupNotice.textContent(),/Voice history/);
+    assert.equal(await backupNotice.getByRole('link',{name:'Download video backup'}).getAttribute('href'),'/api/generations/backup');
+    assert.equal(await backupNotice.getByRole('link',{name:'Download video backup'}).getAttribute('download'),'');
+    await page.setViewportSize({width:390,height:610});
+    const noticeBounds=await backupNotice.boundingBox();
+    assert.ok(noticeBounds.x>=0&&noticeBounds.x+noticeBounds.width<=390&&noticeBounds.y>=0&&noticeBounds.y+noticeBounds.height<=610,'backup dialog must fit a small phone');
+    await backupNotice.getByRole('button',{name:'Open Library'}).click();
+    await backupNotice.waitFor({state:'hidden'});
+    assert.ok(await page.locator('#library').evaluate(node=>node.classList.contains('active')));
+    await page.setViewportSize({width:1440,height:1010});
+    // After the deadline the notice no longer obstructs users, even on reload.
+    await page.clock.setFixedTime(new Date('2026-12-24T03:11:00Z'));
+    await page.reload();
+    await page.locator('#shell').waitFor({state:'visible'});
+    assert.equal(await backupNotice.isVisible(),false);
+    await page.locator('[data-section="video-tools"]').click();
     await page.locator('#videoToolPrice').getByText('40 credits', { exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready);
     mkdirSync(artifacts, { recursive: true });
