@@ -375,3 +375,157 @@ body:has(.page-hero .cmm-hero-content) .plan.contact{background:linear-gradient(
 #shell .studio-intro .studio-eyebrow::before{background:var(--tint)}
 #shell .studio-intro p{color:#d8e3ed;font-size:.9rem;line-height:1.5}
 #shell .studio-symbol{width:52px;height:52px;border-radius:50%;border-color:#ffffff61;background:#07131c66;color:var(--tint)}
+
+/* Design engineering pass: responsive, quiet, media-first customer workspace.
+   Scope deliberately excludes provider logic, generation handlers and admin. */
+#shell {
+ --cmm-ease-out:cubic-bezier(.23,1,.32,1);
+ --cmm-press-duration:120ms;
+ --cmm-interaction-duration:160ms;
+}
+#shell .app-shell{min-width:0}
+#shell .topnav{gap:clamp(10px,1.5vw,22px)}
+#shell .main-nav{mask-image:none;-webkit-mask-image:none;scrollbar-width:thin;scrollbar-color:#526b7b transparent;scroll-padding-inline:12px}
+#shell .main-nav::-webkit-scrollbar{display:block;height:6px}
+#shell .main-nav::-webkit-scrollbar-thumb{background:#526b7b;border:1px solid #080e17}
+#shell .main-nav button:focus-visible,#shell .main-nav>a:focus-visible{outline-offset:-3px}
+#shell .main-nav button:not(.active):hover,#shell .main-nav>a.extension-download:hover{background:#1c2b39;color:#fff}
+#shell .studio-intro{padding:clamp(16px,1.6vw,24px);margin-bottom:16px;border-radius:14px}
+#shell .studio-intro::after{opacity:.28}
+#shell .studio-intro h1{font-size:clamp(23px,2vw,30px);line-height:1.2;letter-spacing:-.035em}
+#shell .studio-intro .studio-eyebrow{margin-bottom:5px}
+#shell .creator,#shell .job,#shell .vt-panel{border-radius:14px}
+#shell .creator-head{background:#fff}
+#shell .creator-head strong{letter-spacing:-.025em}
+#shell .creator-footer{background:#fff;border-top-color:#dbe4e9}
+#shell .creator-footer .cost-row{flex-wrap:wrap;gap:5px 12px}
+#shell .creator-footer .cost-row strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#shell .control-grid>*,
+#shell .custom-select,
+#shell .job-body,
+#shell .job-actions,
+#shell .creator-head>div{min-width:0}
+#shell .custom-select-trigger{min-width:0;overflow-wrap:anywhere}
+#shell .custom-select-trigger>span{min-width:0;overflow-wrap:anywhere}
+#shell .job-action{min-height:36px;height:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#shell .job-action:focus-visible{outline-offset:2px}
+#shell .job-action.delete{margin-left:auto}
+#shell .user-menu{max-width:calc(100vw - 24px);transform-origin:top right}
+#shell .user-menu-head{overflow-wrap:anywhere}
+#shell .credit-pill{max-width:100%;min-width:0}
+#shell .credit-pill strong{font-variant-numeric:tabular-nums}
+#shell .section.active .cmm-creator-art{animation:none}
+#shell #cinema .cmm-cine-story-track{scrollbar-width:thin;scrollbar-color:#839aaa transparent}
+#shell #cinema #sharedVideoComposer .control-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip{transition:border-color var(--cmm-interaction-duration) ease,background-color var(--cmm-interaction-duration) ease,transform var(--cmm-press-duration) var(--cmm-ease-out)}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip:hover{transform:none}
+#shell #cinema #cinemaPlanner .cmm-cine-chip-value{font-size:12px;overflow-wrap:anywhere}
+#shell #cinema #cinemaPlanner .cmm-cine-chip-name{overflow-wrap:anywhere}
+#shell #cinema .cmm-cine-story-card strong{overflow-wrap:anywhere}
+#shell :is(.generate,.vt-generate){transition:filter var(--cmm-interaction-duration) ease,transform var(--cmm-press-duration) var(--cmm-ease-out)}
+#shell :is(.generate,.vt-generate):not(:disabled):active,
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip:not(:disabled):active{transform:scale(.97)}
+body:has(#shell:not(.hide)) .wa-fab::before{animation:none}
+body:has(#shell:not(.hide)) .wa-fab{transition:background-color 160ms ease;box-shadow:0 2px 8px #102b3e24}
+body:has(#shell:not(.hide)) .wa-fab:is(:hover,:focus-visible){transform:none}
+@media(min-width:1081px) and (max-width:1280px){
+ #shell{--app-header-height:116px}
+ #shell .topnav{flex-wrap:wrap;height:auto;gap:0 16px;padding:0 24px}
+ #shell .topnav .logo,#shell .nav-actions{height:60px}
+ #shell .main-nav{order:3;flex:1 0 100%;height:56px;margin:0 -24px;padding:0 16px;border-top:1px solid #273344}
+}
+@media(max-width:800px){
+ #shell .create-layout{grid-template-columns:minmax(0,1fr);gap:20px}
+ #shell .creator{max-width:none}
+ #shell .app-shell{padding-bottom:24px}
+ body:has(#shell:not(.hide)) .wa-fab{position:relative;inset:auto;margin:0 16px 16px auto;width:max-content;height:44px;min-width:44px;gap:8px;padding:0 12px;max-width:calc(100% - 32px)}
+ body:has(#shell:not(.hide)) .wa-fab span{max-width:none;white-space:normal;transition:none}
+ body:has(#shell:not(.hide)) .wa-fab:is(:hover,:focus-visible){padding:0 12px;gap:8px}
+}
+@media(max-width:420px){
+ #shell .topnav{gap:0 8px;padding-inline:12px}
+ #shell .main-nav{margin-inline:-12px;padding-inline:10px}
+ #shell .nav-actions{gap:8px}
+ #shell .topnav .brand-logo{width:90px}
+ #shell .creator-head,#shell .creator-footer,#shell .creator-scroll{padding-inline:14px}
+}
+@media(min-width:801px) and (max-height:650px){
+ #shell .creator{position:relative;top:auto;height:auto;max-height:none;overflow:visible}
+ #shell .creator-scroll{overflow:visible}
+}
+@media(pointer:coarse){
+ #shell .job-action,#shell .main-nav button,#shell .main-nav>a.extension-download{min-height:44px}
+ #shell .custom-select-trigger{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ #shell :is(.generate,.vt-generate):not(:disabled):active,
+ #shell #cinema #cinemaPlanner .cmm-cine-launch-chip:not(:disabled):active{transform:none}
+}
+
+/* Studio refinement: a quiet neutral canvas, compact navigation, predictable controls.
+   Preserve all semantic state colors and existing feature availability. */
+#shell{--glass-canvas:#f3f5f7;--glass-light:#fff;--glass-button-light:#fff;--glass-shadow:0 1px 2px #0f1d2b08;background:var(--glass-canvas)}
+body:has(#shell:not(.hide)){background:#f3f5f7}
+#shell .topnav{box-shadow:none}
+#shell .studio-tabs{gap:3px;padding:3px;background:transparent;border-color:transparent}
+#shell .main-nav{gap:4px}
+#shell .main-nav button,#shell .main-nav>a.extension-download{font-size:13px;font-weight:550;padding-inline:9px;gap:6px}
+#shell .main-nav button.active{font-weight:550;border-color:#84f1e2}
+#shell .main-nav button svg,#shell .main-nav>a.extension-download svg{flex-shrink:0}
+#shell .studio-intro{background:#fff;color:var(--text);border:1px solid #dce3e9;isolation:auto;gap:12px}
+#shell .studio-intro::after{display:none}
+#shell .studio-intro h1{color:var(--text);font-weight:680}
+#shell .studio-intro p{color:var(--muted);max-width:64ch;margin-bottom:0}
+#shell .studio-intro .studio-eyebrow{color:var(--accent-2);letter-spacing:.07em}
+#shell .studio-intro .studio-eyebrow::before{background:var(--accent)}
+#shell .studio-intro .studio-symbol{color:var(--accent-2);background:var(--accent-soft);border-color:#d6ebed;width:44px;height:44px;flex-shrink:0}
+#shell .creator-head .cmm-creator-art,#shell .creator-head .kicker{display:none}
+#shell :is(.creator,.job,.vt-panel,.empty){background:#fff;border-color:#dce3e9;box-shadow:var(--glass-shadow)}
+#shell .empty{border-style:dashed}
+#shell .creator-head{padding-block:14px}
+#shell .creator-scroll .block{margin-bottom:18px}
+#shell .creator-scroll .block:last-child{margin-bottom:10px}
+#shell .creator-scroll .ref-drop{min-height:76px;padding:12px;background:#f8fafb}
+#shell .creator-scroll .ref-icon{margin-bottom:5px}
+#shell .creator-scroll :is(textarea,input,select){min-width:0}
+#shell #videoReferenceTypeButtons>.btn{flex:1 1 auto;min-width:0;white-space:normal;min-height:36px}
+#shell :is(.creator,.vt-panel) :is(.btn.secondary,.btn.neutral):not(.danger){background:#fff;box-shadow:none}
+#shell :is(.creator,.vt-panel) :is(.btn.secondary,.btn.neutral):not(.danger):hover{background:#eef4f6}
+#shell :is(.generate,.vt-generate){background:#005475;border-color:#005475;box-shadow:none}
+#shell :is(.generate,.vt-generate):hover:not(:disabled){background:#004463}
+#shell :is(.generate,.vt-generate):disabled{filter:none}
+#shell .custom-select:not(.model-picker) .custom-select-menu{transform-origin:top center}
+#shell .custom-select:not(.model-picker).drop-up .custom-select-menu{transform-origin:bottom center}
+#shell .custom-select.model-picker .custom-select-menu::backdrop{backdrop-filter:none}
+#shell .model-picker-options{overscroll-behavior:contain}
+#shell .job-actions{gap:8px}
+#shell .job-action{box-shadow:none}
+#shell .job-media{overflow:hidden}
+#shell .job-body .badge{max-width:100%;overflow-wrap:anywhere}
+#shell .credit-pill strong{max-width:16ch;overflow:hidden;text-overflow:ellipsis}
+#shell .user-menu{animation:none}
+#shell .cmm-dialog-backdrop.closing{animation-timing-function:var(--cmm-ease-out)}
+#shell .cmm-dialog{animation-timing-function:var(--cmm-ease-out)}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip{background:#fff;border-color:#dce3e9;box-shadow:none;text-align:left;min-height:0}
+#shell #cinema #cinemaPlanner .cmm-cine-launch-chip:is(:hover,.is-set){border-color:#007d91;background:#eef9f8}
+#shell #cinema #cinemaPlanner .cmm-cine-chip-value{white-space:normal;line-height:1.4}
+#shell #cinema .cmm-cine-story-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));overflow:visible}
+#shell #cinema .cmm-cine-story-card{min-width:0;background:#fff;border-color:#dce3e9;box-shadow:none}
+#shell #cinema .cmm-cine-story-card:hover{border-color:#007d91}
+@media(max-width:800px){
+ #shell .studio-intro{margin-bottom:14px}
+ #shell .app-shell{padding-inline:clamp(12px,3vw,24px)}
+ #shell .canvas-head{gap:8px}
+ #shell .main-nav{overscroll-behavior-inline:contain}
+ #shell .studio-tabs{padding:0}
+}
+@media(max-width:420px){
+ #shell #cinema #cinemaPlanner .cmm-cine-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shell #cinema .cmm-cine-story-track{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shell .main-nav button,#shell .main-nav>a.extension-download{padding-inline:8px}
+}
+@media(forced-colors:active){
+ #shell .main-nav button.active{outline:2px solid Highlight;outline-offset:-2px}
+ #shell .studio-intro,#shell .creator,#shell .job{border:1px solid CanvasText}
+}

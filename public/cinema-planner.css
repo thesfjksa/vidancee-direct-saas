@@ -157,3 +157,42 @@
  #cinema #sharedVideoComposer .control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #cinema .cmm-cine-story-card{flex-basis:145px}
 }
+
+/* Design engineering: fit the director to its viewport; keep actions reachable. */
+#cinemaDirector{overflow:hidden}
+#cinemaDirector::backdrop{backdrop-filter:none}
+#cinemaDirector .cmm-cine-shell{max-height:calc(100dvh - 36px);min-height:0}
+#cinemaDirector .cmm-cine-header{flex-shrink:0;padding:16px 20px 12px}
+#cinemaDirector .cmm-cine-nav{flex-shrink:0;padding-inline:20px;scrollbar-width:thin}
+#cinemaDirector .cmm-cine-body{flex:1 1 auto;min-height:0;max-height:none;overscroll-behavior:contain;padding:16px 20px;gap:16px}
+#cinemaDirector .cmm-cine-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+#cinemaDirector .cmm-cine-card-name{font-size:12px}
+#cinemaDirector .cmm-cine-footer{flex-shrink:0;padding:12px 20px;flex-wrap:wrap}
+#cinemaDirector .cmm-cine-footer-actions{flex-wrap:wrap;min-width:0}
+#cinemaDirector .cmm-cine-primary{min-height:40px}
+#cinemaDirector .cmm-cine-card,#cinemaDirector .cmm-cine-primary{transition:border-color 160ms ease,transform 120ms cubic-bezier(.23,1,.32,1)}
+#cinemaDirector :is(.cmm-cine-card,.cmm-cine-primary):not(:disabled):active{transform:scale(.97)}
+#cinemaDirector .cmm-cine-shot-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#cinemaDirector .cmm-cine-summary-line strong{min-width:0}
+@media(max-width:700px){
+ #cinemaDirector .cmm-cine-shell{max-height:calc(100dvh - 22px)}
+ #cinemaDirector .cmm-cine-header,#cinemaDirector .cmm-cine-body,#cinemaDirector .cmm-cine-footer{padding:12px}
+ #cinemaDirector .cmm-cine-nav{padding-inline:12px}
+ #cinemaDirector .cmm-cine-inspector{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #cinemaDirector .cmm-cine-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #cinemaDirector .cmm-cine-footer-actions>*{flex:1 1 auto;white-space:normal}
+}
+@media(max-width:360px){
+ #cinemaDirector .cmm-cine-inspector,#cinemaDirector .cmm-cine-shot-fields{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-height:460px){
+ #cinemaDirector .cmm-cine-header{padding-block:8px}
+ #cinemaDirector h2{font-size:19px}
+ #cinemaDirector .cmm-cine-footer{padding-block:8px}
+}
+@media(pointer:coarse){
+ #cinemaDirector :is(.cmm-cine-tab,.cmm-cine-subtab,.cmm-cine-small,.cmm-cine-primary,.cmm-cine-close){min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ #cinemaDirector :is(.cmm-cine-card,.cmm-cine-primary):active{transform:none}
+}

@@ -145,3 +145,20 @@ test('HTTP routes serve the homepage and local artwork with correct MIME types',
  assert.equal(css.status,200);assert.match(css.type,/text\/css/);
  assert.match(css.body.toString(),/cmm-marketing-hero/);
 });
+
+test('design engineering pass keeps the studio cache key and core interaction affordances',()=>{
+ const app=read('public/index.html');
+ const css=read('public/site-visuals.css');
+ const cinema=read('public/cinema-planner.css');
+ assert.match(app,/site-visuals\.css\?v=20261123-visuals1-20261223-design-pass2/);
+ assert.match(app,/aria-current="page" data-section="create"/);
+ assert.ok(app.includes("x.setAttribute('aria-current','page')"));
+ assert.ok(app.includes("x.removeAttribute('aria-current')"));
+ assert.ok(css.includes('scrollbar-width:thin;scrollbar-color:#526b7b'));
+ assert.ok(css.includes('grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))'));
+ assert.ok(css.includes('--cmm-press-duration:120ms'));
+ assert.ok(css.includes('body:has(#shell:not(.hide)) .wa-fab::before{animation:none}'));
+ assert.ok(cinema.includes('max-height:calc(100dvh - 36px)'));
+ assert.ok(cinema.includes('overscroll-behavior:contain'));
+ assert.ok(cinema.includes('prefers-reduced-motion:reduce'));
+});
