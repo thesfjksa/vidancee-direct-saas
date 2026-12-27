@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 27 December 2026 — Muse 2 reference duration
+
+For new Muse 2 submissions only, cut each long standard MP4 from the start to the shorter of output duration and 9.9 seconds. This is a precaution after a workspace duration rejection, not a documented input limit. Keep source uploads and pricing unchanged, show a nonblocking Studio notice and reject unsupported layouts before charging. Local Muse and reference tests passed. FFprobe verified 8s and 9.856s cuts from the 40s fixture. Pending CI and deployment. Monitor provider results for workspace validation failures. No paid jobs started.
+
 ## 23 December 2026 — Admin-controlled generation backup notice
 
 Admin Console → Overview → Generation backup warning shows current state and deadline, with Send 12-hour warning to all users, resend, turn off, and refresh. The authenticated admin POST stores a unique publication ID and fixed server-generated UTC deadline in the existing shared MySQL app_settings row. Explicit off persists null, and the previous notice remains active until its original deadline unless overridden. No new schema or cleanup/deletion job. Customer Studio consumes the notice via existing authenticated dashboard polling (visible active/idle tabs normally refresh in 5/30 seconds; older loaded clients must reload once). The warning closes when disabled or expiring, does not reopen after dismissal on the same page, and a new publication reappears. Existing owned ZIP route and individual image/voice download instructions retained. DB read failures do not break dashboard polling. Local focused tests and server/client syntax checks passed. Mocked storage, authorization structure, browser activation/resend/disable, live customer refresh, deadline format and mobile layout tests cover the flow. Actual publication is controlled by the owner; no production activation or deletion performed. CI and deployment pending.

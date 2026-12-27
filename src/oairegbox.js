@@ -1,5 +1,6 @@
 'use strict';
-const {validateReferences,quoteGateway}=require('./vercel_models');
+const {trimMp4}=require('./mp4_trim');
+const {validateReferences,quoteGateway,mp4Seconds}=require('./vercel_models');
 const {publicVideoModel}=require('./provider_models');
 const {CREDITS_PER_USD,CNY_PER_USD}=require('./billing');
 const {readBounded}=require('./provider/vercel');
@@ -41,6 +42,24 @@ async function catalog(s){
   await check();
   return {video:[publicVideoModel(model)]};
 }
+// A per-reference precaution for Muse workspace duration rejections.
+// Never reduce the requested output duration or share the cap between clips.
+function prepareVideos(files,duration){
+  const limit=Math.min(Number(duration),9.9),notices=[];
+  const videos=(files||[]).map((file,index)=>{
+    try{
+      const result=trimMp4(file.data,limit,{strict:true});
+      if(!result.trimmed)return file;
+      const length=mp4Seconds(result.data);
+      if(!(length>0&&length<=limit))throw Error('Invalid cut');
+      notices.push({filename:String(file.filename||'video'),fromSeconds:mp4Seconds(file.data),toSeconds:length});
+      return {...file,data:result.data};
+    }catch{
+      throw Object.assign(Error('Could not prepare reference video '+(index+1)+'. Please export it as a standard MP4 and upload it again.'),{statusCode:400});
+    }
+  });
+  return {videos,notices};
+}
 async function quote(s,input,preview=false){
   if(!s.oairegboxEnabled||!s.oairegboxApiKey||!isModel(input.model))unavailable();
   validateReferences(model,input,{forQuote:preview});
@@ -50,6 +69,6 @@ async function quote(s,input,preview=false){
     throw Object.assign(Error('Choose a start frame and optional end frame, or separate references.'),{statusCode:400});
   const quote=quoteGateway(model,input,CREDITS_PER_USD);
   await check();
-  return {model,quote};
+  return preview?{model,quote}:{model,quote,...prepareVideos(input.videos,quote.duration)};
 }
 module.exports={model,isModel,verify,check,catalog,quote};

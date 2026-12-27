@@ -1148,8 +1148,9 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   }
   if(!cartoonOptions&&oairegbox.isModel(requestedModel)){
     if(!customerAccess.oairegbox)throw httpError(403,'This model source is unavailable.');
-    const {model,quote}=await oairegbox.quote(providerSettings,body);
-    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'oairegbox',dynamicModel:true,
+    const {model,quote,videos,notices}=await oairegbox.quote(providerSettings,body);
+    referenceNotices.push(...notices);
+    generation=await createVideo(user.id,{...body,...quote,videos,model:requestedModel},{provider:'oairegbox',dynamicModel:true,
       defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,
       providerCost:quote.sourceUsd,providerCostUnit:'usd',generationOptions:{...quote,model:{providerModelId:model.providerModelId}}});
   }

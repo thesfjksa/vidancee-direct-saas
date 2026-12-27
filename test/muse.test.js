@@ -68,3 +68,28 @@ for(const fallback of [false,true])test('Muse recovers a processing job via '+(f
   assert.deepEqual(calls,[[base,'GET','Bearer mock'],[link,'GET',undefined],
     ...(fallback?[[base+'/content','GET','Bearer mock'],[link+'?fresh','GET',undefined]]:[])]);
 });
+test('Muse 2 caps each reference independently before storage and keeps the output quote',async t=>{
+  const clip=require('node:fs').readFileSync(require.resolve('./fixtures/reference-40s.mp4'));
+  const {trimMp4}=require('../src/mp4_trim');
+  const {mp4Seconds}=require('../src/vercel_models');
+  const short=trimMp4(clip,3).data,ten=trimMp4(clip,10).data;
+  t.mock.method(global,'fetch',async()=>Response.json(pricing(listing)));
+  const videos=[ten,short,clip].map((data,i)=>({mimeType:'video/mp4',filename:i+'.mp4',data}));
+  for(const duration of [4,8,9,10,30]){
+    const order={...input,duration,videos};
+    const preview=await quote(settings,order,true);
+    assert.equal(preview.videos,undefined);
+    const result=await quote(settings,order);
+    assert.equal(result.quote.duration,duration);
+    assert.equal(result.quote.cost,preview.quote.cost);
+    assert.deepEqual(result.notices.map(n=>n.filename),['0.mp4','2.mp4']);
+    assert.equal(result.videos[1].data,short);
+    for(const i of [0,2]){
+      const actual=mp4Seconds(result.videos[i].data),limit=Math.min(duration,9.9);
+      assert.ok(actual<=limit&&actual>limit-.3);
+    }
+    assert.equal(videos[0].data,ten);
+    assert.equal(videos[2].data,clip);
+  }
+  await assert.rejects(quote(settings,{...input,videos:[{mimeType:'video/mp4',data:Buffer.from('invalid')}]}),{statusCode:400});
+});
