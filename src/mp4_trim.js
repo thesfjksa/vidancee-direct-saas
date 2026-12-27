@@ -45,9 +45,11 @@ function sampleTables(stbl){
   const durations=[];
   for(let i=0,n=stts.readUInt32BE(4);i<n;i++){
     const count=stts.readUInt32BE(8+i*8),delta=stts.readUInt32BE(12+i*8);
+    if(count>250000-durations.length)throw Error('Too many media samples.');
     for(let k=0;k<count;k++)durations.push(delta);
   }
   const fixed=stsz.readUInt32BE(4),count=stsz.readUInt32BE(8);
+  if(count>durations.length)throw Error('Invalid sample count.');
   const sizes=Array.from({length:count},(_,i)=>fixed||stsz.readUInt32BE(12+i*4));
   const chunkOffsets=[];
   if(co64)for(let i=0,n=co64.readUInt32BE(4);i<n;i++)chunkOffsets.push(Number(co64.readBigUInt64BE(8+i*8)));
@@ -57,9 +59,10 @@ function sampleTables(stbl){
     runs.push({first:stsc.readUInt32BE(8+i*12),per:stsc.readUInt32BE(12+i*12),desc:stsc.readUInt32BE(16+i*12)});
   const offsets=[],descs=[];
   let sample=0;
+  let runIndex=0;
   for(let c=0;c<chunkOffsets.length&&sample<count;c++){
-    let run=runs[0];
-    for(const r of runs)if(r.first<=c+1)run=r;
+    while(runIndex+1<runs.length&&runs[runIndex+1].first<=c+1)runIndex++;
+    const run=runs[runIndex];
     let at=chunkOffsets[c];
     for(let k=0;k<run.per&&sample<count;k++,sample++){offsets.push(at);descs.push(run.desc);at+=sizes[sample];}
   }
@@ -74,7 +77,7 @@ function rewriteDuration(data,version,offset32,offset64,value){
 }
 
 // Returns {data,seconds,trimmed}. `data` is unchanged when it already fits.
-function trimMp4(input,seconds){
+function trimMp4(input,seconds,{strict=false}={}){
   if(!Buffer.isBuffer(input)||!(seconds>0))throw new Error('Nothing to trim.');
   const top=readBoxes(input);
   if(top.some(b=>b.type==='moof'))throw new Error('Fragmented MP4 cannot be trimmed.');
@@ -83,16 +86,18 @@ function trimMp4(input,seconds){
   const moov=clone(moovBox);
   const mvhd=find(moov.children,'mvhd'),movieScale=mvhd.data[0]===1?mvhd.data.readUInt32BE(20):mvhd.data.readUInt32BE(12);
   const movieDuration=mvhd.data[0]===1?Number(mvhd.data.readBigUInt64BE(24)):mvhd.data.readUInt32BE(16);
-  if(movieDuration/movieScale<=seconds+0.01)return {data:input,seconds:movieDuration/movieScale,trimmed:false};
+  if(strict&&(!movieScale||!movieDuration))throw Error('Invalid movie duration.');
+  if(movieDuration/movieScale<=seconds+(strict?0:0.01))return {data:input,seconds:movieDuration/movieScale,trimmed:false};
 
   const tracks=[];
   for(const trak of moov.children.filter(c=>c.type==='trak')){
     const mdhd=path(trak,'mdia','mdhd'),stbl=path(trak,'mdia','minf','stbl');
     const scale=mdhd.data[0]===1?mdhd.data.readUInt32BE(20):mdhd.data.readUInt32BE(12);
+    if(strict&&(!scale||tracks.length>=16))throw Error('Invalid MP4 track.');
     const t=sampleTables(stbl),limit=seconds*scale;
     let keep=0;
     // Keep samples that end within the limit, so no track runs past it.
-    for(let end=t.durations[0]||0;keep<t.durations.length&&end<=limit+1;keep++,end+=t.durations[keep]||0);
+    for(let end=t.durations[0]||0;keep<t.durations.length&&end<=limit+(strict?0:1);keep++,end+=t.durations[keep]||0);
     tracks.push({trak,mdhd,stbl,scale,keep,...t,mediaDuration:t.durations.slice(0,keep).reduce((a,b)=>a+b,0)});
   }
 
@@ -102,7 +107,10 @@ function trimMp4(input,seconds){
   all.sort((a,b)=>a.offset-b.offset||a.ti-b.ti);
   const position=new Map();
   let mdatLength=0;
-  for(const s of all){position.set(s.ti+':'+s.i,mdatLength);mdatLength+=s.size;}
+  for(const s of all){
+    if(s.offset+s.size>input.length||mdatLength+s.size>input.length)throw Error('Invalid media sample.');
+    position.set(s.ti+':'+s.i,mdatLength);mdatLength+=s.size;
+  }
 
   let newMovieDuration=0;
   for(const [ti,t] of tracks.entries()){
