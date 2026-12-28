@@ -1,5 +1,11 @@
 # CMMTools project handoff
 
+## 29 December 2026 — Navigation and workspace redesign
+
+Reserve the desktop navigation width permanently, use a collapsible small-screen menu with Escape support, group Home search and shortcuts, fit recent creations to the viewport and center the video empty state. Desktop video controls scroll separately from Generate. Browser suite now captures populated Home alongside Studio and checks navigation bounds. First preview exposed tablet overflow. Second passed CI and visual review identified duplicated phone navigation. Third review confirmed menu and gallery fit. Final checks cover long balances and mobile navigation down to 320px. Pending final visual review and deploy.
+
+Owner instruction for all design work going forward — inspect rendered desktop, tablet and phone views before merging. Include relevant hover, focus, empty and populated states. If previews are unavailable or the design looks off, keep it off main, iterate and review again.
+
 ## 28 December 2026 — Studio interaction polish
 
 Applied staggered entrances, short dialog transitions and press feedback in native CSS, using the freshtechbro/claudedesignskills examples as design guidance. Home thumbnails, navigation, favorites, prompt focus and actual busy states receive feedback. Keyboard focus opens the desktop rail. Respect reduced motion. No added runtime libraries or media, billing or generation API changes. Inline JS and browser test syntax checked. CI and deployment pending. Verify populated galleries and live busy states after deployment.
