@@ -196,6 +196,17 @@ const modelFixtures=[
       if(width>=1000)assert(layout.composerLeft>=layout.navWidth,'Composer must clear sidebar');
       if(width===390)assert(layout.promptTop<layout.refsTop,'Prompt must precede references');
       await page.screenshot({path:join(artifacts,'workspace-'+width+'.png'),animations:'disabled'});
+      if(width===1440){
+        await page.evaluate(()=>{
+          const sample=['character-swap','motion-control','object-swap'].map((name,id)=>({
+            id:id+201,model:'video_picker_fixture',prompt:'A camera follows a boat',duration:4,resolution:'480p',aspect_ratio:id===1?'9:16':'16:9',
+            has_poster:true,poster_url:'/assets/video-tools/'+name+'.webp',has_video:true,video_url:'/preview.mp4',status:'completed',credits_cost:100
+          }));
+          updateGallery('createGallery',sample,'');
+        });
+        await page.screenshot({path:join(artifacts,'populated.png'),animations:'disabled'});
+        await page.evaluate(()=>renderCreateGallery());
+      }
     }
     await page.setViewportSize({width:1440,height:1010});
     // Dedicated Cinema page reuses one composer and leaves ordinary Video uncluttered.
