@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 28 December 2026 — Studio home and navigation
+
+Signed-in landing now opens Home with local tool and prompt search, recent video/image previews and Ctrl/Cmd K. Keep #create for direct Video links. Desktop navigation expands on hover or focus. Video uses a left composer beside history at 1000px and above. Existing job submission, pricing and account APIs unchanged. Inline JS syntax and mocked filtering, routing and draft checks passed. GitHub browser suite passed on 8a7f19b, including Home width checks at 1440, 1024, 768 and 390px, tool search, direct navigation, split desktop layout and stacked mobile layout. Node tests passed on c1b7fa0 before a test-only reload change. Final CI and deployment pending. Check account menus and populated galleries after deploy.
+
 ## 27 December 2026 — Muse 2 reference duration
 
 For new Muse 2 submissions only, cut each long standard MP4 from the start to the shorter of output duration and 9.9 seconds. This is a precaution after a workspace duration rejection, not a documented input limit. Keep source uploads and pricing unchanged, show a nonblocking Studio notice and reject unsupported layouts before charging. Local Muse and reference tests passed. FFprobe verified 8s and 9.856s cuts from the 40s fixture. Pending CI and deployment. Monitor provider results for workspace validation failures. No paid jobs started.
