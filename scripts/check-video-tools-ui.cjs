@@ -344,6 +344,7 @@ const modelFixtures=[
     assert.equal(await page.locator('#modelPicker .video-model-row:visible').count(),2);
     modelFixtures.push(videoModel('final_seedance_2_5_a','Seedance 2.5 · Line A'),videoModel('final_wan_3_0','Wan 3.0'));
     await page.goto(origin+'/app#create');
+    await page.reload();
     await trigger.click();
     assert.equal(await picker.locator('details[data-group-label="final"]').count(),0);
     await picker.getByRole('option',{name:/Wan 3.0/}).click();
