@@ -180,17 +180,18 @@ const modelFixtures=[
       for(let i=0;i<4;i++)await page.getByRole('button',{name:'Remove reference image',exact:true}).first().click();
     }
     await page.setViewportSize({width:1440,height:1010});
-    // Actual geometry, not just CSS string checks: sidebar and stacked canvas.
+    // Actual geometry, not just CSS string checks: split desktop and stacked mobile canvas.
     for(const width of [1440,1024,768,390]){
       await page.setViewportSize({width,height:900});
       await page.evaluate(()=>window.scrollTo(0,0));
       const layout=await page.evaluate(()=>{
         const rect=id=>document.getElementById(id).getBoundingClientRect();
         const nav=document.querySelector('.main-nav'),composer=rect('sharedVideoComposer'),history=rect('videoHistory'),prompt=rect('prompt'),refs=rect('videoReferencesBlock');
-        return {nav:getComputedStyle(nav).flexDirection,navWidth:nav.getBoundingClientRect().width,composerLeft:composer.left,composerRight:composer.right,composerBottom:composer.bottom,historyTop:history.top,promptTop:prompt.top,refsTop:refs.top,overflow:document.documentElement.scrollWidth>innerWidth+1};
+        return {nav:getComputedStyle(nav).flexDirection,navWidth:nav.getBoundingClientRect().width,composerLeft:composer.left,composerRight:composer.right,composerBottom:composer.bottom,historyLeft:history.left,historyTop:history.top,promptTop:prompt.top,refsTop:refs.top,overflow:document.documentElement.scrollWidth>innerWidth+1};
       });
       assert.equal(layout.nav,width>=1000?'column':'row');
-      assert(layout.historyTop>=layout.composerBottom-1,'History must sit below full-width composer '+width);
+      if(width>=1000)assert(layout.historyLeft>=layout.composerRight-1,'History must sit beside composer '+width);
+      else assert(layout.historyTop>=layout.composerBottom-1,'History must sit below full-width composer '+width);
       assert(layout.composerRight<=width+1&&!layout.overflow,'Workspace must fit '+width+': '+JSON.stringify(layout));
       if(width>=1000)assert(layout.composerLeft>=layout.navWidth,'Composer must clear sidebar');
       if(width===390)assert(layout.promptTop<layout.refsTop,'Prompt must precede references');
@@ -328,11 +329,21 @@ const modelFixtures=[
     await page.locator('#recommendOnly').click();
     assert.equal(await page.locator('.admin-recommend-row:visible').count(),2);
     await page.goto(origin+'/app');
+    await page.locator('#home.active').waitFor();
+    for(const width of [1440,1024,768,390]){
+      await page.setViewportSize({width,height:900});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Home must fit '+width);
+    }
+    await page.setViewportSize({width:1440,height:1010});
+    await page.fill('#homeQuery','generate video');
+    assert.equal(await page.locator('#homeTools button:visible').count(),1);
+    await page.press('#homeQuery','Enter');
+    await page.locator('#create.active').waitFor();
     await page.locator('#model').locator('..').locator('.custom-select-trigger').click();
     await page.locator('#modelPicker').getByRole('button',{name:/Recommended/}).click();
     assert.equal(await page.locator('#modelPicker .video-model-row:visible').count(),2);
     modelFixtures.push(videoModel('final_seedance_2_5_a','Seedance 2.5 · Line A'),videoModel('final_wan_3_0','Wan 3.0'));
-    await page.goto(origin+'/app');
+    await page.goto(origin+'/app#create');
     await trigger.click();
     assert.equal(await picker.locator('details[data-group-label="final"]').count(),0);
     await picker.getByRole('option',{name:/Wan 3.0/}).click();
@@ -347,7 +358,7 @@ const modelFixtures=[
     await page.locator('#images.active').waitFor();
     await page.goto(origin+'/app#voices');
     await page.reload();
-    await page.locator('#create.active').waitFor();
+    await page.locator('#home.active').waitFor();
     assert.equal(await page.locator('#voices.active').count(),0);
     assert.equal(await page.locator('#voiceNav').isVisible(),false);
     assert.deepEqual(errors, []);
