@@ -14,7 +14,74 @@
 <link rel="stylesheet" href="/cinema-planner.css?v=7">
 <link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
 <script src="/dope-performance.js?v=11"></script>
-<link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-20261223-workspace"></head>
+<link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-20261223-workspace"><style>
+/* Creation home and compact studio navigation */
+#shell{background:#fafafa;min-height:100vh;--workspace-rail:72px}
+#shell .topnav{background:white;color:#191a20;border-bottom:1px solid #eee;box-shadow:none}
+#shell .topnav-label strong,#shell .topnav .credit-pill,#shell .topnav .credit-pill *{color:#22232a}
+#shell .topnav-label span{color:#686870}
+#shell .topnav .credit-pill{background:#f6f6f8;border-color:#eee}
+#shell .topnav .upgrade-btn{background:#222126;color:white;border:none}
+#shell .main-nav{background:white;border-color:#eee}
+#shell .main-nav button,#shell .main-nav>a.extension-download,#shell .main-nav>a.extension-download:visited,#shell .main-nav :is(button,a.extension-download) :is(span,svg){color:#34343a}
+#shell .main-nav button.active,#shell .main-nav button.active:hover,#shell .main-nav button:not(.active):hover,#shell .main-nav>a.extension-download:hover{background:#efeff3;border-color:transparent;color:#191922}
+#shell .main-nav button.active svg{color:#a3005b}
+#shell .topnav :is(button,a):focus-visible,#home :focus-visible{outline:2px solid #a3005b;outline-offset:2px}
+#shell #home{max-width:1220px;margin:auto;padding:clamp(30px,8vh,110px) 3% 48px;color:#18181c}
+#home h1{text-align:center;font-size:clamp(26px,3vw,42px);letter-spacing:-.045em;line-height:1.16;margin:0 0 32px;color:inherit}
+#homeSearch{display:flex;align-items:center;background:white;gap:14px;padding:0 20px;margin:auto;max-width:740px;border:1px solid #e9e9ee;border-radius:18px;box-shadow:0 6px 24px #15132809}
+#homeSearch:focus-within{border-color:#9675de}
+#homeSearch svg{width:22px;flex:none}
+#homeSearch input{min-width:0;flex:1;height:60px;padding:0;background:none;border:none;box-shadow:none;outline:none!important;font:inherit;color:inherit}
+#homeSearch kbd{white-space:nowrap;color:#747481;font:13px system-ui}
+#homeTools{display:flex;flex-wrap:wrap;justify-content:center;margin:40px auto 64px;gap:12px}
+#home button{background:none;color:inherit;border:0;font:inherit;font-size:14px;font-weight:550;cursor:pointer;padding:0;box-shadow:none}
+#homeTools button{width:104px}
+#homeTools button[hidden]{display:none}
+#homeTools button:not([hidden]){display:flex;flex-direction:column;align-items:center}
+#shell .main-nav button.active span{color:#191922}
+#homeTools svg{display:block;width:58px;height:58px;margin:0 auto 12px;padding:16px;border-radius:17px;background:#efebff;color:#704dc7;transition:transform .2s ease}
+#homeTools button:nth-child(2n) svg{background:#def7ef;color:#08795d}
+#homeTools button:nth-child(3n) svg{background:#ffebef;color:#ce3d61}
+#homeTools button:nth-child(5n) svg{background:#fff0db;color:#b8580a}
+#homeTools button:hover svg{transform:translateY(-4px) scale(1.05)}
+.homeShelf{background:white;padding:24px;border-radius:22px;border:1px solid #eee}
+.homeHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.homeHeading h2{font-size:19px;letter-spacing:-.03em;margin:0;color:inherit}
+#homeCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:20px}
+#homeCards button{position:relative;overflow:hidden;border-radius:14px;background:#363241;aspect-ratio:1.45;max-width:480px;width:100%}
+#homeCards img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+#homeCards button:hover img{transform:scale(1.04)}
+#homeCards span{position:absolute;inset:auto 0 0;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:linear-gradient(transparent,#000c);color:white;padding:44px 16px 16px}
+#homeEmpty:not(:empty){text-align:center;padding:50px 0;color:#686872}
+@media(prefers-reduced-motion:no-preference){
+ #shell .section.active{animation:studioEnter .2s ease-out}
+ @keyframes studioEnter{from{opacity:.4}to{opacity:1}}
+}
+@media(min-width:1000px){
+ #shell .topnav .logo{width:36px}
+ #shell .topnav .brand-logo{width:34px;height:34px;object-fit:contain;content:url(/assets/cmmtools-icon.png)}
+ #shell .workspace-nav-label{display:none}
+ #shell .main-nav{padding:12px;transition:width .2s ease;gap:6px}
+ #shell .main-nav:is(:hover,:focus-within){width:188px;box-shadow:8px 8px 24px #17192409}
+ #shell .main-nav :is(button,a.extension-download){justify-content:flex-start;white-space:nowrap;gap:16px;padding:12px;border-radius:12px}
+ #shell .main-nav :is(button,a.extension-download) svg{width:20px;height:20px;flex:none}
+ #shell .main-nav :is(button,a.extension-download) span{opacity:0;transition:opacity .15s}
+ #shell .main-nav:is(:hover,:focus-within) span{opacity:1}
+ #shell #create #videoStudioLayout{display:grid;grid-template-columns:clamp(340px,28vw,420px) minmax(0,1fr);align-items:start}
+ #shell #create #sharedVideoComposer .creator-scroll{display:flex;flex-direction:column;gap:14px}
+ #shell #create #sharedVideoComposer .creator-scroll>.block+.block{border:0;padding:0}
+ #shell #create #sharedVideoComposer .video-settings-block .control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shell #create #sharedVideoComposer .creator-footer{grid-template-columns:1fr}
+ #shell #create #sharedVideoComposer .creator-footer .generate{grid-column:1;grid-row:auto;width:100%;background:#202027}
+}
+@media(max-width:620px){
+ #homeSearch kbd{display:none}
+ #homeTools{gap:20px 4px;margin:32px auto}
+ #homeTools button{width:31%;font-size:13px}
+ .homeShelf{padding:16px}
+}
+</style></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -59,6 +126,7 @@
     <div class="topnav-label"><strong id="workspaceTitle">Video Studio</strong><span>Workspace</span></div>
     <nav class="main-nav" aria-label="Studios"><div class="workspace-nav-label" aria-hidden="true">CREATE</div>
       <div class="studio-tabs">
+        <button data-section="home" onclick="go('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg><span>Home</span></button>
         <button data-section="video-tools" onclick="go('video-tools')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#studio"></use></svg><span>Video Tools</span></button>
         <button class="create-tab active" aria-current="page" data-section="create" onclick="go('create')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg><span>Video</span></button>
         <button type="button" data-section="cinema" onclick="go('cinema')"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg><span>Cinema Studio</span></button>
@@ -93,6 +161,20 @@
   </header>
 
   <div class="app-shell">
+    <section id="home" class="section" aria-labelledby="homeGreeting">
+      <h1 id="homeGreeting">What would you like to create?</h1>
+      <form id="homeSearch" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="homeQuery" type="search" placeholder="Search tools and recent creations" aria-label="Search tools and recent creations" autocomplete="off">
+        <kbd>Ctrl K</kbd>
+      </form>
+      <div id="homeTools"></div>
+      <div class="homeShelf">
+        <div class="homeHeading"><h2 id="homeResults">Recent creations</h2><button onclick="go('library')">Video library ↗</button></div>
+        <div id="homeCards"></div>
+        <div id="homeEmpty" role="status"></div>
+      </div>
+    </section>
     <section id="video-tools" class="section" aria-labelledby="videoToolsTitle">
       <header class="vt-hero">
         <div class="vt-hero-copy">
@@ -992,11 +1074,11 @@ function enterApp(){
   setupVideoReferenceDrop();
   setupImageGenerationDrop();
   const requestedStudio=location.hash.slice(1);
-  const availableStudios=['images','video-tools','cinema'];
+  const availableStudios=['create','library','images','video-tools','cinema'];
   if(config?.voice?.enabled)availableStudios.push('voices');
   if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
   if(config?.upscaler?.enabled)availableStudios.push('upscaler');
-  go(availableStudios.includes(requestedStudio)?requestedStudio:'create');
+  go(availableStudios.includes(requestedStudio)?requestedStudio:'home');
   loadAll().then(()=>window.openCheckoutFromUrl?.());
   clearInterval(poll);
   lastStatusRefresh=Date.now();
@@ -1028,6 +1110,70 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 function historyReplaceStudio(name){try{window.history.replaceState(null,'',location.pathname+location.search+(name?'#'+name:''));}catch{}}
+function prepareHome(){
+  const hour=new Date().getHours();
+  $('homeGreeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+', start creating!';
+  $('homeTools').replaceChildren();
+  for(const name of ['images','create','voices','cinema','cartoon','video-tools','library']){
+    const source=document.querySelector('.main-nav button[data-section="'+name+'"]');
+    if(!source||source.classList.contains('hide')||source.hidden)continue;
+    const button=document.createElement('button');
+    button.type='button';
+    const icon=source.querySelector('svg')?.cloneNode(true);
+    if(icon)button.append(icon);
+    button.append(source.textContent.trim());
+    button.dataset.keywords=({voices:'audio speech',create:'generate video',images:'generate image', 'video-tools':'motion control object character swap'})[name]||'';
+    button.onclick=()=>go(name);
+    $('homeTools').append(button);
+  }
+  renderHome();
+}
+
+function renderHome(){
+  if(!$('home').classList.contains('active'))return;
+  const query=$('homeQuery').value.trim().toLowerCase();
+  for(const button of $('homeTools').children){
+    button.hidden=!(button.textContent+' '+button.dataset.keywords).toLowerCase().includes(query);
+  }
+  const items=[...generations.filter(g=>g.has_video&&g.video_url),...imageGenerations.filter(g=>g.has_image&&g.image_url)]
+    .filter(g=>!query||String(g.prompt||'').toLowerCase().includes(query))
+    .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,query?24:8);
+  const cards=$('homeCards');
+  const signature=JSON.stringify([query,items.map(g=>[g.id,g.prompt,g.poster_url,g.thumbnail_url,g.has_image])]);
+  if(cards.dataset.signature===signature)return;
+  cards.dataset.signature=signature;
+  $('homeResults').textContent=query?'Matching creations':'Recent creations';
+  cards.replaceChildren();
+  for(const g of items){
+    const button=document.createElement('button');
+    const url=g.has_image?g.thumbnail_url||g.image_url:g.poster_url;
+    if(url){
+      const img=new Image();
+      img.alt='';img.loading='lazy';img.src=url;
+      button.append(img);
+    }
+    const caption=document.createElement('span');
+    caption.textContent=(g.has_image?'Image':'▶ Video')+' · '+(g.prompt||'Untitled');
+    button.append(caption);
+    button.onclick=()=>g.has_image?openImagePreview(g.id):openVideoPreview(g.id);
+    cards.append(button);
+  }
+  $('homeEmpty').textContent=items.length?'':query?'No matching creations. Try another prompt.':'Your finished videos and images will appear here.';
+}
+$('homeQuery').oninput=renderHome;
+$('homeSearch').onsubmit=e=>{
+  e.preventDefault();
+  if($('homeQuery').value.trim())($('homeTools').querySelector('button:not([hidden])')||$('homeCards').firstChild)?.click();
+};
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('shell').classList.contains('hide')&&!document.querySelector('dialog[open]')){
+    e.preventDefault();
+    go('home');
+    $('homeQuery').focus();
+    $('homeQuery').select();
+  }
+});
+
 function go(name){
   closeCustomSelects();
   // Relocate the single authenticated composer, preserving refs, quote and in-flight state.
@@ -1051,7 +1197,9 @@ function go(name){
     if(x.dataset.section===name)x.setAttribute('aria-current','page');
     else x.removeAttribute('aria-current');
   });
-  const workspaceNames={'create':'Video Studio','cinema':'Cinema Studio','images':'Image Studio','video-tools':'Video Tools','cartoon':'Cartoon Studio','voices':'Voice Studio','upscaler':'Upscale','library':'Library','plans':'Plans','credits':'Credits','claude':'Connect Claude','account':'Account'};
+  if(name==='home')prepareHome();
+  window.scrollTo(0,0);
+  const workspaceNames={home:'Home','create':'Video Studio','cinema':'Cinema Studio','images':'Image Studio','video-tools':'Video Tools','cartoon':'Cartoon Studio','voices':'Voice Studio','upscaler':'Upscale','library':'Library','plans':'Plans','credits':'Credits','claude':'Connect Claude','account':'Account'};
   $('workspaceTitle').textContent=workspaceNames[name]||'Creation Studio';
   const nav=document.querySelector('.main-nav'),activeTab=nav?.querySelector('button.active');
   if(nav&&activeTab){
@@ -3051,6 +3199,7 @@ async function loadGenerations(){
   try{
     const d=await api('/api/generations');
     generations=d.generations;
+    renderHome();
     // Keep data fresh for all studios, but render only the visible gallery.
     if($('create').classList.contains('active')||$('cinema').classList.contains('active'))renderCreateGallery();
     renderVideoTools();
@@ -3445,6 +3594,7 @@ async function loadImageGenerations(){
   try{
     const d=await api('/api/image-generations');
     imageGenerations=d.generations||[];
+    renderHome();
     if($('images').classList.contains('active'))renderImageGallery();
   }catch(e){
     if(e.status===401)location.reload();
