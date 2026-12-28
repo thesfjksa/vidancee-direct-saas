@@ -346,6 +346,7 @@ const modelFixtures=[
     await page.evaluate(()=>{
       for(const id of ['voiceNav','cartoonNav','upscalerNav'])document.getElementById(id).classList.remove('hide');
       prepareHome();
+      document.getElementById('creditsTop').textContent='9824785.2972';
       imageGenerations=['character-swap','motion-control','object-swap','character-swap'].map((name,id)=>({
         id,has_image:true,image_url:'/assets/video-tools/'+name+'.webp',prompt:['Studio portrait','Dance rehearsal','Product shoot','Editorial'][id]
       }));
@@ -353,6 +354,10 @@ const modelFixtures=[
     });
     for(const width of [1440,1024,768,390,360]){
       await page.setViewportSize({width,height:900});
+      if(width<1000){
+        await page.screenshot({path:join(artifacts,'closed-'+width+'.png'),animations:'disabled'});
+        await page.locator('#studioMenuToggle').click();
+      }
       await page.locator('.main-nav').hover();
       await page.evaluate(()=>document.fonts.ready);
       await page.screenshot({path:join(artifacts,'home-'+width+'.png'),animations:'disabled'});
@@ -362,6 +367,11 @@ const modelFixtures=[
         const home=document.querySelector('#home').getBoundingClientRect();
         return innerWidth>=1000 ? nav.right<=home.left : nav.bottom<=home.top+1;
       }),'Navigation must clear Home '+width);
+      if(width<1000){
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.main-nav').isVisible(),false);
+        assert(await page.locator('#studioMenuToggle').evaluate(el=>document.activeElement===el));
+      }
     }
     await page.reload();
     await page.locator('#home.active').waitFor();
