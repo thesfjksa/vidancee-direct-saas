@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 28 December 2026 — Studio interaction polish
+
+Applied staggered entrances, short dialog transitions and press feedback in native CSS, using the freshtechbro/claudedesignskills examples as design guidance. Home thumbnails, navigation, favorites, prompt focus and actual busy states receive feedback. Keyboard focus opens the desktop rail. Respect reduced motion. No added runtime libraries or media, billing or generation API changes. Inline JS and browser test syntax checked. CI and deployment pending. Verify populated galleries and live busy states after deployment.
+
 ## 28 December 2026 — Home rendering fixes
 
 Owner recording confirms the Home deployment. Restore expanded sidebar labels, remove the white filter on the workspace logo, prevent the Cinema icon shrinking and reuse lazy video loading for missing posters. Inline syntax passed. Added browser assertions for expanded labels, logo filter and square Cinema icon. CI and deployment pending. Verify real video previews after deployment.

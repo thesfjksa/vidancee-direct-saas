@@ -45,30 +45,86 @@
 #homeTools button:nth-child(2n) svg{background:#def7ef;color:#08795d}
 #homeTools button:nth-child(3n) svg{background:#ffebef;color:#ce3d61}
 #homeTools button:nth-child(5n) svg{background:#fff0db;color:#b8580a}
-#homeTools button:hover svg{transform:translateY(-4px) scale(1.05)}
+
 .homeShelf{background:white;padding:24px;border-radius:22px;border:1px solid #eee}
 .homeHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .homeHeading h2{font-size:19px;letter-spacing:-.03em;margin:0;color:inherit}
 #homeCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:20px}
 #homeCards button{position:relative;overflow:hidden;border-radius:14px;background:#363241;aspect-ratio:1.45;max-width:480px;width:100%}
 #homeCards :is(img,video){pointer-events:none;width:100%;height:100%;object-fit:cover;transition:transform .3s}
-#homeCards button:hover img{transform:scale(1.04)}
+
 #homeCards span{position:absolute;inset:auto 0 0;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:linear-gradient(transparent,#000c);color:white;padding:44px 16px 16px}
 #homeEmpty:not(:empty){text-align:center;padding:50px 0;color:#686872}
+/* Studio interactions. Use opacity alone on sections containing fixed controls. */
+#shell{--studio-ease:cubic-bezier(.2,.75,.25,1);--studio-accent:#933060}
+#homeSearch:focus-within{border-color:#976cbc;box-shadow:0 0 0 4px #9451b611,0 8px 28px #311a490c}
+#homeCards button:focus-visible{outline-offset:3px}
+#shell .main-nav button.active,#shell .main-nav button.active:hover{background:#fbecf4;color:var(--studio-accent);box-shadow:none}
+#shell .main-nav button.active :is(svg,span){color:var(--studio-accent)}
+#shell .main-nav button.active::before{
+ content:"";position:absolute;inset: auto 25% 0;height:3px;border-radius:4px;background:currentColor
+}
+@media(min-width:1000px){
+ #shell .main-nav button.active::before{inset:25% auto 25% 0;height:auto;width:3px}
+}
+#shell .creator textarea:focus-visible{outline:2px solid #88629f;outline-offset:2px}
+#shell .video-model-row:focus-within{outline:2px solid #88629f;outline-offset:-2px}
+#shell .video-model-row:has(> .custom-select-option.selected){
+ border-color:#b896ce;background:#fbf8ff;box-shadow:inset 3px 0 #8856a6
+}
+#shell .video-model-favorite[aria-pressed=true]{background:#fff4d9;border-radius:12px}
+#shell .generate[aria-busy=true]{cursor:progress}
+#shell .generate[aria-busy=true]::before{
+ content:"";display:inline-block;flex:none;width:14px;height:14px;
+ border:2px solid #ffffff55;border-top-color:white;border-radius:50%;color:white
+}
+#shell #generateBtn[aria-busy=true] svg{display:none}
+#shell .job-placeholder:has(.spinner){
+ background:radial-gradient(ellipse at center,#fff 0%,#f4effb 58%,#eee7f4);
+}
+#shell .job-placeholder .spinner{
+ width:30px;height:30px;border:3px solid #e2d2f0;border-top-color:#873b83;border-right-color:#b783c8
+}
 @media(prefers-reduced-motion:no-preference){
- #shell .section.active{animation:studioEnter .2s ease-out}
- @keyframes studioEnter{from{opacity:.4}to{opacity:1}}
+ @keyframes studioFade{from{opacity:.35}}
+ @keyframes studioLift{from{opacity:0;translate:0 8px}}
+ @keyframes studioPop{from{opacity:0;scale:.975;translate:0 5px}}
+ @keyframes studioMark{from{scale:.25;opacity:.25}}
+ @keyframes studioStar{45%{scale:1.28;rotate:12deg}}
+ @keyframes studioSpin{to{rotate:1turn}}
+ #shell .section.active{animation:studioFade 160ms ease-out}
+ #home.active #homeTools button{animation:studioLift 260ms var(--studio-ease) backwards;animation-delay:calc(var(--order,0) * 28ms)}
+ #home.active .homeShelf{animation:studioLift 300ms 90ms var(--studio-ease) backwards}
+ #homeSearch{transition:border-color 160ms,box-shadow 180ms}
+ #homeTools button:is(:hover,:focus-visible) svg{transform:translateY(-4px) scale(1.04);box-shadow:0 8px 16px #40225812}
+ #homeTools button:active svg{transform:scale(.94)}
+ #homeCards button:is(:hover,:focus-visible) :is(img,video){transform:scale(1.045)}
+ #homeCards button span{transition:translate 200ms var(--studio-ease)}
+ #homeCards button:is(:hover,:focus-visible) span{translate:0 -3px}
+ #shell .main-nav button.active::before{animation:studioMark 210ms var(--studio-ease)}
+ #shell .main-nav button svg{transition:scale 170ms var(--studio-ease),color 150ms}
+ #shell .main-nav button:is(:hover,:focus-visible) svg{scale:1.12}
+ #shell .user-menu:not(.hide),#shell dialog.custom-select-menu[open]{animation:studioPop 180ms var(--studio-ease)}
+ #shell dialog.custom-select-menu[open]::backdrop{animation:studioFade 160ms ease-out}
+ #shell .video-model-row{transition:background-color 140ms,border-color 140ms,box-shadow 140ms}
+ #shell .video-model-favorite:focus[aria-pressed=true] svg{animation:studioStar 260ms ease-out}
+ #shell :is(.generate,.vt-generate,.job-action):enabled{transition:scale 140ms var(--studio-ease),box-shadow 160ms,background-color 160ms}
+ #shell :is(.generate,.vt-generate,.job-action):enabled:active{scale:.98}
+ #shell .generate[aria-busy=true]::before,#shell .job-placeholder .spinner{animation:studioSpin 900ms linear infinite}
+}
+@media(prefers-reduced-motion:reduce){
+ #shell .generate[aria-busy=true]::before,#shell .job-placeholder .spinner{animation:none;border-color:currentColor;border-style:dotted}
 }
 @media(min-width:1000px){
  #shell .topnav .logo{width:36px}
  #shell .topnav .brand-logo{width:34px;height:34px;object-fit:contain;content:url(/assets/cmmtools-icon.png)}
  #shell .workspace-nav-label{display:none}
- #shell .main-nav{padding:12px;transition:width .2s ease;gap:6px}
- #shell .main-nav:is(:hover,:focus-within){width:188px;box-shadow:8px 8px 24px #17192409}
+ #shell .main-nav{padding:12px;transition:width 190ms var(--studio-ease),box-shadow 190ms;gap:6px}
+ #shell .main-nav:is(:hover,:has(:focus-visible)){width:188px;box-shadow:8px 8px 24px #17192409}
  #shell .main-nav :is(button,a.extension-download){justify-content:flex-start;white-space:nowrap;gap:16px;padding:12px;border-radius:12px}
  #shell .main-nav :is(button,a.extension-download) svg{width:20px;height:20px;flex:none}
- #shell .main-nav :is(button,a.extension-download) span{opacity:0;transition:opacity .15s}
- #shell .main-nav:is(:hover,:focus-within) :is(button,a.extension-download) span{opacity:1}
+ #shell .main-nav :is(button,a.extension-download) span{opacity:0;transition:opacity 100ms}
+ #shell .main-nav:is(:hover,:has(:focus-visible)) :is(button,a.extension-download) span{opacity:1;transition-delay:55ms}
  #shell #create #videoStudioLayout{display:grid;grid-template-columns:clamp(340px,28vw,420px) minmax(0,1fr);align-items:start}
  #shell #create #sharedVideoComposer .creator-scroll{display:flex;flex-direction:column;gap:14px}
  #shell #create #sharedVideoComposer .creator-scroll>.block+.block{border:0;padding:0}
@@ -1125,6 +1181,7 @@ function prepareHome(){
     button.append(source.textContent.trim());
     button.dataset.keywords=({voices:'audio speech',create:'generate video',images:'generate image', 'video-tools':'motion control object character swap'})[name]||'';
     button.onclick=()=>go(name);
+    button.style.setProperty('--order',$('homeTools').childElementCount);
     $('homeTools').append(button);
   }
   renderHome();

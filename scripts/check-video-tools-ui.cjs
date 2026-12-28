@@ -253,6 +253,7 @@ const modelFixtures=[
     const trigger=page.locator('#model').locator('..').locator('.custom-select-trigger');
     await trigger.click();
     const picker=page.locator('#modelPicker');
+    assert.equal(await picker.evaluate(el=>getComputedStyle(el).animationName),'studioPop');
     assert.equal(await picker.locator('.model-picker-new-group').count(),0);
     assert.equal(await picker.locator('.model-picker-options > .video-model-row > .custom-select-option').count(),2);
     const search=picker.locator('input[type=search]');
@@ -340,10 +341,17 @@ const modelFixtures=[
     assert.equal(await page.locator('#shell .topnav .brand-logo').evaluate(el=>getComputedStyle(el).filter),'none');
     const film=await page.locator('#homeTools button').filter({hasText:'Cinema Studio'}).locator('svg').boundingBox();
     assert(film.height>=50 && Math.abs(film.width-film.height)<1,'Cinema shortcut must stay square');
+    const shortcuts=page.locator('#homeTools button:visible');
+    const delays=await shortcuts.evaluateAll(nodes=>nodes.map(el=>parseFloat(getComputedStyle(el).animationDelay)));
+    assert(delays.length>1 && delays[1]>delays[0],'Home shortcuts enter in order');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await shortcuts.first().evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.fill('#homeQuery','generate video');
     assert.equal(await page.locator('#homeTools button:visible').count(),1);
     await page.press('#homeQuery','Enter');
     await page.locator('#create.active').waitFor();
+    assert.equal(await page.locator('#create').evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#model').locator('..').locator('.custom-select-trigger').click();
     await page.locator('#modelPicker').getByRole('button',{name:/Recommended/}).click();
     assert.equal(await page.locator('#modelPicker .video-model-row:visible').count(),2);
