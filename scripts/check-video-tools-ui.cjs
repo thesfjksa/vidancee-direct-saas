@@ -331,10 +331,29 @@ const modelFixtures=[
     assert.equal(await page.locator('.admin-recommend-row:visible').count(),2);
     await page.goto(origin+'/app');
     await page.locator('#home.active').waitFor();
-    for(const width of [1440,1024,768,390]){
+    // Exercise a populated gallery with the complete navigation, then restore the original flags.
+    await page.evaluate(()=>{
+      for(const id of ['voiceNav','cartoonNav','upscalerNav'])document.getElementById(id).classList.remove('hide');
+      prepareHome();
+      imageGenerations=['character-swap','motion-control','object-swap','character-swap'].map((name,id)=>({
+        id,has_image:true,image_url:'/assets/video-tools/'+name+'.webp',prompt:['Studio portrait','Dance rehearsal','Product shoot','Editorial'][id]
+      }));
+      renderHome();
+    });
+    for(const width of [1440,1024,768,390,360]){
       await page.setViewportSize({width,height:900});
+      await page.locator('.main-nav').hover();
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:join(artifacts,'home-'+width+'.png'),animations:'disabled'});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Home must fit '+width);
+      assert(await page.evaluate(()=>{
+        const nav=document.querySelector('.main-nav').getBoundingClientRect();
+        const home=document.querySelector('#home').getBoundingClientRect();
+        return innerWidth>=1000 ? nav.right<=home.left : nav.bottom<=home.top+1;
+      }),'Navigation must clear Home '+width);
     }
+    await page.reload();
+    await page.locator('#home.active').waitFor();
     await page.setViewportSize({width:1440,height:1010});
     await page.locator('.main-nav').hover();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.main-nav [data-section="home"] span')).opacity==='1',null,{timeout:3000});

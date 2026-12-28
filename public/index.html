@@ -119,12 +119,6 @@
  #shell .topnav .logo{width:36px}
  #shell .topnav .brand-logo{width:34px;height:34px;object-fit:contain;content:url(/assets/cmmtools-icon.png)}
  #shell .workspace-nav-label{display:none}
- #shell .main-nav{padding:12px;transition:width 190ms var(--studio-ease),box-shadow 190ms;gap:6px}
- #shell .main-nav:is(:hover,:has(:focus-visible)){width:188px;box-shadow:8px 8px 24px #17192409}
- #shell .main-nav :is(button,a.extension-download){justify-content:flex-start;white-space:nowrap;gap:16px;padding:12px;border-radius:12px}
- #shell .main-nav :is(button,a.extension-download) svg{width:20px;height:20px;flex:none}
- #shell .main-nav :is(button,a.extension-download) span{opacity:0;transition:opacity 100ms}
- #shell .main-nav:is(:hover,:has(:focus-visible)) :is(button,a.extension-download) span{opacity:1;transition-delay:55ms}
  #shell #create #videoStudioLayout{display:grid;grid-template-columns:clamp(340px,28vw,420px) minmax(0,1fr);align-items:start}
  #shell #create #sharedVideoComposer .creator-scroll{display:flex;flex-direction:column;gap:14px}
  #shell #create #sharedVideoComposer .creator-scroll>.block+.block{border:0;padding:0}
@@ -137,6 +131,104 @@
  #homeTools{gap:20px 4px;margin:32px auto}
  #homeTools button{width:31%;font-size:13px}
  .homeShelf{padding:16px}
+}
+/* Keep navigation and the work area in separate columns, including on focus. */
+#shell{--studio-accent:#006966;background:#f8f9fa}
+#shell .topnav :is(.credit-pill,.upgrade-btn,.avatar){box-shadow:none}
+#shell .main-nav button.active,#shell .main-nav button.active:hover{background:#def4ef}
+#shell .main-nav button.active::before{display:none}
+#shell .main-nav :is(button,a.extension-download){box-shadow:none}
+#shell .main-nav :is(button,a.extension-download) svg{flex:0 0 auto}
+#shell .main-nav button:not(.active):hover,#shell .main-nav>a.extension-download:hover{background:#f0f2f4}
+#shell .main-nav .studio-tabs:after{display:none}
+#shell #home{max-width:1320px;padding:0 0 40px}
+#home .homeWelcome{
+ padding:clamp(36px,5vw,68px) 16px 36px;border-radius:24px;
+ background:radial-gradient(ellipse at 10% 0%,#dcf5f0,transparent 58%),radial-gradient(ellipse at 97% 16%,#eceaff,transparent 54%),linear-gradient(white,#ffffffeb);
+ border:1px solid #e5ebed
+}
+#home h1{font-size:clamp(26px,3vw,40px);margin:0 0 26px;font-weight:680;letter-spacing:-.045em}
+#homeSearch{max-width:660px;border-radius:16px;border-color:#dfe6e8;box-shadow:0 4px 16px #17294209}
+#homeSearch input{height:56px;font-size:15px}
+#homeSearch:focus-within{border-color:#008577;box-shadow:0 0 0 3px #00857720}
+#homeSearch kbd{border:1px solid #e3e6eb;background:#f9fafb;border-radius:6px;padding:3px 6px}
+#homeTools{margin:32px auto 0;gap:12px 6px}
+#home #homeTools button{box-shadow:none;background:transparent;font-size:13px;font-weight:550;min-height:0;height:auto;width:106px;padding:4px 0;border-radius:12px}
+#homeTools svg{width:56px;height:56px;padding:16px;margin-bottom:10px}
+#home .homeShelf{padding:0 2px;border:0;background:transparent;margin-top:34px}
+#home .homeHeading h2{font-size:21px;font-weight:650}
+#home .homeHeading button{color:#006966;box-shadow:none;padding:6px 0}
+#homeCards{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:16px}
+#home #homeCards button{aspect-ratio:1.48;box-shadow:none;background:#21313d;border-radius:16px}
+#homeCards span{font-size:13px;text-shadow:0 1px 3px #0006;background:linear-gradient(transparent,#000d)}
+#homeEmpty:not(:empty){background:white;border:1px dashed #ced8dd;border-radius:18px;padding:60px 16px}
+#shell #videoHistory .gallery>.empty{grid-column:1/-1;max-width:none;width:100%;min-height:clamp(330px,55vh,640px);border-radius:18px;border:1px dashed #cfdbdf;background:white;justify-content:center}
+#shell #videoHistory .gallery>.empty .empty-art{width:150px}
+#shell #create #sharedVideoComposer{border-color:#e0e6e9;border-radius:18px;box-shadow:0 3px 12px #17294205}
+#shell #create #sharedVideoComposer .creator-head{padding:16px 18px 10px;border:0}
+#shell #create #sharedVideoComposer .creator-scroll{padding:10px 18px 18px;gap:16px}
+#shell #create #sharedVideoComposer #prompt{height:116px;min-height:104px;background:#fafbfc;border-radius:12px}
+#shell #create #sharedVideoComposer #refDrop{min-height:80px;padding:10px 8px;border-radius:12px;background:#f8fbfb}
+#shell #create #sharedVideoComposer :is(.btn,.custom-select-trigger){box-shadow:none}
+#shell #create #sharedVideoComposer .creator-footer .generate{background:#006966;border-color:#006966;box-shadow:none}
+#shell #create #sharedVideoComposer .creator-footer .generate:enabled:hover{background:#004f4c}
+#shell #videoHistory .job{overflow:hidden;border-radius:16px;box-shadow:none;border-color:#e1e6e9}
+#shell #videoHistory .job-media{aspect-ratio:16/10!important}
+#shell #videoHistory .job-media :is(video,img){object-fit:contain;background:#16202a}
+@media(min-width:1000px){
+ #shell{--workspace-rail:clamp(164px,14vw,196px)}
+ #shell .topnav .logo{width:calc(var(--workspace-rail) - 20px)}
+ #shell .topnav .brand-logo{width:110px;height:38px;content:normal}
+ #shell .topnav-label{flex-direction:row;align-items:center}
+ #shell .topnav-label span{display:none}
+ #shell .main-nav{width:var(--workspace-rail);padding:18px 10px;gap:5px;box-shadow:none}
+ #shell .main-nav .workspace-nav-label{display:block;margin:0;padding:6px 12px 8px;color:#74808a;border:0}
+ #shell .main-nav .workspace-nav-label:not(:first-child){border-top:1px solid #edf0f1;margin-top:10px;padding-top:18px}
+ #shell .main-nav :is(button,a.extension-download){height:42px;min-height:42px;gap:11px;padding:0 11px;border-radius:10px}
+ #shell .main-nav :is(button,a.extension-download) span{font-size:13px;font-weight:520;opacity:1}
+ #shell .main-nav :is(button,a.extension-download) svg{width:18px;height:18px}
+ #shell #create #videoStudioLayout{grid-template-columns:clamp(320px,27vw,390px) minmax(0,1fr);gap:22px}
+ #shell #create #sharedVideoComposer{position:sticky;top:80px;display:flex;flex-direction:column;max-height:calc(100dvh - 100px)}
+ #shell #create #sharedVideoComposer .creator-scroll{overflow-y:auto;min-height:0;scrollbar-width:thin}
+ #shell #create #sharedVideoComposer :is(.creator-head,.creator-footer){flex:none}
+ #shell #create #sharedVideoComposer .creator-footer{padding:12px 18px;gap:8px;background:white}
+}
+@media(max-height:640px) and (min-width:1000px){
+ #shell #create #sharedVideoComposer{position:relative;top:auto;max-height:none}
+}
+@media(max-width:1199px){
+ #homeCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #home #homeTools button{width:13.4%;font-size:12px}
+ #homeTools{column-gap:4px}
+}
+@media(max-width:999px){
+ #shell .topnav{height:auto;position:relative;gap:0;padding-inline:12px}
+ #shell .main-nav{display:flex;flex-wrap:wrap;justify-content:center;width:100%;height:auto;gap:4px;padding:4px 0 10px;overflow:visible}
+ #shell .main-nav .studio-tabs{display:contents}
+ #shell .main-nav :is(button,a.extension-download){flex:1 0 9%;min-width:64px;height:54px;padding:5px 1px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;border-radius:9px}
+ #shell .main-nav :is(button,a.extension-download) svg{display:block;width:17px;height:17px}
+ #shell .main-nav :is(button,a.extension-download) span{display:block;font-size:11px;line-height:1.2;white-space:nowrap}
+ #shell .main-nav .hide{display:none!important}
+}
+@media(max-width:760px){
+ #shell .main-nav :is(button,a.extension-download){flex:0 0 calc(20% - 4px);min-width:0}
+ #shell .main-nav :is(button,a.extension-download) span{white-space:normal;text-align:center;font-size:10px}
+ #home .homeWelcome{padding:30px 10px 20px;border-radius:18px}
+ #home h1{max-width:320px;margin:0 auto 22px;text-wrap:balance}
+ #homeSearch{gap:8px;padding:0 12px}
+ #homeSearch input{font-size:16px;height:48px}
+ #homeSearch input::placeholder{font-size:12px}
+ #homeSearch svg{width:17px}
+ #homeSearch kbd{display:none}
+ #homeTools{margin-top:22px;gap:14px 0}
+ #home #homeTools button{width:25%;font-size:11px;white-space:normal}
+ #homeTools svg{width:48px;height:48px;padding:13px;border-radius:14px;margin-bottom:7px}
+ #home .homeShelf{margin-top:24px}
+ #home .homeHeading h2{font-size:17px}
+ #home .homeHeading button{font-size:12px}
+ #homeCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #home #homeCards button{aspect-ratio:1.12;border-radius:12px}
+ #homeCards span{padding:26px 10px 10px;font-size:11px}
 }
 </style></head>
 <body>
@@ -219,6 +311,7 @@
 
   <div class="app-shell">
     <section id="home" class="section" aria-labelledby="homeGreeting">
+      <div class="homeWelcome">
       <h1 id="homeGreeting">What would you like to create?</h1>
       <form id="homeSearch" role="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -226,6 +319,7 @@
         <kbd>Ctrl K</kbd>
       </form>
       <div id="homeTools"></div>
+      </div>
       <div class="homeShelf">
         <div class="homeHeading"><h2 id="homeResults">Recent creations</h2><button onclick="go('library')">Video library ↗</button></div>
         <div id="homeCards"></div>
