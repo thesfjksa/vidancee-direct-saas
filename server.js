@@ -1444,6 +1444,12 @@ const server=http.createServer(async (req,res)=>{
     if (await require('./src/aivid_tab_share.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
     if (await require('./src/aivid_rdp_viewer.js').handle(req,res,routePath,{requireUser,requireDatabase})) return;
     const studioAssets={
+      '/characters.css':['characters.css','text/css; charset=utf-8'],
+      '/characters.js':['characters.js','text/javascript; charset=utf-8'],
+      '/assets/characters/rayyan.webp':['assets/characters/rayyan.webp','image/webp'],
+      '/assets/characters/zara.webp':['assets/characters/zara.webp','image/webp'],
+      '/assets/characters/maya.webp':['assets/characters/maya.webp','image/webp'],
+      '/assets/characters/kenji.webp':['assets/characters/kenji.webp','image/webp'],
       '/brand.css':['brand.css','text/css; charset=utf-8'],
       '/cinema-planner.css':['cinema-planner.css','text/css; charset=utf-8'],
       '/cinema-planner.js':['cinema-planner.js','text/javascript; charset=utf-8'],
@@ -1990,6 +1996,32 @@ const server=http.createServer(async (req,res)=>{
       await db.execute('DELETE FROM sessions WHERE user_id=?',[user.id]);
       await createSession(res,user.id);
       return sendJson(res,200,{ok:true});
+    }
+
+    // Character profiles are isolated from the generation database lifecycle.
+    if(routePath==='/api/characters'){
+      requireDatabase();
+      const user=await requireUser(req);
+      if(req.method==='GET')return sendJson(res,200,{ok:true,characters:await require('./src/characters').list(user.id)});
+      if(req.method==='POST'){
+        if(!String(req.headers['content-type']||'').toLowerCase().startsWith('multipart/form-data'))throw httpError(400,'Upload a character form.');
+        return sendJson(res,201,{ok:true,character:await require('./src/characters').create(user.id,await readGenerationRequest(req))});
+      }
+    }
+    const characterMatch=routePath.match(/^\/api\/characters\/([0-9a-f-]{36})(?:\/(portrait|voice|motion))?$/i);
+    if(characterMatch){
+      requireDatabase();
+      const user=await requireUser(req);
+      if(req.method==='GET'&&characterMatch[2]){
+        const item=await require('./src/characters').media(user.id,characterMatch[1],characterMatch[2].toLowerCase());
+        if(!item)return sendJson(res,404,{ok:false,error:'Character reference not found.'});
+        res.writeHead(200,{'content-type':item.type,'content-length':item.data.length,'cache-control':'private, no-store','x-content-type-options':'nosniff'});
+        return res.end(item.data);
+      }
+      if(req.method==='DELETE'&&!characterMatch[2]){
+        const removed=await require('./src/characters').remove(user.id,characterMatch[1]);
+        return sendJson(res,removed?200:404,removed?{ok:true}:{ok:false,error:'Character not found.'});
+      }
     }
 
     if (req.method==='GET' && routePath==='/api/image-generations') {

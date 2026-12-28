@@ -34,6 +34,8 @@ const modelFixtures=[
     const quotes = [];
     let submitted;
     let generationPosts=0;
+    const savedCharacters=[];
+    const savedId='11111111-1111-4111-8111-111111111111';
     const favorites=new Set();
     let recommended=['dope_seedance_2_0_mini_720p'];
     let backupNoticeState={id:'initial',deadline:'2026-12-24T03:11:00.000Z'};
@@ -43,6 +45,17 @@ const modelFixtures=[
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
+      if(path==='/api/characters'){
+        if(route.request().method()==='POST'){
+          assert.match(route.request().postData(),/name="alias"\r\n\r\nayaan/);
+          assert.match(route.request().postData(),/name="images"/);
+          savedCharacters.push({id:savedId,name:'Ayaan',alias:'ayaan',appearance:'Dark hair and navy shirt',voiceDescription:'Calm',movement:'Steady',portrait:'/api/characters/'+savedId+'/portrait'});
+          return route.fulfill({status:201,json:{ok:true,character:savedCharacters[0]}});
+        }
+        return route.fulfill({json:{ok:true,characters:savedCharacters}});
+      }
+      if(path==='/api/characters/'+savedId+'/portrait')return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/rayyan.webp')});
+      if(path==='/api/characters/'+savedId&&route.request().method()==='DELETE'){savedCharacters.length=0;return route.fulfill({json:{ok:true}});}
       if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:recommended,imagePricing:[],signupsEnabled:true}});
       if(path==='/api/dashboard')return route.fulfill({json:{ok:true,user,stats:{total:0,completed:0,active:0},generationBackupNotice:backupNoticeState}});
       if(path==='/admin/generation-backup-notice'){
@@ -424,6 +437,53 @@ const modelFixtures=[
     await page.locator('#home.active').waitFor();
     assert.equal(await page.locator('#voices.active').count(),0);
     assert.equal(await page.locator('#voiceNav').isVisible(),false);
+    // Review the character library and picker with a private saved portrait.
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('.main-nav [data-section="characters"]').click();
+    await page.locator('#presetCharacterCards .character-card').first().waitFor();
+    assert.equal(await page.locator('#presetCharacterCards .character-card').count(),4);
+    await page.fill('#characterName','Ayaan');
+    await page.fill('#characterAlias','ayaan');
+    await page.fill('#characterAppearance','Dark hair and navy shirt');
+    await page.fill('#characterVoice','Calm');
+    await page.fill('#characterMovement','Steady');
+    await page.locator('#characterPortrait').setInputFiles('public/assets/characters/rayyan.webp');
+    await page.locator('#characterSave').click();
+    await page.waitForFunction(()=>document.getElementById('characterFormMsg').textContent.includes('Saved @ayaan'));
+    for(const width of [1440,1024,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.locator('#presetCharacterCards img').first().evaluate(img=>img.decode());
+      await page.screenshot({path:join(artifacts,'characters-'+width+'.png'),animations:'disabled'});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Characters must fit '+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('.main-nav [data-section="create"]').click();
+    await page.locator('#characterStatus-video').waitFor({state:'attached'});
+    await page.getByRole('button',{name:'Choose characters'}).filter({visible:true}).click();
+    await page.locator('#characterPicker[open]').waitFor();
+    await page.screenshot({path:join(artifacts,'character-picker-desktop.png'),animations:'disabled'});
+    await page.fill('#characterSearch','ayaan');
+    await page.getByRole('button',{name:'Use character',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('characterStatus-video').textContent.includes('@ayaan ready'));
+    assert(await page.locator('#prompt').inputValue().then(x=>x.includes('@ayaan')));
+    assert.equal(await page.evaluate(()=>referenceItems.filter(x=>x.characterId).length),1);
+    assert(await page.evaluate(()=>characterPrompt('video',document.getElementById('prompt').value).includes('@Image1')));
+    await page.fill('#prompt','@ayaan and @zara talk');
+    await page.waitForFunction(()=>referenceItems.filter(x=>x.characterId).length===2);
+    await page.waitForFunction(()=>characterSubmissionReady('video'));
+    assert(await page.evaluate(()=>characterPrompt('video',document.getElementById('prompt').value).includes('Zara (@Image2)')));
+    await page.screenshot({path:join(artifacts,'character-video.png'),animations:'disabled'});
+    await page.locator('.main-nav [data-section="cinema"]').click();
+    assert.equal(await page.evaluate(()=>referenceItems.filter(x=>x.characterId).length),2);
+    await page.locator('.main-nav [data-section="create"]').click();
+    await page.fill('#prompt','No characters');
+    await page.waitForFunction(()=>referenceItems.every(x=>!x.characterId));
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('button',{name:'Choose characters'}).filter({visible:true}).click();
+    await page.screenshot({path:join(artifacts,'character-picker-mobile.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#characterPicker').isVisible(),false);
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');
   } finally {
