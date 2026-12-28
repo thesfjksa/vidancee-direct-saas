@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 28 December 2026 — Home rendering fixes
+
+Owner recording confirms the Home deployment. Restore expanded sidebar labels, remove the white filter on the workspace logo, prevent the Cinema icon shrinking and reuse lazy video loading for missing posters. Inline syntax passed. Added browser assertions for expanded labels, logo filter and square Cinema icon. CI and deployment pending. Verify real video previews after deployment.
+
 ## 28 December 2026 — Studio home and navigation
 
 Signed-in landing now opens Home with local tool and prompt search, recent video/image previews and Ctrl/Cmd K. Keep #create for direct Video links. Desktop navigation expands on hover or focus. Video uses a left composer beside history at 1000px and above. Existing job submission, pricing and account APIs unchanged. Inline JS syntax and mocked filtering, routing and draft checks passed. GitHub browser suite passed on 8a7f19b, including Home width checks at 1440, 1024, 768 and 390px, tool search, direct navigation, split desktop layout and stacked mobile layout. Node tests passed on c1b7fa0 before a test-only reload change. Final CI and deployment pending. Check account menus and populated galleries after deploy.
