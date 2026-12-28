@@ -33,7 +33,7 @@ const modelFixtures=[
     const errors = [];
     const quotes = [];
     let submitted;
-    let generationPosts=0;
+    let generationPosts=0,characterVideoForm,characterImageForm;
     const savedCharacters=[];
     const savedId='11111111-1111-4111-8111-111111111111';
     const favorites=new Set();
@@ -99,7 +99,8 @@ const modelFixtures=[
         submitted = route.request().postData();
         return route.fulfill({ status: 201, json: { ok: true, user: { ...user, credits: 941 } } });
       }
-      if(path==='/api/generations'&&route.request().method()==='POST')generationPosts++;
+      if(path==='/api/generations'&&route.request().method()==='POST'){generationPosts++;characterVideoForm=route.request().postData();}
+      if(path==='/api/image-generations'&&route.request().method()==='POST')characterImageForm=route.request().postData();
       if (path === '/api/uploads/presign') return route.fulfill({ status: 409, json: { error: 'Fixture uses multipart uploads' } });
       if (path.startsWith('/api/')) {
         return route.fulfill({ json: { ok: true, user, pricing: [], imagePricing: [], signupsEnabled: true,
@@ -453,6 +454,7 @@ const modelFixtures=[
     for(const width of [1440,1024,768,390,320]){
       await page.setViewportSize({width,height:900});
       await page.evaluate(()=>window.scrollTo(0,0));
+      await page.locator('#myCharacterCards img').first().evaluate(img=>img.decode());
       await page.locator('#presetCharacterCards img').first().evaluate(img=>img.decode());
       await page.screenshot({path:join(artifacts,'characters-'+width+'.png'),animations:'disabled'});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Characters must fit '+width);
@@ -462,6 +464,7 @@ const modelFixtures=[
     await page.locator('#characterStatus-video').waitFor({state:'attached'});
     await page.getByRole('button',{name:'Choose characters'}).filter({visible:true}).click();
     await page.locator('#characterPicker[open]').waitFor();
+    await page.locator('#characterPickerCards img').first().evaluate(img=>img.decode());
     await page.screenshot({path:join(artifacts,'character-picker-desktop.png'),animations:'disabled'});
     await page.fill('#characterSearch','ayaan');
     await page.getByRole('button',{name:'Use character',exact:true}).click();
@@ -477,13 +480,40 @@ const modelFixtures=[
     await page.locator('.main-nav [data-section="cinema"]').click();
     assert.equal(await page.evaluate(()=>referenceItems.filter(x=>x.characterId).length),2);
     await page.locator('.main-nav [data-section="create"]').click();
+    const beforeCharacterPost=generationPosts;
+    await page.locator('#generateBtn').click();
+    await page.waitForFunction(()=>document.getElementById('genMsg').textContent.includes('Generation queued'));
+    assert.equal(generationPosts,beforeCharacterPost+1);
+    assert.match(characterVideoForm,/Character continuity references/);
+    assert.match(characterVideoForm,/Ayaan \(@Image1\)/);
+    assert.match(characterVideoForm,/Zara \(@Image2\)/);
+    assert.match(characterVideoForm,/filename="ayaan-image.webp"/);
+    assert.match(characterVideoForm,/filename="zara-image.webp"/);
+    assert.equal(await page.locator('#prompt').inputValue(),'@ayaan @zara');
     await page.fill('#prompt','No characters');
     await page.waitForFunction(()=>referenceItems.every(x=>!x.characterId));
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'Choose characters'}).filter({visible:true}).click();
+    await page.locator('#characterPickerCards img').first().evaluate(img=>img.decode());
     await page.screenshot({path:join(artifacts,'character-picker-mobile.png'),animations:'disabled'});
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#characterPicker').isVisible(),false);
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{
+      config.imagePricing=[{id:'fixture_image',label:'Image fixture',cost:10,aspectRatios:['1:1'],capabilities:{image:{supported:true,max:3,roles:['image']}}}];
+      renderImageConfig();go('images');
+    });
+    await page.fill('#imagePrompt','@maya portrait');
+    await page.waitForFunction(()=>document.getElementById('characterStatus-image').textContent.includes('@maya ready'));
+    assert.equal(await page.evaluate(()=>imageReferenceItems.filter(x=>x.characterId).length),1);
+    await page.locator('#generateImageBtn').click();
+    await page.waitForFunction(()=>document.getElementById('imageGenMsg').textContent.includes('Image generation queued'));
+    assert.match(characterImageForm,/Maya \(@Image1\)/);
+    assert.match(characterImageForm,/filename="maya-image.webp"/);
+    await page.evaluate(()=>go('characters'));
+    await page.setViewportSize({width:390,height:900});
+    await page.getByRole('button',{name:'+ New character',exact:true}).click();
+    await page.screenshot({path:join(artifacts,'character-form-mobile.png'),animations:'disabled'});
     assert.deepEqual(errors, []);
     console.log('Video Tools desktop and mobile checks passed.');
   } finally {

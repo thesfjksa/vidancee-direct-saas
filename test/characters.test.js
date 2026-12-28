@@ -23,3 +23,37 @@ test('serializes only profile metadata and authenticated media paths',()=>{
  const result=serialize(row);
  assert.equal(result.portrait,'/api/characters/test-id/portrait');assert.equal(result.voice,'/api/characters/test-id/voice');assert.equal(result.motion,null);assert(!Object.hasOwn(result,'portrait_data'));assert(!Object.hasOwn(result,'user_id'));
 });
+
+test('storage queries are owner-scoped for create, list, reference and deletion',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
+ const profiles=[];let locks=0;
+ const execute=async(sql,args=[])=>{
+  if(sql.startsWith('SELECT id FROM users')){assert.match(sql,/WHERE id=\? FOR UPDATE/);locks++;return [[{id:args[0]}]]}
+  if(sql.startsWith('SELECT COUNT')){assert.match(sql,/WHERE user_id=\?/);return [[{n:profiles.filter(p=>p.user_id===args[0]).length}]]}
+  if(sql.startsWith('INSERT INTO user_characters')){
+   const keys=['id','user_id','name','alias','appearance','voice_description','movement','portrait_type','portrait_data','voice_type','voice_data','motion_type','motion_data'];
+   profiles.push(Object.fromEntries(keys.map((k,i)=>[k,args[i]])));return [{affectedRows:1}];
+  }
+  if(sql.startsWith('SELECT')){
+   assert.match(sql,/WHERE user_id=\?/);
+   let rows=profiles.filter(p=>p.user_id===args[0]&&(args.length<2||p.id===args[1]));
+   if(sql.includes(' AS type,')){const kind=sql.match(/SELECT (portrait|voice|motion)_type/)[1];rows=rows.map(p=>({type:p[kind+'_type'],data:p[kind+'_data']}))}
+   return [rows];
+  }
+  if(sql.startsWith('DELETE')){
+   assert.match(sql,/WHERE user_id=\? AND id=\?/);const i=profiles.findIndex(p=>p.user_id===args[0]&&p.id===args[1]);
+   if(i<0)return [{affectedRows:0}];profiles.splice(i,1);return [{affectedRows:1}];
+  }
+  throw new Error('Unexpected query: '+sql);
+ };
+ const conn={execute,beginTransaction:async()=>{},commit:async()=>{},rollback:async()=>{},release(){}};
+ const db={execute,getConnection:async()=>conn};
+ const context={module:{exports:{}},Buffer,require:name=>name==='node:crypto'?crypto:{getPool:()=>db,ensureSchemaTable:async()=>{}}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../src/characters'),'utf8'),context);
+ const api=context.module.exports;
+ const a=await api.create(1,form);assert.equal(locks,1);
+ assert.equal((await api.list(1)).length,1);assert.equal((await api.list(2)).length,0);
+ assert.equal(await api.media(2,a.id,'portrait'),null);assert.equal((await api.media(1,a.id,'portrait')).data.length,png.data.length);
+ assert.equal(await api.remove(2,a.id),false);assert.equal(await api.remove(1,a.id),true);
+ assert.equal((await api.list(1)).length,0);
+});

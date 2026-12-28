@@ -39,12 +39,12 @@ async function loadCharacters(force=false){
 }
 function characterCard(c,kind){
  const div=document.createElement('article');div.className='character-card';
- const img=new Image();img.src=c.portrait;img.alt=c.name;img.loading='lazy';
+ const img=new Image();img.src=c.portrait;img.alt=c.name;img.loading=kind?'eager':'lazy';
  const details=document.createElement('div');details.className='character-card-body';
  const name=document.createElement('h3');name.textContent=c.name;
  const alias=document.createElement('span');alias.className='character-alias';alias.textContent='@'+c.alias;
  const info=document.createElement('p');info.textContent=c.appearance;
- const meta=document.createElement('small');meta.textContent=c.preset?'Portrait ready · voice and motion described':(c.voice?'Voice sample saved':'Voice description')+' · '+(c.motion?'Motion clip saved':'Movement description');
+ const meta=document.createElement('small');meta.textContent=c.preset?'Premade · portrait ready':(c.voice?'Voice sample saved':'Voice description')+' · '+(c.motion?'Motion clip saved':'Movement description');
  const actions=document.createElement('div');actions.className='character-card-actions';
  const btn=(label,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.className=primary?'character-primary':'character-secondary';b.textContent=label;b.onclick=fn;actions.append(b)};
  if(kind)btn('Use character',()=>insertCharacter(c,kind),true);
@@ -91,12 +91,16 @@ function customizeCharacter(c){
  updateCharacterPortraitChoices();$('characterPortraitChoice').value='preset';updateCharacterPreview();
  $('characterForm').scrollIntoView({behavior:'auto',block:'start'});
 }
+function characterFilename(name,type){
+ const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','audio/wav':'wav','audio/mpeg':'mp3','video/mp4':'mp4'})[type];
+ return extension?name+'.'+extension:name;
+}
 async function characterFile(url,name){
  if(!url)throw new Error('Character reference is unavailable.');
  if(url.startsWith('/api/characters/')||url.startsWith('/assets/characters/')){
   const key=url;
   if(characterFiles.has(key))return characterFiles.get(key);
-  const promise=fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok)throw new Error('Character reference could not be loaded.');const b=await r.blob();if(!b.size)throw new Error('Character reference is empty.');return new File([b],name,{type:b.type});});
+  const promise=fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(15000)}).then(async r=>{if(!r.ok)throw new Error('Character reference could not be loaded.');const b=await r.blob();if(!b.size)throw new Error('Character reference is empty.');return new File([b],characterFilename(name,b.type),{type:b.type});});
   characterFiles.set(key,promise);
   promise.catch(()=>characterFiles.delete(key));
   return promise;

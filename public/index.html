@@ -3768,6 +3768,7 @@ async function createImageGeneration(){
     if(imageCap.min>0&&imageReferenceItems.length<imageCap.min)throw new Error('This model requires at least '+imageCap.min+' reference image'+(imageCap.min===1?'':'s')+'.');
     await validateClientReferenceFiles(normalizedClientCapabilities(model,'image'),{image:imageReferenceItems});
     const prompt=await prepareGenerationPrompt('image',m);
+    if($('imagePrompt').value!==sentPrompt||!sameItems(imageReferenceItems,sentRefs))throw new Error('Prompt or references changed during submission. Review them and click Generate again.');
     m.textContent='Submitting image generation...';
     const form=new FormData();
     form.append('prompt',prompt);
@@ -4322,7 +4323,7 @@ async function createGeneration(){
     me=d.user;syncUser();
     const trims=d.generation?.reference_notices;
     // Keep references and settings for subsequent scenes. Only clear the submitted prompt.
-    if($('prompt').value===sent.prompt){$('prompt').value='';updatePromptCounts();}
+    if($('prompt').value===sent.prompt){$('prompt').value=characterTokens(sent.prompt).map(c=>'@'+c.alias).join(' ');updatePromptCounts();}
     m.className='msg ok';
     m.textContent=d.generation?.awaiting_delivery?'Video request sent. The finished video will appear here.':'Generation queued.';
     if(trims?.length)m.textContent+=' Used the first '+trims.map(n=>n.toSeconds+'s').join(', ')+' of '+(trims.length===1?'one reference clip.':'the trimmed reference clips.');

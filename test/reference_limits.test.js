@@ -48,6 +48,7 @@ test('prompt limits block both video and image requests while preserving valid t
  const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8'),a=html.indexOf('function prepareGenerationPrompt(kind){'),b=html.indexOf('async function createImageGeneration()',a);
  const field={value:'abcdef'};
  const ctx=vm.createContext({$:()=>field,currentVideoModel:()=>({promptMaxChars:5}),currentImageModel:()=>({promptMaxChars:5})});
+ vm.runInContext(fs.readFileSync(require.resolve('../public/characters.js'),'utf8'),ctx);
  vm.runInContext(html.slice(a,b),ctx);
  for(const kind of ['video','image'])assert.throws(()=>ctx.prepareGenerationPrompt(kind),/at most 5/);
  field.value=' abc ';

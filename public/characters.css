@@ -58,3 +58,28 @@
 #characterPicker .character-card img{aspect-ratio:1.25}
 @media(max-width:1199px) and (min-width:761px){#home #homeTools button{width:11.5%;min-width:78px}}
 @media(max-width:760px){#home #homeTools button{width:25%}}
+
+/* A compact, fixed-header picker keeps the full list accessible on phones. */
+#characterPicker{width:min(680px,calc(100vw - 24px));height:min(550px,calc(100dvh - 24px));overflow:hidden}
+#characterPicker[open]{grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#characterPickerCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow-y:auto;min-height:0;align-content:start;padding:2px}
+#characterPicker .character-card{display:flex;align-items:center;min-height:102px;padding:9px;gap:10px;border-radius:12px}
+#characterPicker .character-card>img{width:64px;height:70px;aspect-ratio:auto;flex:none;border-radius:9px;object-fit:cover}
+#characterPicker .character-card-body{padding:0;min-width:0;flex:1;gap:3px}
+#characterPicker .character-card h3{font-size:15px;overflow-wrap:anywhere}
+#characterPicker .character-card p{display:none}
+#characterPicker .character-card small{font-size:10px}
+#characterPicker .character-card-actions{margin:1px 0 0}
+#characterPicker .character-card-actions button{min-height:29px;padding:4px 10px}
+#characterPickerStatus:empty{display:none}
+#characters #myCharacterCards .character-card:only-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(110px,160px) minmax(0,1fr);align-items:center}
+#characters #myCharacterCards .character-card:only-child>img{aspect-ratio:1;object-fit:cover}
+#characters #myCharacterCards .character-card:only-child .character-card-actions button{width:auto}
+#characters .character-card h3{overflow-wrap:anywhere}
+#characters .character-card .character-alias{overflow-wrap:anywhere}
+.character-form input[type=file]{background:#f8fafb;color:#263f44}
+#shell .character-prompt-action{align-items:flex-start}
+#shell .character-prompt-action .character-status{flex-basis:100%}
+#shell .character-prompt-action .character-status:empty{display:none}
+@media(max-width:620px){#characterPickerCards{grid-template-columns:1fr}#characterPicker .character-card{min-height:90px}#characterPicker .character-card-actions button{width:auto}#characterPicker .character-card-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}#characterPicker .character-card small{grid-column:1/-1}#characterPicker .character-card-actions{grid-column:2;grid-row:1/3}#characterPicker .character-alias{grid-column:1;grid-row:2}#characters #myCharacterCards .character-card:only-child{grid-template-columns:100px minmax(0,1fr)}}
+@media(max-width:350px){#characterPicker .character-card-body{display:flex}#characterPicker .character-card>img{width:54px;height:64px}}
