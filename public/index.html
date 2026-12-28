@@ -266,7 +266,7 @@
  #shell .topnav .brand-logo{content:url(/assets/cmmtools-icon.png);width:32px;height:32px}
 }
 
-</style></head>
+</style><link rel="stylesheet" href="/characters.css?v=1"></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -322,6 +322,7 @@
         <button id="upscalerNav" class="hide" data-section="upscaler" onclick="go('upscaler')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v6h6"/><path d="M20 10V4h-6"/><path d="M4 20l7-7"/><path d="M20 4l-7 7"/></svg><span>Upscale</span></button>
       </div>
       <div class="workspace-nav-label" aria-hidden="true">MANAGE</div>
+      <button data-section="characters" onclick="go('characters')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M3 7h3M4.5 5.5v3M18 5h3"/></svg><span>Characters</span></button>
       <button data-section="library" onclick="go('library')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>Library</span></button>
       <a class="extension-download" href="/downloads/CMMTools_Video_Studio_Launcher_v1.5.zip" download="CMMTools_Video_Studio_Launcher_v1.5.zip" title="Download CMMTools Video Studio extension for Chrome or Edge" aria-label="Download CMMTools Video Studio extension"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><span>Extension</span></a>
     </nav>
@@ -363,7 +364,55 @@
         <div id="homeEmpty" role="status"></div>
       </div>
     </section>
-    <section id="video-tools" class="section" aria-labelledby="videoToolsTitle">
+    <section id="characters" class="section" aria-labelledby="characterTitle">
+  <div class="character-hero">
+    <div><h1 id="characterTitle">Characters</h1><p>Save an identity once and bring it into your next scene.</p></div>
+    <button class="character-primary" type="button" onclick="document.getElementById('characterForm').scrollIntoView({block:'start'})">+ New character</button>
+  </div>
+  <div class="character-layout">
+    <div class="character-collection">
+      <h2>My characters</h2>
+      <div id="myCharacterCards" class="character-grid"></div>
+      <h2>Premade characters</h2>
+      <div id="presetCharacterCards" class="character-grid"></div>
+    </div>
+    <form id="characterForm" class="character-form">
+      <h2>Create a character</h2>
+      <p>Portrait and reference samples stay in your private library. Consistency varies by model.</p>
+      <div class="character-portrait">
+        <img id="characterPortraitPreview" alt="Portrait preview">
+        <div><label for="characterPortrait">Upload portrait</label><input id="characterPortrait" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG, WebP · max 4 MB</small></div>
+      </div>
+      <label for="characterPortraitChoice">Or use a generated image</label>
+      <select id="characterPortraitChoice"><option value="">Choose a completed image (optional)</option></select>
+      <div class="character-fields">
+        <div><label for="characterName">Name</label><input id="characterName" required maxlength="80" placeholder="e.g. Ayaan"></div>
+        <div><label for="characterAlias">Mention name</label><input id="characterAlias" required pattern="[A-Za-z][A-Za-z0-9_]{1,31}" maxlength="32" placeholder="ayaan"><small>Use @ayaan in a prompt.</small></div>
+      </div>
+      <label for="characterAppearance">Appearance</label>
+      <textarea id="characterAppearance" required maxlength="1500" rows="3" placeholder="Face, hair, build, signature clothing and details"></textarea>
+      <button type="button" id="characterGeneratePortrait" class="character-secondary">Generate a portrait in Image Studio</button>
+      <label for="characterVoice">Voice</label>
+      <textarea id="characterVoice" maxlength="700" rows="2" placeholder="Tone, accent, pitch and delivery"></textarea>
+      <label for="characterVoiceFile">Voice sample (optional)</label>
+      <input id="characterVoiceFile" type="file" accept="audio/mpeg,audio/wav,.mp3,.wav"><small>MP3 or WAV · max 2 MB. Use your own or authorized audio.</small>
+      <label for="characterMovement">Body language</label>
+      <textarea id="characterMovement" maxlength="700" rows="2" placeholder="Posture, expressions, gestures and walking style"></textarea>
+      <label for="characterMotionFile">Motion sample (optional)</label>
+      <input id="characterMotionFile" type="file" accept="video/mp4"><small>Short MP4 · max 6 MB. Applied only when the model accepts video references.</small>
+      <button type="submit" id="characterSave" class="character-primary">Save character</button>
+      <p id="characterFormMsg" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+<dialog id="characterPicker" aria-labelledby="characterPickerTitle">
+  <div class="character-dialog-head"><div><h2 id="characterPickerTitle">Choose a character</h2><p>Attach a saved identity or type its @name in your prompt.</p></div><button type="button" class="character-secondary" aria-label="Close character picker" onclick="document.getElementById('characterPicker').close()">×</button></div>
+  <input id="characterSearch" type="search" placeholder="Search characters" aria-label="Search characters">
+  <div id="characterPickerCards" class="character-grid"></div>
+  <p id="characterPickerStatus" role="status"></p>
+  <div class="character-dialog-footer"><button type="button" class="character-secondary" onclick="document.getElementById('characterPicker').close();go('characters')">Manage characters</button></div>
+</dialog>
+<section id="video-tools" class="section" aria-labelledby="videoToolsTitle">
       <header class="vt-hero">
         <div class="vt-hero-copy">
           <h1 id="videoToolsTitle">Video Tools<span>.</span></h1>
@@ -465,7 +514,7 @@
           <div class="creator-scroll">
             <div class="block video-prompt-block">
               <label class="block-title" for="prompt">Prompt</label>
-              <textarea id="prompt" placeholder="Describe the scene, subject, action, camera movement, lighting and mood. Type @ to mention a reference file." aria-describedby="promptCount"></textarea>
+              <textarea id="prompt" placeholder="Describe the scene, subject, action, camera movement, lighting and mood. Type @ to mention a reference file." aria-describedby="promptCount"></textarea><div class="character-prompt-action"><button class="character-secondary" type="button" aria-label="Choose characters" onclick="openCharacterPicker('video')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M3 7h3M4.5 5.5v3M18 5h3"/></svg> Characters</button><span class="character-status" id="characterStatus-video" role="status" aria-live="polite"></span></div>
               <div id="promptCount" class="prompt-count" aria-live="polite"></div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('promptTextFile').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span>Upload .txt</span></button><input type="file" id="promptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'prompt')"><span id="promptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
             </div>
@@ -591,7 +640,7 @@
 
             <div class="block">
               <label class="block-title" for="imagePrompt">Prompt</label>
-              <textarea id="imagePrompt" placeholder="Describe the image, composition, subject, lighting, style and details. Type @ to mention a reference image." aria-describedby="imagePromptCount"></textarea>
+              <textarea id="imagePrompt" placeholder="Describe the image, composition, subject, lighting, style and details. Type @ to mention a reference image." aria-describedby="imagePromptCount"></textarea><div class="character-prompt-action"><button class="character-secondary" type="button" aria-label="Choose characters" onclick="openCharacterPicker('image')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M3 7h3M4.5 5.5v3M18 5h3"/></svg> Characters</button><span class="character-status" id="characterStatus-image" role="status" aria-live="polite"></span></div>
               <div id="imagePromptCount" class="prompt-count" aria-live="polite"></div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" onclick="document.getElementById('imagePromptTextFile').click()">Upload .txt</button><input type="file" id="imagePromptTextFile" accept=".txt,text/plain" hidden onchange="importPromptText(this,'imagePrompt')"><span id="imagePromptTextStatus" role="status" aria-live="polite" class="meta"></span></div>
 
@@ -1086,6 +1135,7 @@
 <script src="/voice-studio.js?v=20261125-recording-upload"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
+<script src="/characters.js?v=1"></script>
 <script>
 let authMode='login',config=null,me=null,poll=null,generations=[],currentFilter='all',generationLoadPending=false;
 let imageGenerations=[],imageFilter='all',imageGenerationLoadPending=false,planStatus=null;
@@ -1257,12 +1307,13 @@ function enterApp(){
   renderVoiceConfig();
   setupReferenceDrop();
   setupPromptMentions();
+  setupCharacters();
   for(const id of ['prompt','imagePrompt'])$(id)?.addEventListener('input',updatePromptCounts);
   updatePromptCounts();
   setupVideoReferenceDrop();
   setupImageGenerationDrop();
   const requestedStudio=location.hash.slice(1);
-  const availableStudios=['create','library','images','video-tools','cinema'];
+  const availableStudios=['create','library','images','video-tools','cinema','characters'];
   if(config?.voice?.enabled)availableStudios.push('voices');
   if(config?.cartoon?.enabled&&config.cartoon.pricing?.length)availableStudios.push('cartoon');
   if(config?.upscaler?.enabled)availableStudios.push('upscaler');
@@ -1302,7 +1353,7 @@ function prepareHome(){
   const hour=new Date().getHours();
   $('homeGreeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+', start creating!';
   $('homeTools').replaceChildren();
-  for(const name of ['images','create','voices','cinema','cartoon','video-tools','library']){
+  for(const name of ['images','create','voices','cinema','cartoon','video-tools','characters','library']){
     const source=document.querySelector('.main-nav button[data-section="'+name+'"]');
     if(!source||source.classList.contains('hide')||source.hidden)continue;
     const button=document.createElement('button');
@@ -1417,7 +1468,7 @@ function go(name){
   });
   if(name==='home')prepareHome();
   window.scrollTo(0,0);
-  const workspaceNames={home:'Home','create':'Video Studio','cinema':'Cinema Studio','images':'Image Studio','video-tools':'Video Tools','cartoon':'Cartoon Studio','voices':'Voice Studio','upscaler':'Upscale','library':'Library','plans':'Plans','credits':'Credits','claude':'Connect Claude','account':'Account'};
+  const workspaceNames={home:'Home',characters:'Characters','create':'Video Studio','cinema':'Cinema Studio','images':'Image Studio','video-tools':'Video Tools','cartoon':'Cartoon Studio','voices':'Voice Studio','upscaler':'Upscale','library':'Library','plans':'Plans','credits':'Credits','claude':'Connect Claude','account':'Account'};
   $('workspaceTitle').textContent=workspaceNames[name]||'Creation Studio';
   const nav=document.querySelector('.main-nav'),activeTab=nav?.querySelector('button.active');
   if(nav&&activeTab){
@@ -1431,6 +1482,7 @@ function go(name){
   }
   if(name==='create'||name==='cinema')renderCreateGallery();
   if(name==='images')renderImageGallery();
+  if(name==='characters'){renderCharacterStudio();void loadCharacters(true);}
   if(name==='cartoon')renderCartoonGallery();
   if(name==='upscaler')renderUpscaler();
   if(name==='video-tools')openVideoTools();
@@ -3690,7 +3742,8 @@ function setupImageGenerationDrop(){
 }
 
 function prepareGenerationPrompt(kind){
-  const prompt=$(kind==='image'?'imagePrompt':'prompt').value;
+  const rawPrompt=$(kind==='image'?'imagePrompt':'prompt').value;
+  const prompt=characterPrompt(kind,rawPrompt);
   if(!prompt.trim())throw new Error('Enter a prompt before generating.');
   const model=kind==='image'?currentImageModel():currentVideoModel();
   const max=Number(model?.promptMaxChars)||50000;
@@ -3701,7 +3754,7 @@ function prepareGenerationPrompt(kind){
 
 async function createImageGeneration(){
   const b=$('generateImageBtn'),m=$('imageGenMsg');
-  if(b.disabled)return;
+  if(b.disabled||!characterSubmissionReady('image'))return;
   // Only the button is locked: the panel stays usable while this submits.
   b.setAttribute('aria-busy','true');
   b.disabled=true;m.className='msg muted';m.textContent='Submitting image generation...';
@@ -3715,6 +3768,7 @@ async function createImageGeneration(){
     if(imageCap.min>0&&imageReferenceItems.length<imageCap.min)throw new Error('This model requires at least '+imageCap.min+' reference image'+(imageCap.min===1?'':'s')+'.');
     await validateClientReferenceFiles(normalizedClientCapabilities(model,'image'),{image:imageReferenceItems});
     const prompt=await prepareGenerationPrompt('image',m);
+    if($('imagePrompt').value!==sentPrompt||!sameItems(imageReferenceItems,sentRefs))throw new Error('Prompt or references changed during submission. Review them and click Generate again.');
     m.textContent='Submitting image generation...';
     const form=new FormData();
     form.append('prompt',prompt);
@@ -4201,7 +4255,7 @@ function assertVideoSubmissionSelection(selection,prompt){
 }
 async function createGeneration(){
   const b=$('generateBtn'),m=$('genMsg');
-  if(videoSubmissionInFlight||b.disabled)return;
+  if(videoSubmissionInFlight||b.disabled||!characterSubmissionReady('video'))return;
   const model=currentVideoModel();
   const ceiling=reviewedVideoPriceFor(model);
   if(reviewedVideoPriceRequired(model)&&!ceiling){updateCost();return;}
@@ -4216,7 +4270,7 @@ async function createGeneration(){
   try{
     await validateClientReferenceSelection();
     const prompt=await prepareGenerationPrompt('video',m);
-    assertVideoSubmissionSelection(sent.selection,prompt);
+    assertVideoSubmissionSelection(sent.selection,sent.prompt);
     m.textContent='Submitting generation...';
     const form=new FormData();
     form.append('prompt',prompt);
@@ -4249,7 +4303,7 @@ async function createGeneration(){
       ...fresh.map(item=>({item,kind:'image'})),
       ...videoReferenceItems.map(item=>({item,kind:'video'})),
       ...audioReferenceItems.map(item=>({item,kind:'audio'}))],m);
-    assertVideoSubmissionSelection(sent.selection,prompt);
+    assertVideoSubmissionSelection(sent.selection,sent.prompt);
     if(direct){
       form.append('imageUploads',JSON.stringify(direct.filter(d=>d.kind==='image').map(d=>d.upload)));
       form.append('videoUploads',JSON.stringify(direct.filter(d=>d.kind==='video').map(d=>d.upload)));
@@ -4269,7 +4323,7 @@ async function createGeneration(){
     me=d.user;syncUser();
     const trims=d.generation?.reference_notices;
     // Keep references and settings for subsequent scenes. Only clear the submitted prompt.
-    if($('prompt').value===sent.prompt){$('prompt').value='';updatePromptCounts();}
+    if($('prompt').value===sent.prompt){$('prompt').value=characterTokens(sent.prompt).map(c=>'@'+c.alias).join(' ');updatePromptCounts();}
     m.className='msg ok';
     m.textContent=d.generation?.awaiting_delivery?'Video request sent. The finished video will appear here.':'Generation queued.';
     if(trims?.length)m.textContent+=' Used the first '+trims.map(n=>n.toSeconds+'s').join(', ')+' of '+(trims.length===1?'one reference clip.':'the trimmed reference clips.');
@@ -5113,9 +5167,9 @@ function caretPoint(box){
 function updateMentionMenu(studio){
   const box=$(MENTION_PROMPTS[studio]);
   if(!box||document.activeElement!==box||box.selectionStart!==box.selectionEnd){closeMentionMenu();return;}
-  const m=box.value.slice(0,box.selectionStart).match(/(^|[\s(\[{"'])@([A-Za-z]*\d*)$/);
-  if(!m||!mentionsSupported(studio)){closeMentionMenu();return;}
-  const query=m[2].toLowerCase(),all=mentionEntries(studio);
+  const m=box.value.slice(0,box.selectionStart).match(/(^|[\s(\[{"'])@([A-Za-z0-9_]*)$/);
+  if(!m){closeMentionMenu();return;}
+  const query=m[2].toLowerCase(),all=[...characterMentionEntries(),...(mentionsSupported(studio)?mentionEntries(studio):[])];
   const items=all.filter(e=>!query||e.token.slice(1).toLowerCase().startsWith(query)||e.filename.toLowerCase().includes(query));
   const keep=mentionState&&mentionState.studio===studio?mentionState.active:0;
   mentionState={studio,start:box.selectionStart-m[2].length-1,items,active:Math.min(keep,Math.max(0,items.length-1))};
@@ -5123,7 +5177,7 @@ function updateMentionMenu(studio){
   const icon=kind=>kind==='Video'?'▶':kind==='Audio'?'♪':'';
   menu.innerHTML=items.length?items.map((e,i)=>
     '<button type="button" role="option" class="mention-option'+(i===mentionState.active?' active':'')+'" aria-selected="'+(i===mentionState.active)+'" onclick="chooseMention('+i+')">'+
-      (e.thumb&&e.kind==='Image'?'<img src="'+escapeHtml(e.thumb)+'" alt="">':e.thumb&&e.kind==='Video'?'<video src="'+escapeHtml(e.thumb)+'" muted preload="metadata"></video>':'<span class="mention-icon">'+icon(e.kind)+'</span>')+
+      (e.thumb&&(e.kind==='Image'||e.kind==='Character')?'<img src="'+escapeHtml(e.thumb)+'" alt="">':e.thumb&&e.kind==='Video'?'<video src="'+escapeHtml(e.thumb)+'" muted preload="metadata"></video>':'<span class="mention-icon">'+icon(e.kind)+'</span>')+
       '<span class="mention-text"><strong>'+escapeHtml(e.token)+'</strong><small>'+escapeHtml(e.filename)+'</small></span>'+
     '</button>').join('')
     :'<div class="mention-empty">'+(all.length?'No reference matches “@'+escapeHtml(m[2])+'”.':'Attach reference images'+(studio==='video'?', videos or sound':'')+' above, then type @ to mention them.')+'</div>';

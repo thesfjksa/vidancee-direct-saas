@@ -15,7 +15,7 @@ function fixture(){
   postFormWithProgress:async(path,form)=>{forms.push(form);await post.promise;return{user:{},generation:{}}},currentVideoModel:()=>({id:fields.model.value,premium:true,unavailable:ctx.unavailable}),syncUser(){},showReferenceNotices(){},
   sameItems:(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]),clearReferenceItems(){},clearVideoReferenceItems(){},clearAudioReferenceItems(){},updatePromptCounts(){},
   enhancedPromptCache:{},pendingEnhancementRequests:{},loadGenerations:async()=>{},loadDashboard:async()=>{},loadCredits:async()=>{}};
- vm.createContext(ctx);vm.runInContext(source,ctx);
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync(require.resolve('../public/characters.js'),'utf8'),ctx);vm.runInContext(source,ctx);
  vm.runInContext('reviewedVideoQuote={key:reviewedVideoPriceKey(currentVideoModel()),cost:100}',ctx);
  return{ctx,fields,enhance,upload,post,forms,run:()=>vm.runInContext('createGeneration()',ctx)};
 }

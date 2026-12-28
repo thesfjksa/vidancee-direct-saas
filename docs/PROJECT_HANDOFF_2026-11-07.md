@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 29 December 2026 — Character Studio
+
+Private character list with profile, portrait, optional reusable voice sample and motion clip. First use creates an isolated MySQL table through the existing schema helper. Accounts have separate references and access checks; 20 immutable profiles per account, removable independently of generation history. Four fictional premades with original portraits and voice/movement descriptions. Users may customize or produce a portrait in Image Studio then save it, and use @aliases or the picker in Video, Cinema and Image Studio. Reuses native reference uploads and quotes. Unsupported portrait formats/modes block generation; unsupported optional voice/motion samples show descriptions-only status. No claim of deterministic identity, voice or motion. No paid job submitted. First browser suite passed; isolated prompt and submission tests needed to load the helper. Refined large picker cards into a compact list; second suite adds actual mocked multipart assertions and owner-scoped storage tests. Review screenshots before merge. Verify production storage availability and actual provider behavior after deployment.
+
 ## 29 December 2026 — Navigation and workspace redesign
 
 Reserve the desktop navigation width permanently, use a collapsible small-screen menu with Escape support, group Home search and shortcuts, fit recent creations to the viewport and center the video empty state. Desktop video controls scroll separately from Generate. Browser suite now captures populated Home alongside Studio and checks navigation bounds. First preview exposed tablet overflow. Second passed CI and visual review identified duplicated phone navigation. Third review confirmed menu and gallery fit. Final checks cover long balances and mobile navigation down to 320px. Pending final visual review and deploy.

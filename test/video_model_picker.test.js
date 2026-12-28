@@ -556,6 +556,7 @@ test('video submission unlocks after acknowledgement even while refresh is pendi
     syncVideoGenerateButton(){fields.generateBtn.disabled=vm.runInContext('videoSubmissionInFlight',ctx)||!refs.length;},
     loadGenerations(){ackFirst();return refresh;},loadDashboard:()=>refresh,loadCredits:()=>refresh});
   const start=studio.indexOf('let videoSubmissionInFlight=false'),end=studio.indexOf('function aspectValue(',start);
+  vm.runInContext(require('node:fs').readFileSync(require.resolve('../public/characters.js'),'utf8'),ctx);
   vm.runInContext(studio.slice(start,end),ctx);
   const first=ctx.createGeneration();
   assert.equal(fields.generateBtn.disabled,true);
