@@ -18,6 +18,7 @@
 /* Creation home and compact studio navigation */
 #shell{background:#fafafa;min-height:100vh;--workspace-rail:72px}
 #shell .topnav{background:white;color:#191a20;border-bottom:1px solid #eee;box-shadow:none}
+#shell .topnav .brand-logo{filter:none}
 #shell .topnav-label strong,#shell .topnav .credit-pill,#shell .topnav .credit-pill *{color:#22232a}
 #shell .topnav-label span{color:#686870}
 #shell .topnav .credit-pill{background:#f6f6f8;border-color:#eee}
@@ -40,7 +41,7 @@
 #homeTools button[hidden]{display:none}
 #homeTools button:not([hidden]){display:flex;flex-direction:column;align-items:center}
 #shell .main-nav button.active span{color:#191922}
-#homeTools svg{display:block;width:58px;height:58px;margin:0 auto 12px;padding:16px;border-radius:17px;background:#efebff;color:#704dc7;transition:transform .2s ease}
+#homeTools svg{display:block;flex:none;box-sizing:border-box;width:58px;height:58px;margin:0 auto 12px;padding:16px;border-radius:17px;background:#efebff;color:#704dc7;transition:transform .2s ease}
 #homeTools button:nth-child(2n) svg{background:#def7ef;color:#08795d}
 #homeTools button:nth-child(3n) svg{background:#ffebef;color:#ce3d61}
 #homeTools button:nth-child(5n) svg{background:#fff0db;color:#b8580a}
@@ -50,7 +51,7 @@
 .homeHeading h2{font-size:19px;letter-spacing:-.03em;margin:0;color:inherit}
 #homeCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:20px}
 #homeCards button{position:relative;overflow:hidden;border-radius:14px;background:#363241;aspect-ratio:1.45;max-width:480px;width:100%}
-#homeCards img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+#homeCards :is(img,video){pointer-events:none;width:100%;height:100%;object-fit:cover;transition:transform .3s}
 #homeCards button:hover img{transform:scale(1.04)}
 #homeCards span{position:absolute;inset:auto 0 0;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:linear-gradient(transparent,#000c);color:white;padding:44px 16px 16px}
 #homeEmpty:not(:empty){text-align:center;padding:50px 0;color:#686872}
@@ -67,7 +68,7 @@
  #shell .main-nav :is(button,a.extension-download){justify-content:flex-start;white-space:nowrap;gap:16px;padding:12px;border-radius:12px}
  #shell .main-nav :is(button,a.extension-download) svg{width:20px;height:20px;flex:none}
  #shell .main-nav :is(button,a.extension-download) span{opacity:0;transition:opacity .15s}
- #shell .main-nav:is(:hover,:focus-within) span{opacity:1}
+ #shell .main-nav:is(:hover,:focus-within) :is(button,a.extension-download) span{opacity:1}
  #shell #create #videoStudioLayout{display:grid;grid-template-columns:clamp(340px,28vw,420px) minmax(0,1fr);align-items:start}
  #shell #create #sharedVideoComposer .creator-scroll{display:flex;flex-direction:column;gap:14px}
  #shell #create #sharedVideoComposer .creator-scroll>.block+.block{border:0;padding:0}
@@ -1139,15 +1140,24 @@ function renderHome(){
     .filter(g=>!query||String(g.prompt||'').toLowerCase().includes(query))
     .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,query?24:8);
   const cards=$('homeCards');
-  const signature=JSON.stringify([query,items.map(g=>[g.id,g.prompt,g.poster_url,g.thumbnail_url,g.has_image])]);
+  const signature=JSON.stringify([query,items.map(g=>[g.id,g.prompt,g.has_poster,g.poster_url,g.video_url,g.thumbnail_url,g.has_image])]);
   if(cards.dataset.signature===signature)return;
   cards.dataset.signature=signature;
   $('homeResults').textContent=query?'Matching creations':'Recent creations';
+  releaseGalleryObservers(cards);
   cards.replaceChildren();
   for(const g of items){
     const button=document.createElement('button');
-    const url=g.has_image?g.thumbnail_url||g.image_url:g.poster_url;
-    if(url){
+    if(!g.has_image){
+      const video=document.createElement('video');
+      video.muted=true;
+      video.playsInline=true;
+      video.preload='none';
+      video.dataset.src=g.video_url;
+      if(g.has_poster&&g.poster_url)video.poster=g.poster_url;
+      button.append(video);
+    }else{
+      const url=g.thumbnail_url||g.image_url;
       const img=new Image();
       img.alt='';img.loading='lazy';img.src=url;
       button.append(img);
@@ -1158,6 +1168,7 @@ function renderHome(){
     button.onclick=()=>g.has_image?openImagePreview(g.id):openVideoPreview(g.id);
     cards.append(button);
   }
+  observeLazyVideos(cards);
   $('homeEmpty').textContent=items.length?'':query?'No matching creations. Try another prompt.':'Your finished videos and images will appear here.';
 }
 $('homeQuery').oninput=renderHome;

@@ -335,6 +335,11 @@ const modelFixtures=[
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Home must fit '+width);
     }
     await page.setViewportSize({width:1440,height:1010});
+    await page.locator('.main-nav').hover();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.main-nav [data-section="home"] span')).opacity==='1',null,{timeout:3000});
+    assert.equal(await page.locator('#shell .topnav .brand-logo').evaluate(el=>getComputedStyle(el).filter),'none');
+    const film=await page.locator('#homeTools button').filter({hasText:'Cinema Studio'}).locator('svg').boundingBox();
+    assert(film.height>=50 && Math.abs(film.width-film.height)<1,'Cinema shortcut must stay square');
     await page.fill('#homeQuery','generate video');
     assert.equal(await page.locator('#homeTools button:visible').count(),1);
     await page.press('#homeQuery','Enter');
