@@ -257,6 +257,15 @@
  #shell #create #sharedVideoComposer .creator-head{min-height:50px}
 }
 
+#shell .topnav :is(button,a):focus-visible,#home :focus-visible{outline-color:#007568}
+@media(max-width:480px){
+ #shell .topnav #creditsTop{font-size:12px;font-variant-numeric:tabular-nums}
+ #shell .topnav .credit-pill{max-width:42vw;gap:4px}
+}
+@media(max-width:359px){
+ #shell .topnav .brand-logo{content:url(/assets/cmmtools-icon.png);width:32px;height:32px}
+}
+
 </style></head>
 <body>
 

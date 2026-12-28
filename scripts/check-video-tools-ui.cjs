@@ -346,14 +346,19 @@ const modelFixtures=[
     await page.evaluate(()=>{
       for(const id of ['voiceNav','cartoonNav','upscalerNav'])document.getElementById(id).classList.remove('hide');
       prepareHome();
-      document.getElementById('creditsTop').textContent='9824785.2972';
+
       imageGenerations=['character-swap','motion-control','object-swap','character-swap'].map((name,id)=>({
         id,has_image:true,image_url:'/assets/video-tools/'+name+'.webp',prompt:['Studio portrait','Dance rehearsal','Product shoot','Editorial'][id]
       }));
       renderHome();
     });
-    for(const width of [1440,1024,768,390,360]){
+    for(const width of [1440,1024,768,390,360,320]){
       await page.setViewportSize({width,height:900});
+      await page.evaluate(()=>{document.getElementById('creditsTop').textContent='9824785.2972';});
+      assert(await page.evaluate(()=>{
+        const balance=document.getElementById('creditsTop');
+        return balance.scrollWidth<=balance.clientWidth+1 && document.querySelector('.topnav').offsetHeight<85;
+      }),'Balance must fit header '+width);
       if(width<1000){
         await page.screenshot({path:join(artifacts,'closed-'+width+'.png'),animations:'disabled'});
         await page.locator('#studioMenuToggle').click();
@@ -373,6 +378,10 @@ const modelFixtures=[
         assert(await page.locator('#studioMenuToggle').evaluate(el=>document.activeElement===el));
       }
     }
+    await page.locator('#studioMenuToggle').click();
+    await page.locator('.main-nav [data-section="create"]').click();
+    assert(await page.locator('#create.active').isVisible());
+    assert.equal(await page.locator('.main-nav').isVisible(),false);
     await page.reload();
     await page.locator('#home.active').waitFor();
     await page.setViewportSize({width:1440,height:1010});

@@ -2,7 +2,7 @@
 
 ## 29 December 2026 — Navigation and workspace redesign
 
-Reserve the desktop navigation width permanently, use a collapsible small-screen menu with Escape support, group Home search and shortcuts, fit recent creations to the viewport and center the video empty state. Desktop video controls scroll separately from Generate. Browser suite now captures populated Home alongside Studio and checks navigation bounds. First preview exposed tablet overflow. Second passed CI and visual review identified duplicated phone navigation. Final menu revision requires review before deployment.
+Reserve the desktop navigation width permanently, use a collapsible small-screen menu with Escape support, group Home search and shortcuts, fit recent creations to the viewport and center the video empty state. Desktop video controls scroll separately from Generate. Browser suite now captures populated Home alongside Studio and checks navigation bounds. First preview exposed tablet overflow. Second passed CI and visual review identified duplicated phone navigation. Third review confirmed menu and gallery fit. Final checks cover long balances and mobile navigation down to 320px. Pending final visual review and deploy.
 
 Owner instruction for all design work going forward — inspect rendered desktop, tablet and phone views before merging. Include relevant hover, focus, empty and populated states. If previews are unavailable or the design looks off, keep it off main, iterate and review again.
 
