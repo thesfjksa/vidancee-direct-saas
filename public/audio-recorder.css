@@ -1,0 +1,19 @@
+/* Shared local microphone capture controls. Recordings use existing upload flows. */
+#shell .cmm-record-actions{display:flex;align-items:stretch;gap:8px;min-width:0}
+#shell .cmm-record-actions input[type=file]{min-width:0;flex:1;width:0}
+#shell .cmm-record-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;white-space:nowrap;flex-shrink:0}
+#shell .cmm-record-button.hide{display:none!important}
+#shell .cmm-rec-mic{width:16px;height:16px;flex-shrink:0}
+#shell .cmm-record-button[data-recording=true]{border-color:#d75a62;color:#a52936;background:#fff5f5}
+#shell .cmm-record-button[data-recording=true] .cmm-rec-mic{color:#c63e4d}
+#shell .cmm-record-status{font-size:12px;line-height:1.5;margin:6px 0;color:#586a79;overflow-wrap:anywhere}
+#shell .cmm-record-status:empty{display:none}
+#shell .cmm-record-status[data-error=true]{color:#a52936}
+#shell .cmm-record-preview{padding:10px 12px;margin-top:8px;border:1px solid #d6e0e6;border-radius:10px;background:#f7fafb;min-width:0}
+#shell .cmm-record-preview[hidden]{display:none}
+#shell .cmm-record-preview>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px}
+#shell .cmm-record-preview audio{display:block;width:100%;height:36px;min-width:0}
+#shell .cmm-record-remove{font:inherit;background:none;border:0;padding:4px;color:#526b7b;cursor:pointer;text-decoration:underline}
+@media(max-width:380px){#shell .cmm-record-actions{flex-wrap:wrap}#shell .cmm-record-actions input[type=file]{width:100%;flex-basis:100%}#shell .cmm-record-actions .cmm-record-button{width:100%}}
+#shell #voiceClonePanel .cmm-record-preview{margin-bottom:14px}
+#shell #voiceClonePanel #cloneVoiceBtn{width:100%;min-height:44px;margin-top:12px}

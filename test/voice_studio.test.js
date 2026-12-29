@@ -556,3 +556,14 @@ test('Vibi voice conversion removes both the plan margin and all customer price 
  assert.equal(a[0].breakdown.narration,z[0].breakdown.narration);assert.equal(a[0].credits,3344.74);
  assert.equal(b.sourceToCustomerCredits(2),5,'legacy image pricing is unchanged');
 });
+
+test('microphone recorder assets are registered on the production web server and loaded before Studio',()=>{
+ const fs=require('node:fs');
+ const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
+ const server=fs.readFileSync(require.resolve('../server.js'),'utf8');
+ assert.match(server,/'\/audio-recorder\.js':\['audio-recorder\.js','text\/javascript; charset=utf-8'\]/);
+ assert.match(server,/'\/audio-recorder\.css':\['audio-recorder\.css','text\/css; charset=utf-8'\]/);
+ assert.match(html,/href="\/audio-recorder\.css\?v=/);
+ assert.ok(html.indexOf('src="/audio-recorder.js?')>=0&&html.indexOf('src="/audio-recorder.js?')<html.indexOf('src="/voice-studio.js?'));
+ for(const id of ['sourceRecordBtn','cloneRecordBtn','referenceRecordBtn','characterRecordBtn'])assert.match(html,new RegExp('id="'+id+'"'));
+});

@@ -35,7 +35,7 @@ const modelFixtures=[
     let submitted;
     let generationPosts=0,characterVideoForm,characterImageForm,savedVoiceData;
     const restoredHistoryFiles=[];
-    const voiceRequests=[],voiceQuoteRequests=[];
+    const voiceRequests=[],voiceQuoteRequests=[],recordedCloneRequests=[];
     let failDubOnce=true;
     const savedCharacters=[];
     const savedId='11111111-1111-4111-8111-111111111111';
@@ -127,7 +127,18 @@ const modelFixtures=[
         return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/kenji.webp')});
       }
       if(path==='/api/voice-options')return route.fulfill({json:{ok:true,voices:[{id:'fixture-voice',name:'Bella'}],model:{name:'Eleven v4',maxTextChars:5000,capabilities:{speed:true,similarity:true,style:true,speakerBoost:true}},speechLanguages:[{code:'en',name:'English'},{code:'ur',name:'Urdu'}],dubbingLanguages:[{code:'en',name:'English'},{code:'ur',name:'Urdu'}],cloneLanguages:[{code:'English',name:'English'}],cloneCost:10}});
-      if(path==='/api/voice-clones')return route.fulfill({json:{ok:true,clones:[{id:12,voice_name:'Fixture clone',status:'done'}]}});
+      if(path==='/api/voice-clones'){
+        if(route.request().method()==='POST'){
+          const form=await new Response(route.request().postDataBuffer(),{headers:{'content-type':route.request().headers()['content-type']}}).formData();
+          const file=form.get('file'),data=Buffer.from(await file.arrayBuffer());
+          assert.equal(file.type,'audio/wav');assert.equal(data.toString('ascii',0,4),'RIFF');
+          assert.equal(data.readUInt32LE(24),24000);assert.equal(data.readUInt16LE(22),1);
+          assert.ok(data.length>=44+10*48000&&data.length<=20*1024*1024);
+          recordedCloneRequests.push(form.get('voice_name'));
+          return route.fulfill({status:201,json:{ok:true,clone:{id:13}}});
+        }
+        return route.fulfill({json:{ok:true,clones:[{id:12,voice_name:'Fixture clone',status:'done'}]}});
+      }
       if(path==='/api/voice-cost'){
         voiceQuoteRequests.push(route.request().postData());
         return route.fulfill({status:503,json:{ok:false,error:'Audio validation is temporarily unavailable.'}});
@@ -140,6 +151,7 @@ const modelFixtures=[
           const form=await new Response(req.postDataBuffer(),{headers:{'content-type':req.headers()['content-type']}}).formData();
           body=JSON.parse(form.get('payload'));filename=form.get('file').name;
           assert.ok(form.get('file').size>0);
+          if(filename==='recorded-voice.wav'){const wav=Buffer.from(await form.get('file').arrayBuffer());assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(24),24000);assert.ok(wav.length>44+12000);}
         }else body=req.postDataJSON();
         const request={body,filename,accepted:false};voiceRequests.push(request);
         assert.equal(body.expectedCost,undefined);
@@ -743,8 +755,109 @@ const modelFixtures=[
     await page.waitForFunction(()=>document.getElementById('cloneSpeechMsg').textContent.includes('Cloned speech queued.'));
     assert.equal(voiceRequests[5].body.operation,'clone-speech');
     assert.equal(voiceQuoteRequests.length,1);
+
+    // The shared recorder uses a real Chromium fake microphone, records a WAV,
+    // hands it to existing file upload flows, and stops media tracks promptly.
+    await page.evaluate(()=>{
+      window.__micTracks=[];
+      window.__getMic=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia=async options=>{const stream=await window.__getMic(options);window.__micTracks.push(...stream.getTracks());return stream;};
+    });
+    const record=async(kind,ms)=>{
+      await page.locator('#'+kind+'RecordBtn').click();
+      await page.waitForFunction(k=>document.getElementById(k+'RecordBtn').dataset.recording==='true',kind);
+      await page.waitForTimeout(ms);
+      await page.locator('#'+kind+'RecordBtn').click();
+      await page.waitForFunction(k=>document.getElementById(k+'RecordStatus').textContent.includes('Recording ready'),kind);
+      assert(await page.evaluate(()=>__micTracks.every(t=>t.readyState==='ended')));
+    };
+    // Cloning requires at least ten seconds; a short capture is rejected.
+    await page.locator('#cloneRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('cloneRecordBtn').dataset.recording==='true');
+    await page.waitForTimeout(700);
+    await page.locator('#cloneRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('cloneRecordStatus').textContent.includes('at least 10 seconds'));
+    assert.equal(await page.locator('#cloneVoiceFile').evaluate(el=>el.files.length),0);
+    await record('clone',10400);
+    await page.locator('#cloneRecordedPreview audio').waitFor({state:'visible'});
+    await page.locator('#cloneVoiceName').fill('Recorded fixture');
+    await page.screenshot({path:join(artifacts,'record-voice-clone-desktop.png'),animations:'disabled'});
+    await page.setViewportSize({width:390,height:900});
+    await page.locator('#cloneRecordBtn').scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(artifacts,'record-voice-clone-mobile.png'),animations:'disabled'});
+    // This mock uses multipart for the clone; the direct-upload route has its own fixture.
+    await page.evaluate(()=>{window.__uploadForRecorder=uploadReferencesDirect;uploadReferencesDirect=async()=>null;});
+    await page.locator('#cloneVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('cloneVoiceMsg').textContent.includes('Clone queued.'));
+    assert.deepEqual(recordedCloneRequests,['Recorded fixture']);
+    assert.equal(await page.locator('#cloneRecordedPreview').isVisible(),false);
+    await page.evaluate(()=>{uploadReferencesDirect=window.__uploadForRecorder;});
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('[data-voice-tool="dubbing"]').click();
+    // Denial is actionable, upload remains available, no track is left running.
+    await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError');};});
+    await page.locator('#sourceRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('sourceRecordStatus').textContent.includes('Microphone access denied'));
+    assert.equal(await page.locator('#voiceFile').isEnabled(),true);
+    await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async options=>{const stream=await window.__getMic(options);window.__micTracks.push(...stream.getTracks());return stream;};});
+    await record('source',1000);
+    assert.equal(await page.locator('#voiceFile').evaluate(el=>el.files[0].name),'recorded-voice.wav');
+    await page.locator('#sourceRecordedPreview audio').waitFor({state:'visible'});
+    await page.screenshot({path:join(artifacts,'record-dubbing-desktop.png'),animations:'disabled'});
+    for(const width of [768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#sourceRecordBtn').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'record-dubbing-'+(width===390?'mobile':width)+'.png'),animations:'disabled'});
+      assert(await page.locator('#sourceRecordedPreview').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Recorded preview fits '+width);
+    }
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[6].body.operation,'dubbing');assert.equal(voiceRequests[6].filename,'recorded-voice.wav');
+    assert.equal(await page.locator('#sourceRecordedPreview').isVisible(),false);
+    await page.locator('[data-voice-tool="voice-changer"]').click();
+    await record('source',1000);
+    await page.locator('#sourceRecordedPreview button').click();
+    assert.equal(await page.locator('#voiceFile').evaluate(el=>el.files.length),0);
+    await record('source',1000);
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[7].body.operation,'voice-changer');assert.equal(voiceRequests[7].filename,'recorded-voice.wav');
+    // Leaving an active capture releases the mic and does not add a file.
+    await page.locator('#sourceRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('sourceRecordBtn').dataset.recording==='true');
+    await page.evaluate(()=>go('create'));
+    assert(await page.evaluate(()=>__micTracks.every(t=>t.readyState==='ended')));
+    assert.equal(await page.locator('#voiceFile').evaluate(el=>el.files.length),0);
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{
+      $('prompt').value='';clearAudioReferenceItems();clearVideoReferenceItems();clearReferenceItems();
+      currentVideoModel().capabilities.audio={supported:false,max:0};renderVideoReferenceControls(false);
+    });
+    assert.equal(await page.locator('#referenceRecordBtn').isVisible(),false);
+    await page.evaluate(()=>{currentVideoModel().capabilities.audio={supported:true,max:2,roles:['audio_references'],formats:['wav','mp3'],maxSeconds:2};renderVideoReferenceControls(false);});
+    await page.locator('#referenceRecordBtn').waitFor({state:'visible'});
+    // Automatic stop respects the selected model's maximum duration.
+    await page.locator('#referenceRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('referenceRecordBtn').dataset.recording==='true');
+    await page.waitForFunction(()=>document.getElementById('referenceRecordStatus').textContent.includes('Recording ready'));
+    assert.equal(await page.evaluate(()=>audioReferenceItems.length),1);
+    assert(await page.evaluate(()=>audioReferenceItems[0].file.size<=44+2*48000));
+    assert(await page.evaluate(()=>__micTracks.every(t=>t.readyState==='ended')));
+    await page.locator('#audioReferenceList audio').waitFor({state:'visible'});
+    await page.locator('#referenceRecordBtn').scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(artifacts,'record-video-reference-desktop.png'),animations:'disabled'});
+    await page.evaluate(()=>go('cinema'));
+    assert.equal(await page.locator('#referenceRecordBtn').isVisible(),true);
+    await page.setViewportSize({width:390,height:900});
+    await page.locator('#referenceRecordBtn').scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(artifacts,'record-cinema-reference-mobile.png'),animations:'disabled'});
+    await record('reference',900);
+    assert.equal(await page.evaluate(()=>audioReferenceItems.length),2);
+    await page.locator('#referenceRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('referenceRecordStatus').textContent.includes('Remove an audio reference'));
+    assert.equal(await page.evaluate(()=>audioReferenceItems.length),2);
     assert.deepEqual(errors, []);
-    console.log('Video Tools, characters and one-click Voice Studio desktop and mobile checks passed.');
+    console.log('Video Tools, characters, one-click Voice Studio and shared microphone recording checks passed.');
   } finally {
     await browser.close();
   }
