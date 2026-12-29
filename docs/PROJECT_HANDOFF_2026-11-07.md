@@ -1,3 +1,9 @@
+## 29 December 2026 — Lumenon Image Studio
+
+Four recent OpenPix failures reported temporary unavailability and two reported overload. New Image Studio requests now use only Lumenon. OpenPix imports are video-only. Keep old keys and receipts for existing orders. The existing Lumenon visibility, key, and cost per credit apply. Nano Banana and GTMage use published single-output rates, with reference weight on Sunburst and Flare. Check these rates again on tariff changes. Dream uses live Dance stock and prices. Multiple results share a PNG grid. No automatic replays.
+
+Local suite passed 962 with 3 skips, including mocked APIs, stale model rejection, reference pricing, worker recovery, and refunds. No paid generation. Pending automatic deployment on merge. Verify lumenonImageRevision 1 on web and worker, confirm the live catalog and monitor first jobs.
+
 ## 29 December 2026 — OpenPix image submission precision
 
 Reproduced an unchanged $0.00112 image quote being rejected after DECIMAL(12,4) storage as $0.0011. Compare against the original server quote when consistent with storage. Retain the price guard and single-dispatch receipt recovery. All 36 focused tests passed, including an actual price increase in the same rounding interval. Merge triggers normal deployment. Confirm imageQuoteRevision 1 on the standalone worker and check recent image activity with admin access. No paid jobs or replays. Production review found 17 failures among 200 image jobs, all with remote IDs. The price check cannot explain these. Admin generation details now read the original failed image task using the matching key, showing sanitized error fields without resubmission. Check those details after web deployment.
