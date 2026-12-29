@@ -1,3 +1,7 @@
+## 29 December 2026 — Temporary image outages
+
+Verified #419 live on web and worker. Six recent accepted GPT Image tasks reported service overload or temporary model unavailability. For explicit capacity failures, retain the guarded refund, show a customer-safe explanation, and pause new dispatches to that image model on this worker for 60 seconds. Jobs aged two minutes bypass the hold. No duplicate paid retries or model substitution. 38 focused tests passed. Merge triggers deployment; verify imageBackoffRevision 1 and inspect subsequent jobs. Provider recovery is external.
+
 ## 29 December 2026 — OpenPix image submission precision
 
 Reproduced an unchanged $0.00112 image quote being rejected after DECIMAL(12,4) storage as $0.0011. Compare against the original server quote when consistent with storage. Retain the price guard and single-dispatch receipt recovery. All 36 focused tests passed, including an actual price increase in the same rounding interval. Merge triggers normal deployment. Confirm imageQuoteRevision 1 on the standalone worker and check recent image activity with admin access. No paid jobs or replays. Production review found 17 failures among 200 image jobs, all with remote IDs. The price check cannot explain these. Admin generation details now read the original failed image task using the matching key, showing sanitized error fields without resubmission. Check those details after web deployment.

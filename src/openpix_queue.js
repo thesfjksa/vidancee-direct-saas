@@ -13,6 +13,7 @@ class OpenPixQueue extends VercelQueue{
     super({...opts,provider:'openpix'});
     const configured=Number(opts.maxConcurrency??process.env.OPENPIX_MAX_INFLIGHT??100);
     this.concurrencyCeiling=Number.isSafeInteger(configured)&&configured>0?configured:100;
+    this.imagePauses=new Map();
     this.concurrency=Math.min(10,this.concurrencyCeiling);
     this.cooldownUntil=0;this.nextIncreaseAt=0;this.catalogRead=null;
   }
@@ -46,6 +47,18 @@ class OpenPixQueue extends VercelQueue{
     if(this.catalogRead?.client===client)return this.catalogRead.promise;
     const promise=client.models().catch(error=>{this.throttled(error);throw error;}).finally(()=>{if(this.catalogRead?.promise===promise)this.catalogRead=null;});
     this.catalogRead={client,promise};return promise;
+  }
+  pauseImageModel(model,now=Date.now()){
+    if(require('./openpix_images').isImage(model))this.imagePauses.set(model,now+60000);
+  }
+  queueDelayFilter(params,now=Date.now()){
+    for(const [model,until] of this.imagePauses)if(until<=now)this.imagePauses.delete(model);
+    if(!this.imagePauses.size)return '';
+    // Filter before LIMIT so a busy image model cannot starve other work.
+    // Even repeated outages must not keep a reserved job on hold indefinitely.
+    params.push(...this.imagePauses.keys());
+    return `AND (g.media_type<>'image' OR g.created_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 MINUTE)
+      OR g.model NOT IN (${Array(this.imagePauses.size).fill('?').join(',')}))`;
   }
   timeoutFor(job){return job?.media_type==='image'?60*60*1000:Infinity;}
   pollMediaSql(){return "(media_type='video' OR (media_type='image' AND provider_operation IS NOT NULL AND status IN ('submitted','processing')))";}

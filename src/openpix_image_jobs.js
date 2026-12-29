@@ -5,7 +5,15 @@ const {quote,payload}=require('./openpix_images');
 const {savedOptions}=require('./vercel_queue');
 const path=id=>'/v1/images/requests/'+encodeURIComponent(id);
 const when=row=>!row.refunded_at&&['submitted','processing'].includes(row.status);
-async function fail(queue,job){
+async function fail(queue,job,task){
+  const {providerMessage,errorCode,reasonCode,billingStatus}=require('./provider/openpix').receiptDiagnostic(task);
+  const busy=/当前系统过载|当前模型暂时不可用|system overloaded|model temporarily unavailable/i.test(providerMessage||'')||
+    ['model_overloaded','model_temporarily_unavailable','server_overloaded'].includes(errorCode);
+  if(busy){
+    queue.pauseImageModel(job.model);
+    return queue.refund(job.id,'failed','This image model is temporarily busy. Credits were refunded. Try again in a minute or choose another model.',null,
+      {when,diagnostic:{stage:'image_task',category:'temporarily_unavailable',errorCode,reasonCode,billingStatus}});
+  }
   return queue.refund(job.id,'failed','Image generation failed. Credits were refunded.',null,{when});
 }
 async function saveReceipt(queue,db,job,response){
@@ -85,7 +93,7 @@ async function poll(queue,db,client,job){
   if(!job.provider_job_id)return saveReceipt(queue,db,job,await client.json(path(op.requestId),key));
   const task=await client.json('/v1/images/tasks/'+encodeURIComponent(job.provider_job_id),key);
   const status=task.status||task.state||task.provider_status;
-  if(['failed','cancelled','canceled','expired','rejected'].includes(status))return fail(queue,job);
+  if(['failed','cancelled','canceled','expired','rejected'].includes(status))return fail(queue,job,task);
   if(!['completed','succeeded'].includes(status))return queue.markProcessing(db,job);
   const result=await output(client,task.result?.data||task.data,op.type);
   return queue.complete(db,job,result);

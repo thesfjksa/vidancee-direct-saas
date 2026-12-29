@@ -132,3 +132,26 @@ test('failed image inspection uses only the original task and strips secrets',as
   assert.equal(gets,1);assert.equal(result.errorCode,'invalid_size');
   assert.doesNotMatch(JSON.stringify(result),/private|secret-key|example.org/);
 });
+
+test('overloaded image routes refund once, pause only that model and recover without replay',async()=>{
+  const model='studio_img_'+ 'a'.repeat(24);
+  for(const [message,busy] of [['当前系统过载，如果高密集排队，请稍后重试',true],['当前模型暂时不可用，请稍后重试或联系管理员。',true],['invalid input',false]]){
+    const refunds=[],q=new OpenPixQueue({refund:async(...args)=>refunds.push(args)});
+    let reads=0;
+    const client={key:()=> 'mock',json:async(path,key,body)=>{
+      assert.equal(body,undefined);assert.equal(path,'/v1/images/tasks/task');reads++;
+      return {status:'failed',error:{message}};
+    }};
+    await q.pollJob({},client,{id:'local',media_type:'image',model,provider_job_id:'task',provider_operation:'{}'});
+    assert.equal(reads,1);assert.equal(refunds.length,1);
+    assert.equal(refunds[0][4].when({status:'failed',refunded_at:new Date()}),false);
+    assert.equal(refunds[0][2].includes('temporarily busy'),busy);
+    assert.doesNotMatch(refunds[0][2],/openpix/i);
+    const params=[],sql=q.queuedSql(params);
+    assert.deepEqual(params,busy?[model]:[]);
+    if(busy){
+      assert.match(sql,/g.media_type<>'image'.*INTERVAL 2 MINUTE[\s\S]*g.model NOT IN \(\?\)[\s\S]*LIMIT 20/);
+      assert.equal(q.queueDelayFilter([],Date.now()+61000),'');
+    }
+  }
+});

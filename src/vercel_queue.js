@@ -159,7 +159,7 @@ class VercelQueue {
   }
   // Queued jobs this source may start: active customer with access, and the
   // model still visible in Admin.
-  queuedSql() {
+  queuedSql(params=[]) {
     const provider=this.provider;
     // Final family jobs save the concrete provider route in generation_options.
     const route=provider==='eveapis'?"CASE WHEN LEFT(g.model,13)='final_family_' THEN JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(g.generation_options) THEN g.generation_options ELSE '{}' END,'$.model.publicModelId')) ELSE g.model END":'g.model';
@@ -168,6 +168,7 @@ class VercelQueue {
         JOIN provider_models m ON m.public_model_id=${route} AND m.provider='${provider}' AND m.media_type=g.media_type AND m.enabled=1 AND m.available=1
         LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='${provider}'
         WHERE g.provider='${provider}' AND g.status='queued' AND COALESCE(a.enabled,1)>0
+        ${this.queueDelayFilter?.(params)||''}
         ORDER BY g.queue_priority DESC,g.created_at ASC LIMIT 20`;
   }
   async claim(db,maxInflight,client) {
@@ -177,7 +178,8 @@ class VercelQueue {
       locked=Number(lock?.acquired)===1;if(!locked)return;
       const [[active]]=await conn.query(`SELECT COUNT(*) AS total FROM generations WHERE provider='${provider}' AND status IN ('submitting','submitted','processing')`);
       let slots=Math.max(0,maxInflight-Number(active?.total||0)-await this.reservedSlots(conn));if(!slots)return;
-      const [queued]=await conn.query(this.queuedSql());
+      const params=[];
+      const [queued]=await conn.query(this.queuedSql(params),params);
       for(const job of queued) {
         if(slots<=0)break;
         const [result]=await conn.execute(`UPDATE generations SET status=?,submitted_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=? AND provider='${provider}' AND status='queued'`,
