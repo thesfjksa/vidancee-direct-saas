@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/studio.css?v=cmm-25">
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/cinema-planner.css?v=7">
-<link rel="stylesheet" href="/voice-picker.css?v=20261123-brand-refresh">
+<link rel="stylesheet" href="/voice-picker.css?v=20261229-one-click">
 <script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-20261223-workspace"><style>
 /* Creation home and compact studio navigation */
@@ -719,9 +719,9 @@
             <div id="voiceUploadWrap" class="field hide"><label for="voiceFile">Source file</label><input id="voiceFile" type="file" accept="audio/*" onchange="voiceInvalidate()"><div id="voiceUploadHelp" class="muted" style="margin-top:8px"></div></div>
             <div id="voiceDubLanguages" class="control-grid hide"><div><label for="voiceDubSource">Source language</label><select id="voiceDubSource" onchange="voiceInvalidate()"></select></div><div><label for="voiceDubTarget">Target language</label><select id="voiceDubTarget" onchange="voiceInvalidate()"></select></div><p class="muted">The dubbing service selects the model. Video sources return a dubbed video; audio sources return audio.</p></div>
             <div id="voicePauseWrap" class="field hide"><label for="voicePause">Pause between turns (seconds)</label><input id="voicePause" type="number" min="0" max="3" step=".1" value=".5" onchange="voiceInvalidate()"></div>
-            <div class="cost-row" style="margin:18px 0 10px"><span>Estimated credits</span><strong id="voiceCost">—</strong></div>
-            <p class="muted">Voice is charged at provider cost with no markup, account boost or 5% increase. Final usage is reconciled after processing.</p>
-            <button class="btn secondary" onclick="updateVoiceCost()">Check credits</button><button id="generateVoiceBtn" class="btn primary" onclick="createVoiceGeneration()" disabled>Generate speech</button><div id="voiceMsg" class="msg muted" aria-live="polite"></div>
+            <div class="cost-row" style="margin:18px 0 10px"><span>Estimated credits</span><strong id="voiceCost">Calculated on start</strong></div>
+            <p class="muted">Credits are reserved when you start. Final usage is reconciled after processing.</p>
+            <button id="generateVoiceBtn" class="btn primary voice-start-action" onclick="createVoiceGeneration()" disabled>Generate speech</button><div id="voiceMsg" class="msg muted" aria-live="polite"></div>
           </div>
           <div id="voiceSettingsPanel" class="card">
             <div class="panel-title">Voice settings</div><p id="voiceSettingsNote" class="muted">Only controls supported by Eleven v4 are shown.</p>
@@ -744,7 +744,7 @@
           <div class="card"><div class="panel-title">Generate with your clone</div><p class="muted">MiniMax Speech 2.8 HD · uses only your own completed clones.</p>
             <div class="field"><label for="cloneSpeechVoice">Your cloned voice</label><select id="cloneSpeechVoice"></select></div><div class="field"><label for="cloneSpeechLanguage">Language</label><select id="cloneSpeechLanguage"></select></div>
             <div class="field"><label for="cloneSpeechText">Text</label><textarea id="cloneSpeechText" maxlength="10000" style="min-height:180px"></textarea></div><div class="field"><label for="cloneSpeechSpeed">Speed</label><input id="cloneSpeechSpeed" type="number" min=".5" max="2" step=".05" value="1"></div>
-            <button id="cloneSpeechBtn" class="btn primary" onclick="createCloneSpeech()" disabled>Generate with clone</button><div id="cloneSpeechMsg" class="msg muted" aria-live="polite"></div>
+            <button id="cloneSpeechBtn" class="btn primary voice-start-action" onclick="createCloneSpeech()" disabled>Generate with clone</button><div id="cloneSpeechMsg" class="msg muted" aria-live="polite"></div>
           </div>
         </div>
         <div class="card" style="margin-top:18px"><div class="panel-title">Voice history</div><div class="panel-sub">Play and download speech, dialogue, converted voices and dubbed media.</div><div id="voiceHistory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px"></div></div>
@@ -1145,7 +1145,7 @@
   </div>
 </dialog>
 
-<script src="/voice-studio.js?v=20261125-recording-upload"></script>
+<script src="/voice-studio.js?v=20261229-one-click"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
 <script src="/characters.js?v=5"></script>

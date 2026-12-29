@@ -68,6 +68,33 @@ function fixture(overrides={}){
  return {studio:createVoiceStudio(d),sent,created,d,client,setCharge:v=>{charge=v;},setAccess:v=>{access=v;}};
 }
 const req=(body,method='POST')=>({method,headers:{'x-cmm-voice':'1',origin:'https://cmmtools.site'},body});
+
+test('a single dubbing submission probes the original uploaded MP3, computes its price and queues without a quote',async()=>{
+ const {probeVoiceSource}=require('../src/voice_probe');
+ const {spawnSync}=require('node:child_process');
+ const bytes=spawnSync(process.env.FFMPEG_PATH||'ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=3','-f','mp3','pipe:1']).stdout;
+ const {Readable}=require('node:stream');
+ const boundary='dub-one-click';
+ const makeRequest=data=>{
+  const payload={operation:'dubbing',voiceId:'a',sourceLanguage:'en',targetLanguage:'ur',requestKey:'test-one-click'};
+  const head='--'+boundary+'\r\nContent-Disposition: form-data; name="payload"\r\n\r\n'+JSON.stringify(payload)+'\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="media.mp3"\r\nContent-Type: application/octet-stream\r\n\r\n';
+  const request=Readable.from(Buffer.concat([Buffer.from(head),data,Buffer.from('\r\n--'+boundary+'--\r\n')]));
+  request.method='POST';request.headers={'content-type':'multipart/form-data; boundary='+boundary,'x-cmm-voice':'1',origin:'https://cmmtools.site'};return request;
+ };
+ let probes=0,wakes=0;
+ const f=fixture({probe:async file=>{probes++;return probeVoiceSource(file,{binaries:[]});},wake:()=>{wakes++;}});
+ await f.studio.handle(makeRequest(bytes),{},null,'/api/voice-generations');
+ assert.equal(f.created.length,1);assert.equal(probes,1);assert.equal(wakes,1);
+ const options=f.created[0][2];
+ assert.equal(options.expectedCost,undefined);
+ assert.equal(options.mode,'dubbing');assert.equal(options.providerParams.outputKind,'audio');assert.equal(options.providerParams.targetLanguage,'ur');
+ assert.ok(Math.abs(options.providerParams.sourceDuration-3)<.2);
+ assert.equal(options.providerCost,C.sourceCost('dubbing',{duration:options.providerParams.sourceDuration}));
+ assert.deepEqual(options.inputFile.data,bytes);assert.equal(options.inputFile.mimeType,'audio/mpeg');
+ assert.equal(f.sent[0].status,201);
+ await assert.rejects(f.studio.handle(makeRequest(Buffer.from('not media')),{},null,'/api/voice-generations'),{statusCode:400});
+ assert.equal(f.created.length,1);
+});
 test('routes enforce authentication, same origin, source visibility and provider charge pause before paid work',async()=>{
  const f=fixture();const input={operation:'speech',text:'Hello',voiceId:'a',languageCode:'en',requestKey:'request-123'};
  await assert.rejects(f.studio.handle({...req(input),headers:{}},{},null,'/api/voice-generations'),{statusCode:403});
@@ -459,7 +486,7 @@ test('workspace includes all requested tools and compiles with no model or engin
  const section=html.slice(html.indexOf('<section id="voices"'),html.indexOf('<section id="cartoon"'));
  for(const tool of ['speech','dialogue','voice-changer','dubbing','cloning'])assert.ok(section.includes('data-voice-tool="'+tool+'"'));
  for(const control of ['voiceSpeed','voiceStability','voiceSimilarity','voiceStyle','voiceSpeakerBoost','voiceLanguage'])assert.ok(section.includes('id="'+control+'"'));
- assert.doesNotMatch(section,/id="voiceProvider"|id="voiceModel"/);assert.match(html,/voice-studio\.js\?v=\d{8}/);
+ assert.doesNotMatch(section,/id="voiceProvider"|id="voiceModel"|Check credits/);assert.match(html,/voice-studio\.js\?v=\d{8}/);
  new vm.Script(js);for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);
 });
 test('worker claims each paid job once, saves task IDs, and holds uncertain submissions without refund/replay',async()=>{

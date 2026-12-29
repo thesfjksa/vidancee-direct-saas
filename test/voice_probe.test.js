@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
-const {probe,probeBinaries,probeCloneSample}=require('../src/voice_probe');
+const {probe,probeBinaries,probeCloneSample,probeVoiceSource}=require('../src/voice_probe');
 const bundled=require('@ffprobe-installer/ffprobe').path;
 test('voice uploads use packaged FFprobe when the configured/system binary cannot launch',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'voice-probe-test-'));
@@ -101,4 +101,34 @@ test('MP3 clone upload queues only a valid sample when the web host cannot launc
  assert.deepEqual(removed,['uploads/7/'+key]);
  await assert.rejects(studio.handle({...directRequest,body:{...directRequest.body,
   audioUploads:[{key:'uploads/8/'+key,filename:'sample.mp3',mimeType:'audio/mpeg'}]}},{},null,'/api/voice-clones'),/Invalid uploaded file/);
+});
+
+
+test('dubbing source validation works without FFprobe for audio and video, and retains the full video duration',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'voice-source-test-'));
+ try{
+  const ff=process.env.FFMPEG_PATH||'ffmpeg';
+  const files=[
+   ['sample.mp3','audio/mpeg',['-f','lavfi','-i','sine=frequency=440:duration=3','-q:a','4'],false,3],
+   ['sample.wav','audio/wav',['-f','lavfi','-i','sine=frequency=440:duration=3'],false,3],
+   ['sample.m4a','audio/mp4',['-f','lavfi','-i','sine=frequency=440:duration=3','-c:a','aac'],false,3],
+   ['sample.mp4','video/mp4',['-f','lavfi','-i','color=c=black:s=64x64:r=10:d=4','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-c:a','aac'],true,4],
+   ['sample.webm','video/webm',['-f','lavfi','-i','color=c=black:s=64x64:r=10:d=4','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libvpx','-c:a','libopus'],true,4]
+  ];
+  for(const [name,mimeType,args,video,duration] of files){
+   const local=path.join(dir,name);
+   execFileSync(ff,['-v','error',...args,local]);
+   const data=await fs.readFile(local);
+   const info=await probeVoiceSource({data,mimeType},{binaries:[]});
+   assert.equal(info.video,video,name);
+   assert.ok(Math.abs(info.duration-duration)<.2,name+': '+info.duration);
+   const real=await probe({data,mimeType});
+   assert.equal(real.video,video);
+   assert.ok(Math.abs(info.duration-real.duration)<.2);
+  }
+  await assert.rejects(probeVoiceSource({data:Buffer.from('not audio'),mimeType:'audio/mpeg'},{binaries:[]}),{statusCode:400});
+  const silent=path.join(dir,'silent.mp4');
+  execFileSync(ff,['-v','error','-f','lavfi','-i','color=c=black:s=64x64:r=10:d=2','-c:v','libx264',silent]);
+  await assert.rejects(probeVoiceSource({data:await fs.readFile(silent),mimeType:'video/mp4'},{binaries:[]}),{statusCode:400});
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

@@ -1,9 +1,15 @@
 'use strict';
-let voiceTool='speech',voiceQuote=null,voiceKey=null,voiceKeySignature=null,voiceOptionsSeq=0;
+let voiceTool='speech',voiceKey=null,voiceKeySignature=null,voiceKeyFile=null,voiceOptionsSeq=0,voiceSubmitInFlight=false;
 let pendingClone=null;
 function voiceApi(path,options={}){return api(path,{...options,headers:{...(options.headers||{}),'x-cmm-voice':'1'}});}
 function voiceMessage(message,error=false){const m=$('voiceMsg');m.className='msg '+(error?'err':'muted');m.textContent=message;}
-function voiceInvalidate(){voiceQuote=null;++voiceCostRequestSeq;$('voiceCost').textContent='—';}
+function voiceInvalidate(){
+ ++voiceCostRequestSeq;clearTimeout(voiceCostTimer);
+ $('voiceCost').textContent='Calculated on start';
+ // Quotes are a passive text estimate only, never an upload or a prerequisite.
+ if(!voiceSubmitInFlight&&['speech','dialogue'].includes(voiceTool)&&voiceOptions.model&&$('voiceText').value.trim())
+  voiceCostTimer=setTimeout(updateVoiceCost,500);
+}
 function voiceControlLabels(){
  for(const [name,format] of [['Speed',v=>Number(v).toFixed(2)],['Stability',v=>Math.round(v*100)+'%'],['Similarity',v=>Math.round(v*100)+'%'],['Style',v=>Math.round(v*100)+'%']]){
   const input=$('voice'+name),out=$('voice'+name+'Value');if(input&&out)out.textContent=format(input.value);
@@ -19,14 +25,16 @@ function setVoiceTool(tool){
  $('voicePrimaryVoice').classList.toggle('hide',dialogue);$('voiceLanguageWrap').classList.toggle('hide',upload);
  $('voicePauseWrap').classList.toggle('hide',!dialogue);$('voiceNoiseWrap').classList.toggle('hide',tool!=='voice-changer');
  $('voiceSettingsPanel').classList.toggle('hide',cloning||tool==='dubbing');
+ $('voiceCompose').classList.toggle('voice-single-panel',tool==='dubbing');
  $('voiceModelName').textContent=tool==='voice-changer'?'ElevenLabs speech-to-speech v2':tool==='dubbing'?'ElevenLabs · Service-managed dubbing model':'Eleven v4';
  $('voiceText').placeholder=dialogue?'Alice: Hello, how are you?\nBob: Great! What are we creating today?':'Type or paste your speech text…';
  $('voiceUploadHelp').textContent=tool==='voice-changer'?'Audio · up to 50 MB and 5 minutes':'Audio or video · up to 100 MB and 2.5 hours';
  $('voiceFile').accept=tool==='voice-changer'?'audio/*':'audio/*,video/mp4,video/quicktime,video/webm';
- $('generateVoiceBtn').textContent=tool==='dubbing'?'Start dubbing':tool==='voice-changer'?'Change voice':dialogue?'Generate dialogue':'Generate speech';
+ $('generateVoiceBtn').textContent=voiceSubmitInFlight?'Starting…':voiceActionLabel();
  applyVoiceCapabilities();
  voiceMessage((tool==='speech'||dialogue)&&voiceOptions.modelError?voiceOptions.modelError:'');
 }
+function voiceActionLabel(){return voiceTool==='dubbing'?'Start dubbing':voiceTool==='voice-changer'?'Change voice':voiceTool==='dialogue'?'Generate dialogue':'Generate speech';}
 function applyVoiceCapabilities(){
  const speech=voiceTool==='speech'||voiceTool==='dialogue',caps=speech?(voiceOptions.model?.capabilities||{}):{similarity:true,style:true,speakerBoost:true};
  for(const [key,node] of [['speed','voiceSpeed'],['similarity','voiceSimilarity'],['style','voiceStyle'],['speakerBoost','voiceSpeakerBoost']]){
@@ -34,7 +42,7 @@ function applyVoiceCapabilities(){
  }
  $('voiceStability').step=caps.discreteStability?'.5':'.01';
  if(caps.discreteStability)$('voiceStability').value=String(Math.round(Number($('voiceStability').value)*2)/2);
- $('generateVoiceBtn').disabled=speech?(!voiceOptions.model||!voiceOptions.voices?.length):!voiceOptions.voices?.length;
+ $('generateVoiceBtn').disabled=voiceSubmitInFlight||(speech?(!voiceOptions.model||!voiceOptions.voices?.length):!voiceOptions.voices?.length);
  $('voiceSettingsNote').textContent=speech?'Only controls supported by Eleven v4 are shown.':'Speech-to-speech preserves your recording’s delivery. Speed is controlled by the source audio.';
  voiceControlLabels();
 }
@@ -113,27 +121,47 @@ function voiceInput(){
  return {body,file,signature};
 }
 function voiceRequest(input){if(!input.file)return {method:'POST',body:JSON.stringify(input.body)};const form=new FormData();form.append('payload',JSON.stringify(input.body));form.append('file',input.file,input.file.name);return {method:'POST',body:form};}
-function scheduleVoiceCost(){voiceInvalidate();clearTimeout(voiceCostTimer);if(['speech','dialogue'].includes(voiceTool)&&$('voiceText').value.trim())voiceCostTimer=setTimeout(updateVoiceCost,500);}
+function scheduleVoiceCost(){voiceInvalidate();}
 async function updateVoiceCost(){
+ if(voiceSubmitInFlight||!['speech','dialogue'].includes(voiceTool))return;
  const seq=++voiceCostRequestSeq;
  try{
-  const input=voiceInput();$('voiceCost').textContent='…';const d=await voiceApi('/api/voice-cost',voiceRequest(input));
-  if(seq!==voiceCostRequestSeq)return;voiceQuote={signature:input.signature,cost:Number(d.cost)};$('voiceCost').textContent=Number(d.cost).toLocaleString(undefined,{maximumFractionDigits:4});
-  voiceMessage(d.sourceDuration?'Source duration: '+Number(d.sourceDuration).toFixed(1)+' seconds. Final provider usage is reconciled after processing.':'');
- }catch(e){if(seq===voiceCostRequestSeq){voiceQuote=null;$('voiceCost').textContent='—';voiceMessage(e.message,true);}}
+  const input=voiceInput();if(!input.body.text)return;
+  $('voiceCost').textContent='…';
+  const d=await voiceApi('/api/voice-cost',voiceRequest(input));
+  if(seq!==voiceCostRequestSeq)return;
+  $('voiceCost').textContent=Number.isFinite(Number(d.cost))?Number(d.cost).toLocaleString(undefined,{maximumFractionDigits:4}):'Calculated on start';
+ }catch{if(seq===voiceCostRequestSeq)$('voiceCost').textContent='Calculated on start';}
 }
 async function createVoiceGeneration(){
- const button=$('generateVoiceBtn');button.disabled=true;
+ const button=$('generateVoiceBtn');
+ if(voiceSubmitInFlight||button.disabled)return;
+ voiceSubmitInFlight=true;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Starting…';
+ ++voiceCostRequestSeq;clearTimeout(voiceCostTimer);
  try{
-  let input=voiceInput();if(!voiceQuote||voiceQuote.signature!==input.signature)await updateVoiceCost();
-  input=voiceInput();if(!voiceQuote||voiceQuote.signature!==input.signature)throw Error('Check the credit estimate before generating.');
-  if(voiceKeySignature!==input.signature){voiceKey=crypto.randomUUID();voiceKeySignature=input.signature;}
-  input.body.requestKey=voiceKey;input.body.expectedCost=voiceQuote.cost;voiceMessage('Uploading and queueing…');
-  const d=await voiceApi('/api/voice-generations',voiceRequest(input));me=d.user;syncUser();voiceKey=null;voiceKeySignature=null;
-  if(input.file)$('voiceFile').value='';else $('voiceText').value='';voiceInvalidate();voiceMessage('Queued. Your result will appear in voice history.');
-  await Promise.all([loadVoiceGenerations(),loadDashboard(),loadCredits()]);
- }catch(e){voiceMessage(e.message,true);}finally{applyVoiceCapabilities();}
+  const input=voiceInput();
+  if(!input.file&&!input.body.text)throw Error('Enter the text you want to generate.');
+  if(input.body.operation==='dubbing'&&input.body.sourceLanguage===input.body.targetLanguage)throw Error('Choose a different target language for dubbing.');
+  if(voiceKeySignature!==input.signature||voiceKeyFile!==input.file){voiceKey=crypto.randomUUID();voiceKeySignature=input.signature;voiceKeyFile=input.file;}
+  input.body.requestKey=voiceKey;
+  // The creation endpoint validates the actual uploaded bytes, calculates the
+  // authoritative charge, checks balance and reserves credits atomically.
+  // Never upload the same file first to the estimate endpoint.
+  voiceMessage(input.file?'Uploading and preparing your media…':'Starting generation…');
+  const d=await voiceApi('/api/voice-generations',voiceRequest(input));
+  if(!d?.generation?.id)throw Error('The server did not confirm the generation. Try again with the same input.');
+  if(d.user){me=d.user;syncUser();}
+  voiceKey=null;voiceKeySignature=null;voiceKeyFile=null;
+  let unchanged=false;try{unchanged=voiceInput().signature===input.signature;}catch{}
+  if(unchanged){if(input.file&&$('voiceFile').files[0]===input.file)$('voiceFile').value='';else if(!input.file)$('voiceText').value='';}
+  voiceInvalidate();
+  voiceMessage('Queued. Your result will appear in Voice history.');
+  await Promise.allSettled([loadVoiceGenerations(),loadDashboard(),loadCredits()]);
+ }catch(e){
+  voiceMessage(['TypeError','TimeoutError','AbortError'].includes(e.name)?'The connection was interrupted. Click '+voiceActionLabel()+' again with the same input to retry.':e.message,true);
+ }finally{voiceSubmitInFlight=false;button.removeAttribute('aria-busy');button.textContent=voiceActionLabel();applyVoiceCapabilities();}
 }
+
 async function loadVoiceGenerations(){
  if(!config?.voice?.enabled||voiceGenerationLoadPending)return;voiceGenerationLoadPending=true;
  try{const d=await api('/api/voice-generations');voiceGenerations=d.generations||[];renderVoiceHistory();}catch(e){if(e.status===401)location.reload();}finally{voiceGenerationLoadPending=false;}
@@ -144,7 +172,7 @@ async function loadVoiceClones({reportError=true}={}){
   const d=await api('/api/voice-clones');voiceClones=d.clones||[];
   $('voiceCloneList').innerHTML=voiceClones.length?voiceClones.map(c=>'<div class="provider-access-item" style="padding:10px"><div><strong>'+escapeHtml(c.voice_name)+'</strong><div class="muted">'+escapeHtml(c.language_tag||'')+'</div>'+(c.error_message?'<div class="msg err">'+escapeHtml(c.error_message)+'</div>':'')+'</div><span class="badge '+escapeHtml(c.status)+'">'+escapeHtml(c.status)+'</span></div>').join(''):'<div class="muted">No cloned voices yet.</div>';
   const select=$('cloneSpeechVoice'),old=select.value;select.innerHTML=voiceClones.filter(c=>c.status==='done').map(c=>'<option value="'+Number(c.id)+'">'+escapeHtml(c.voice_name)+'</option>').join('');if([...select.options].some(o=>o.value===old))select.value=old;
-  $('cloneSpeechBtn').disabled=!select.value;
+  $('cloneSpeechBtn').disabled=cloneSpeechInFlight||!select.value;
  }catch(e){if(reportError)$('cloneVoiceMsg').textContent='Could not refresh your cloned voices. Try refreshing Voice Studio.';}
 }
 
@@ -232,18 +260,24 @@ async function createVoiceClone(){
     : error.message;
  }finally{b.disabled=false;}
 }
-let cloneSpeechKey=null,cloneSpeechSignature=null;
+let cloneSpeechKey=null,cloneSpeechSignature=null,cloneSpeechInFlight=false;
 async function createCloneSpeech(){
- const b=$('cloneSpeechBtn'),m=$('cloneSpeechMsg');b.disabled=true;
+ const b=$('cloneSpeechBtn'),m=$('cloneSpeechMsg');
+ if(cloneSpeechInFlight||b.disabled)return;
+ cloneSpeechInFlight=true;b.disabled=true;b.setAttribute('aria-busy','true');
  try{
   const body={operation:'clone-speech',cloneId:Number($('cloneSpeechVoice').value),text:$('cloneSpeechText').value.trim(),languageCode:$('cloneSpeechLanguage').value,speed:Number($('cloneSpeechSpeed').value)};
-  const signature=JSON.stringify(body);if(signature!==cloneSpeechSignature){cloneSpeechKey=crypto.randomUUID();cloneSpeechSignature=signature;}
   if(!body.text||!body.cloneId)throw Error('Choose your completed clone and enter text.');
-  const quote=await voiceApi('/api/voice-cost',{method:'POST',body:JSON.stringify(body)});
-  // Show the quote before a second deliberate click submits the paid request.
-  if(b.dataset.quoteSignature!==signature||Number(b.dataset.quoteCost)!==quote.cost){b.dataset.quoteSignature=signature;b.dataset.quoteCost=String(quote.cost);m.textContent=Number(quote.cost).toLocaleString(undefined,{maximumFractionDigits:4})+' credits. Click Generate with clone again to submit.';return;}
-  await voiceApi('/api/voice-generations',{method:'POST',body:JSON.stringify({...body,requestKey:cloneSpeechKey,expectedCost:quote.cost})});
-  cloneSpeechKey=null;cloneSpeechSignature=null;delete b.dataset.quoteSignature;$('cloneSpeechText').value='';m.textContent='Cloned speech queued.';await Promise.all([loadVoiceGenerations(),loadCredits(),loadDashboard()]);
- }catch(e){m.textContent=e.message;}finally{b.disabled=!$('cloneSpeechVoice').value;}
+  const signature=JSON.stringify(body);if(signature!==cloneSpeechSignature){cloneSpeechKey=crypto.randomUUID();cloneSpeechSignature=signature;}
+  m.textContent='Starting generation…';
+  const d=await voiceApi('/api/voice-generations',{method:'POST',body:JSON.stringify({...body,requestKey:cloneSpeechKey})});
+  if(!d?.generation?.id)throw Error('The server did not confirm the generation. Try again with the same input.');
+  if(d.user){me=d.user;syncUser();}
+  cloneSpeechKey=null;cloneSpeechSignature=null;
+  if($('cloneSpeechText').value.trim()===body.text)$('cloneSpeechText').value='';
+  m.textContent='Cloned speech queued. Your result will appear in Voice history.';
+  await Promise.allSettled([loadVoiceGenerations(),loadCredits(),loadDashboard()]);
+ }catch(e){m.textContent=['TypeError','TimeoutError','AbortError'].includes(e.name)?'The connection was interrupted. Click Generate with clone again to retry.':e.message;}finally{cloneSpeechInFlight=false;b.removeAttribute('aria-busy');b.disabled=!$('cloneSpeechVoice').value;}
 }
+
 async function refreshVoiceStudio(){await Promise.all([loadVoiceOptions(),loadVoiceGenerations(),loadVoiceClones()]);}
