@@ -24,7 +24,13 @@ async function submit(queue,db,job,client){
   const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'image'};
   const refs=await queue.references(db,job);
   const current=quote(model,o,refs.length);
-  if(!(current.sourceUsd<=Number(job.provider_cost)+1e-6))throw Error('Image price changed. Refresh the quote.');
+  // provider_cost is DECIMAL(12,4). Use the original server quote when it
+  // agrees with that column, so rounding cannot reject an unchanged price.
+  const stored=Number(job.provider_cost);
+  const exact=o.sourceUsd;
+  const limit=Number.isFinite(exact)&&exact>0&&Math.abs(exact-stored)<=0.00005+Number.EPSILON
+    ?exact:stored;
+  if(!(current.sourceUsd<=limit+1e-6))throw Error('Image price changed. Refresh the quote.');
   const body=payload(model,o,refs),op={...model.openpix,requestId:job.id};
   const [claim]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='processing' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
   if(!claim.affectedRows)return;
@@ -84,4 +90,19 @@ async function poll(queue,db,client,job){
   const result=await output(client,task.result?.data||task.data,op.type);
   return queue.complete(db,job,result);
 }
-module.exports={submit,poll,output};
+// Read only the existing task under its original key. Never re-submit a failed job.
+async function inspectFailure(job,client){
+  if(job?.provider!=='openpix'||job.media_type!=='image'||job.status!=='failed'||
+    !/^[a-zA-Z0-9_-]{1,191}$/.test(job.provider_job_id||''))return null;
+  const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
+  if(!op||op.requestId!==job.id||!op.credential)return null;
+  const key=client.key(op);
+  if(!key)return null;
+  const task=await client.json('/v1/images/tasks/'+job.provider_job_id,key);
+  const {errorCode,reasonCode,billingStatus,providerMessage}=require('./provider/openpix').receiptDiagnostic(task);
+  const state=task.status||task.state||task.provider_status;
+  const status=/^[a-z_]{1,32}$/.test(state||'')?state:'unknown';
+  return {status,errorCode,reasonCode,billingStatus,uncertain:task.submission_uncertain===true,
+    message:providerMessage?.split(key).join('[redacted]')||null};
+}
+module.exports={submit,poll,output,inspectFailure};

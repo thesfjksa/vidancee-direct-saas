@@ -68,10 +68,16 @@ test('price guard, one paid request, ambiguous receipt recovery and authenticate
   q.recordPollError=()=>{};
   q.references=async()=>[];
   q.complete=async(db,j,image)=>image.data;
-  const job={id:'original',model:m.publicModelId,prompt:'tree',media_type:'image',provider_cost:o.sourceUsd,
+  const job={id:'original',model:m.publicModelId,prompt:'tree',media_type:'image',provider_cost:o.sourceUsd.toFixed(4),
     generation_options:JSON.stringify({...o,model:m})};
   const db={execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}]}};
   feed.data[0].group_model_prices[groups.gpt]=0.12;
+  await assert.rejects(q.submit(db,job,client),/price changed/);
+  assert.equal(writes.length,0);
+  // 0.008 × 0.14 = 0.00112 USD. Both this and a small increase
+  // round to 0.0011 in MySQL, but only the original quote may dispatch.
+  assert.equal(job.provider_cost,'0.0011');
+  feed.data[0].group_model_prices[groups.gpt]=0.0081;
   await assert.rejects(q.submit(db,job,client),/price changed/);
   assert.equal(writes.length,0);
   feed.data[0].group_model_prices[groups.gpt]=0.008;
@@ -108,4 +114,21 @@ test('one auto key covers authorized images and videos, retaining existing overr
   const both=new OpenPixClient({...s,openpixVideoKey:'specific'},{fetchImpl});
   assert.equal(both.key((await both.models({videoOnly:true}))[0].options.openpix),'specific');
   assert.equal(both.key(op),s.openpixUniversalKey);
+});
+
+test('failed image inspection uses only the original task and strips secrets',async()=>{
+  const {inspectFailure}=require('../src/openpix_image_jobs');
+  const job={provider:'openpix',media_type:'image',status:'failed',id:'local',provider_job_id:'imgtask_123',
+    provider_operation:JSON.stringify({requestId:'local',credential:'expected'})};
+  let gets=0;
+  const client={key:op=>op.credential==='expected'?'secret-key':null,json:async(path,key,body)=>{
+    assert.equal(path,'/v1/images/tasks/imgtask_123');
+    assert.equal(key,'secret-key');assert.equal(body,undefined);gets++;
+    return {status:'failed',error:{code:'invalid_size',message:'bad dimensions secret-key https://example.org/private'},result:{data:'private'}};
+  }};
+  for(const patch of [{status:'processing'},{media_type:'video'},{provider_job_id:'../invalid'},{provider_operation:'{}'},{provider:'other'}])
+    assert.equal(await inspectFailure({...job,...patch},client),null);
+  const result=await inspectFailure(job,client);
+  assert.equal(gets,1);assert.equal(result.errorCode,'invalid_size');
+  assert.doesNotMatch(JSON.stringify(result),/private|secret-key|example.org/);
 });

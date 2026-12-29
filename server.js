@@ -3510,6 +3510,16 @@ const server=http.createServer(async (req,res)=>{
         return sendJson(res,200,{ok:true,transactions:rows});
       }
 
+      const imageFailure=routePath.match(/^\/admin\/generations\/([0-9a-f-]{36})\/image-failure$/i);
+      if(req.method==='GET'&&imageFailure){
+        requireDatabase();
+        const [[row]]=await getPool().execute('SELECT id,provider,media_type,status,provider_job_id,provider_operation FROM generations WHERE id=?',[imageFailure[1]]);
+        try{
+          const diagnostic=await require('./src/openpix_image_jobs').inspectFailure(row,new OpenPixClient(await getProviderSettings()));
+          return sendJson(res,200,{ok:true,diagnostic});
+        }catch{return sendJson(res,503,{ok:false,error:'Original image task details unavailable.'});}
+      }
+
       const inputsMatch=routePath.match(/^\/admin\/generations\/([0-9a-f-]{36})\/inputs$/i);
       if (req.method==='GET' && inputsMatch) {
         requireDatabase();
