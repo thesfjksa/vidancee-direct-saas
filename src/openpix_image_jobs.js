@@ -90,4 +90,19 @@ async function poll(queue,db,client,job){
   const result=await output(client,task.result?.data||task.data,op.type);
   return queue.complete(db,job,result);
 }
-module.exports={submit,poll,output};
+// Read only the existing task under its original key. Never re-submit a failed job.
+async function inspectFailure(job,client){
+  if(job?.provider!=='openpix'||job.media_type!=='image'||job.status!=='failed'||
+    !/^[a-zA-Z0-9_-]{1,191}$/.test(job.provider_job_id||''))return null;
+  const op=typeof job.provider_operation==='string'?JSON.parse(job.provider_operation):job.provider_operation;
+  if(!op||op.requestId!==job.id||!op.credential)return null;
+  const key=client.key(op);
+  if(!key)return null;
+  const task=await client.json('/v1/images/tasks/'+job.provider_job_id,key);
+  const {errorCode,reasonCode,billingStatus,providerMessage}=require('./provider/openpix').receiptDiagnostic(task);
+  const state=task.status||task.state||task.provider_status;
+  const status=/^[a-z_]{1,32}$/.test(state||'')?state:'unknown';
+  return {status,errorCode,reasonCode,billingStatus,uncertain:task.submission_uncertain===true,
+    message:providerMessage?.split(key).join('[redacted]')||null};
+}
+module.exports={submit,poll,output,inspectFailure};

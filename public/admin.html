@@ -817,6 +817,17 @@ async function openGenDetail(id){
   const detail=[g.media_type||'video',g.model,g.media_type==='video'||!g.media_type?(g.duration?g.duration+'s':''):'',g.resolution,g.aspect_ratio].filter(Boolean).join(' · ');
   $('gdMeta').textContent=[g.user_email,detail,fmt(g.created_at),String(g.id)].filter(Boolean).join(' · ');
   $('gdError').textContent=g.error_message||'';$('gdError').classList.toggle('hide',!g.error_message);
+  if(g.provider==='openpix'&&g.media_type==='image'&&g.status==='failed'&&g.provider_job_id){
+    const showFailure=message=>{
+      if(gdCurrent!==g)return;
+      $('gdError').textContent=[g.error_message,'Original image task · '+message].filter(Boolean).join('\n');
+      $('gdError').classList.remove('hide');
+    };
+    showFailure('Checking…');
+    api('/admin/generations/'+encodeURIComponent(id)+'/image-failure').then(({diagnostic:d})=>{
+      showFailure(d?[d.status,d.errorCode,d.reasonCode,d.billingStatus,d.uncertain?'Submission uncertain':'',d.message].filter(Boolean).join(' · '):'Details unavailable');
+    }).catch(()=>showFailure('Details unavailable'));
+  }
   $('gdPrompt').textContent=g.prompt||'(no prompt)';
   $('gdPromptCount').textContent='· '+num((g.prompt||'').length)+' characters';
   $('gdOptions').textContent=JSON.stringify({mode:g.mode,status:g.status,provider:g.provider,provider_job_id:g.provider_job_id,credits:g.credits_cost,clientDevice:g.clientDevice||'not recorded',submissionDiagnostics:g.submissionDiagnostics||null,...(g.generation_options||{})},null,2);
