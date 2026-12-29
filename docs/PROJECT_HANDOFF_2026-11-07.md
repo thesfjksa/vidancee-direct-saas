@@ -1,5 +1,9 @@
 # CMMTools project handoff
 
+## 29 December 2026 — Inline character mentions
+
+Video, Cinema and Image Studio render saved @character mentions as compact inline portrait/name chips while retaining the canonical plain-text prompt for imports, editing, quotes and generation. Automatically attached portrait, voice and motion references remain included in supported model submission and cost/capacity validation; only manually added reference items are shown in the composer or reference mention menu. Do not expose automatically assigned file tags in the composer. Removing a mention removes that character’s automatic references. Browser regression tests verify direct typing and picker recall, hidden previews, user-added references, actual mocked multipart uploads, and responsive layouts. Existing historical generation/reuse behavior is unchanged; no paid generation submitted. Review browser screenshots and CI before merge.
+
 ## 29 December 2026 — Character microphone recording
 
 The existing optional Voice field now offers Upload and Record, microphone permission guidance, Stop with an elapsed timer, playback, remove and re-record. Use MediaRecorder and convert browser-native audio to mono 24 kHz PCM WAV (up to 30 seconds, below the existing 2 MB limit); do not upload until Save character. Save is disabled while permission/capture/encoding is pending. Cancel and release tracks on navigation or when the document is hidden; retain the previously chosen voice unless a replacement succeeds. Recorded and uploaded files share the existing authenticated character API, storage and downstream reference capability checks. Browser coverage uses a synthetic Chromium microphone: denial, upload/remove, navigation cleanup, stop, playback, re-record and multipart WAV evidence; captures empty, recording and populated form at desktop/tablet/390/320px. CI, visual review, merge and live verification pending. No actual customer recording or paid job used.

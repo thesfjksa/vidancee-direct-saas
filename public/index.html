@@ -266,7 +266,7 @@
  #shell .topnav .brand-logo{content:url(/assets/cmmtools-icon.png);width:32px;height:32px}
 }
 
-</style><link rel="stylesheet" href="/characters.css?v=3"></head>
+</style><link rel="stylesheet" href="/characters.css?v=4"></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -1148,7 +1148,7 @@
 <script src="/voice-studio.js?v=20261125-recording-upload"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
-<script src="/characters.js?v=3"></script>
+<script src="/characters.js?v=4"></script>
 <script>
 let authMode='login',config=null,me=null,poll=null,generations=[],currentFilter='all',generationLoadPending=false;
 let imageGenerations=[],imageFilter='all',imageGenerationLoadPending=false,planStatus=null;
@@ -1319,6 +1319,7 @@ function enterApp(){
   renderImageConfig();
   renderVoiceConfig();
   setupReferenceDrop();
+  setupCharacterPromptEditors();
   setupPromptMentions();
   setupCharacters();
   for(const id of ['prompt','imagePrompt'])$(id)?.addEventListener('input',updatePromptCounts);
@@ -2932,7 +2933,8 @@ function addReferenceFiles(fileList){
 
   for(const file of accepted){
     const role=defaultImageRole(cap,referenceItems.length);
-    referenceItems.push(freshReferenceItem(file,role));
+    const firstHidden=referenceItems.findIndex(x=>x.characterId);
+    referenceItems.splice(firstHidden<0?referenceItems.length:firstHidden,0,freshReferenceItem(file,role));
   }
   $('imageInput').value='';
   renderReferencePreview();
@@ -2945,7 +2947,7 @@ function addReferenceFiles(fileList){
     $('genMsg').textContent='This model accepts at most '+max+' reference image'+(max===1?'':'s')+'.';
   }else{
     $('genMsg').className='msg muted';
-    $('genMsg').textContent=referenceItems.length>1?'Drag thumbnails to change their order.':'';
+    $('genMsg').textContent=referenceItems.filter(x=>!x.characterId).length>1?'Drag thumbnails to change their order.':'';
   }
   updateCost();
 }
@@ -2953,7 +2955,8 @@ function addReferenceFiles(fileList){
 function renderReferencePreview(){
   const cap=normalizedClientCapabilities(currentVideoModel(),'video').image;
   const roles=cap.roles||[];
-  $('imagePreview').innerHTML=referenceItems.map(item=>{
+  const visibleItems=referenceItems.filter(item=>!item.characterId);
+  $('imagePreview').innerHTML=visibleItems.map(item=>{
     const roleControl=roles.length>1
       ?'<select class="reference-role" onchange="setReferenceRole(\''+escapeHtml(item.key)+'\',this.value,event)">'+roles.map(role=>
           '<option value="'+escapeHtml(role)+'" '+(role===item.role?'selected':'')+'>'+escapeHtml(roleLabel(role))+'</option>'
@@ -2972,7 +2975,7 @@ function renderReferencePreview(){
       '<div class="image-name">'+(mentionToken('video',item.key)?'<b class="mention-name">'+mentionToken('video',item.key)+'</b> ':'')+escapeHtml(item.filename)+'</div>'+
       roleControl+
     '</div>';
-  }).join('')+(referenceItems.length>1?'<div class="image-order-hint">Drag thumbnails to set their provider order. Use the role selector when the model supports start/end frames.</div>':'');
+  }).join('')+(visibleItems.length>1?'<div class="image-order-hint">Drag thumbnails to set their provider order. Use the role selector when the model supports start/end frames.</div>':'');
 
   if(!referenceItems.some(item=>item.kind==='reused'))reusedReferenceGenerationId=null;
 }
@@ -3017,7 +3020,7 @@ function removeReferenceItem(key,event){
   if(removed.kind==='fresh' && removed.url)URL.revokeObjectURL(removed.url);
   renderReferencePreview();
   $('genMsg').className='msg muted';
-  $('genMsg').textContent=referenceItems.length>1?'Drag thumbnails to change their order.':'';
+  $('genMsg').textContent=referenceItems.filter(x=>!x.characterId).length>1?'Drag thumbnails to change their order.':'';
   updateCost();
 }
 
@@ -3254,7 +3257,7 @@ function clearVideoReferenceItems(){
 function renderVideoReferenceList(){
   const cap=normalizedClientCapabilities(currentVideoModel(),'video').video;
   const roles=cap.roles||[];
-  $('videoReferenceList').innerHTML=videoReferenceItems.map(item=>{
+  $('videoReferenceList').innerHTML=videoReferenceItems.filter(item=>!item.characterId).map(item=>{
     const roleControl=roles.length>1
       ?'<select class="reference-role" onchange="setVideoReferenceRole(\''+escapeHtml(item.key)+'\',this.value)">'+roles.map(role=>
           '<option value="'+escapeHtml(role)+'" '+(role===item.role?'selected':'')+'>'+escapeHtml(roleLabel(role))+'</option>'
@@ -3298,7 +3301,8 @@ function addVideoReferenceFiles(fileList){
   const max=cap.max||1;
   const slots=Math.max(0,max-videoReferenceItems.length);
   for(const file of valid){
-    videoReferenceItems.push(videoReferenceItem(file,defaultVideoRole(cap)));
+    const firstHidden=videoReferenceItems.findIndex(x=>x.characterId);
+    videoReferenceItems.splice(firstHidden<0?videoReferenceItems.length:firstHidden,0,videoReferenceItem(file,defaultVideoRole(cap)));
   }
   $('videoReferenceInput').value='';
   renderVideoReferenceList();
@@ -3363,7 +3367,7 @@ function clearAudioReferenceItems(){
 }
 
 function renderAudioReferenceList(){
-  $('audioReferenceList').innerHTML=audioReferenceItems.map((item,index)=>
+  $('audioReferenceList').innerHTML=audioReferenceItems.filter(item=>!item.characterId).map((item,index)=>
     '<div class="video-reference-item audio-reference-item">'+
       '<div class="audio-reference-tag">'+escapeHtml(mentionToken('video',item.key)||'♪')+'</div>'+
       '<div class="video-reference-meta">'+
@@ -3396,7 +3400,8 @@ function addAudioReferenceFiles(fileList){
   for(const file of valid){
     // Files without a type (some browsers) are sent with the type their name gives.
     const typed=file.type?file:new File([file],file.name,{type:/\.wav$/i.test(file.name)?'audio/wav':'audio/mpeg'});
-    audioReferenceItems.push({key:'a'+(++videoReferenceSeq),file:typed,filename:file.name||'reference-audio',url:URL.createObjectURL(typed),role:cap.roles[0]||'audio_references'});
+    const firstHidden=audioReferenceItems.findIndex(x=>x.characterId);
+    audioReferenceItems.splice(firstHidden<0?audioReferenceItems.length:firstHidden,0,{key:'a'+(++videoReferenceSeq),file:typed,filename:file.name||'reference-audio',url:URL.createObjectURL(typed),role:cap.roles[0]||'audio_references'});
   }
   $('audioReferenceInput').value='';
   renderAudioReferenceList();
@@ -3647,7 +3652,8 @@ function clearImageReferenceItems(){
 }
 
 function renderImageReferencePreview(){
-  $('imageGenPreview').innerHTML=imageReferenceItems.map(item=>
+  const visibleItems=imageReferenceItems.filter(item=>!item.characterId);
+  $('imageGenPreview').innerHTML=visibleItems.map(item=>
     '<div class="image-chip" draggable="true" data-image-ref-key="'+escapeHtml(item.key)+'" '+
       'ondragstart="imageRefDragStart(event,\''+escapeHtml(item.key)+'\')" '+
       'ondragover="imageRefDragOver(event,\''+escapeHtml(item.key)+'\')" '+
@@ -3657,7 +3663,7 @@ function renderImageReferencePreview(){
       '<button type="button" class="remove-reference" onclick="removeImageReference(\''+escapeHtml(item.key)+'\',event)" title="Remove reference image">×</button>'+
       '<div class="image-name"><b class="mention-name">'+mentionToken('image',item.key)+'</b> '+escapeHtml(item.filename)+'</div>'+
     '</div>'
-  ).join('')+(imageReferenceItems.length>1?'<div class="image-order-hint">Drag thumbnails to change the reference order.</div>':'');
+  ).join('')+(visibleItems.length>1?'<div class="image-order-hint">Drag thumbnails to change the reference order.</div>':'');
 }
 
 function addImageGenerationFiles(fileList){
@@ -3672,7 +3678,8 @@ function addImageGenerationFiles(fileList){
   const valid=files.filter(file=>['image/jpeg','image/png','image/webp'].includes(String(file.type||'').toLowerCase())&&(!cap.maxBytes||file.size<=cap.maxBytes));
   const max=cap.max||6;
   const slots=Math.max(0,max-imageReferenceItems.length);
-  imageReferenceItems.push(...valid.map(imageRefItem));
+  const firstHidden=imageReferenceItems.findIndex(x=>x.characterId);
+  imageReferenceItems.splice(firstHidden<0?imageReferenceItems.length:firstHidden,0,...valid.map(imageRefItem));
   $('imageGenInput').value='';
   renderImageReferencePreview();
 
@@ -3681,7 +3688,7 @@ function addImageGenerationFiles(fileList){
   }else if(valid.length>slots){
     m.className='msg err';m.textContent='This model accepts at most '+max+' reference image'+(max===1?'':'s')+'.';
   }else{
-    m.className='msg muted';m.textContent=imageReferenceItems.length>1?'Drag thumbnails to change their order.':'';
+    m.className='msg muted';m.textContent=imageReferenceItems.filter(x=>!x.characterId).length>1?'Drag thumbnails to change their order.':'';
   }
   updateImageCost();
 }
@@ -5118,7 +5125,7 @@ const FRAME_ROLES=['start_image','end_image'];
 
 function mentionEntries(studio){
   const out=[];
-  const add=(item,kind,n,thumb)=>out.push({key:item.key,kind,token:'@'+kind+n,filename:item.filename||'',thumb});
+  const add=(item,kind,n,thumb)=>out.push({key:item.key,kind,token:'@'+kind+n,filename:item.filename||'',thumb,...(item.characterId?{characterId:item.characterId}:{})});
   if(studio==='image'){
     imageReferenceItems.forEach((item,i)=>add(item,'Image',i+1,item.url));
     return out;
@@ -5167,6 +5174,7 @@ function closeMentionMenu(){mentionState=null;mentionMenu().classList.add('hide'
 
 // Pixel position of the caret in a textarea, from a mirror element with the same text layout.
 function caretPoint(box){
+  const rich=typeof characterPromptCaret==='function'?characterPromptCaret(box):null;if(rich)return rich;
   const style=getComputedStyle(box),mirror=document.createElement('div');
   for(const p of ['boxSizing','width','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','wordSpacing','textIndent','tabSize'])mirror.style[p]=style[p];
   Object.assign(mirror.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre-wrap',overflowWrap:'break-word',top:'0',left:'-9999px'});
@@ -5180,10 +5188,10 @@ function caretPoint(box){
 
 function updateMentionMenu(studio){
   const box=$(MENTION_PROMPTS[studio]);
-  if(!box||document.activeElement!==box||box.selectionStart!==box.selectionEnd){closeMentionMenu();return;}
+  if(!box||!(typeof characterPromptFocused==='function'?characterPromptFocused(box):document.activeElement===box)||box.selectionStart!==box.selectionEnd){closeMentionMenu();return;}
   const m=box.value.slice(0,box.selectionStart).match(/(^|[\s(\[{"'])@([A-Za-z0-9_]*)$/);
   if(!m){closeMentionMenu();return;}
-  const query=m[2].toLowerCase(),all=[...characterMentionEntries(),...(mentionsSupported(studio)?mentionEntries(studio):[])];
+  const query=m[2].toLowerCase(),all=[...characterMentionEntries(),...(mentionsSupported(studio)?mentionEntries(studio).filter(e=>!e.characterId):[])];
   const items=all.filter(e=>!query||e.token.slice(1).toLowerCase().startsWith(query)||e.filename.toLowerCase().includes(query));
   const keep=mentionState&&mentionState.studio===studio?mentionState.active:0;
   mentionState={studio,start:box.selectionStart-m[2].length-1,items,active:Math.min(keep,Math.max(0,items.length-1))};
@@ -5220,14 +5228,15 @@ function setupPromptMentions(){
   for(const [studio,id] of Object.entries(MENTION_PROMPTS)){
     const box=$(id);if(!box||box.dataset.mentions)continue;
     box.dataset.mentions='1';
-    box.setAttribute('aria-autocomplete','list');
     const refresh=()=>updateMentionMenu(studio);
-    box.addEventListener('input',refresh);
-    box.addEventListener('click',refresh);
-    box.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))refresh();});
-    box.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==box)closeMentionMenu();},120));
-    box.addEventListener('scroll',()=>{if(mentionState)refresh();});
-    box.addEventListener('keydown',e=>{
+    for(const target of (typeof characterPromptTargets==='function'?characterPromptTargets(box):[box])){
+    target.setAttribute('aria-autocomplete','list');
+    target.addEventListener('input',refresh);
+    target.addEventListener('click',refresh);
+    target.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))refresh();});
+    target.addEventListener('blur',()=>setTimeout(()=>{if(!(typeof characterPromptFocused==='function'?characterPromptFocused(box):document.activeElement===box))closeMentionMenu();},120));
+    target.addEventListener('scroll',()=>{if(mentionState)refresh();});
+    target.addEventListener('keydown',e=>{
       const s=mentionState;if(!s||s.studio!==studio||mentionMenu().classList.contains('hide'))return;
       if(e.key==='Escape'){e.preventDefault();closeMentionMenu();return;}
       if(!s.items.length)return;
@@ -5237,6 +5246,7 @@ function setupPromptMentions(){
         refresh();
       }else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();chooseMention(s.active);}
     });
+    }
   }
   window.addEventListener('resize',()=>{if(mentionState)updateMentionMenu(mentionState.studio);});
 }
