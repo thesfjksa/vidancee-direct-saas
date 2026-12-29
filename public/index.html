@@ -695,18 +695,18 @@
 
     <section id="voices" class="section">
       <div class="page">
-        <div class="page-head"><div><img class="cmm-page-art cmm-visual" src="/assets/site-art/voice.svg" alt="" loading="lazy" decoding="async"><h1>Voice Studio</h1><p>Speech, conversations and translated audio in one workspace.</p></div><button class="btn secondary" onclick="refreshVoiceStudio()"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#refresh"></use></svg>Refresh</button></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px" aria-label="Voice tools">
-          <button class="btn primary" data-voice-tool="speech" aria-pressed="true" onclick="setVoiceTool('speech')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#speech"></use></svg>Text to speech</button>
-          <button class="btn secondary" data-voice-tool="dialogue" aria-pressed="false" onclick="setVoiceTool('dialogue')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#dialogue"></use></svg>Dialogue</button>
-          <button class="btn secondary" data-voice-tool="voice-changer" aria-pressed="false" onclick="setVoiceTool('voice-changer')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#changer"></use></svg>Voice changer</button>
-          <button class="btn secondary" data-voice-tool="dubbing" aria-pressed="false" onclick="setVoiceTool('dubbing')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#dubbing"></use></svg>Dubbing</button>
-          <button class="btn secondary" data-voice-tool="cloning" aria-pressed="false" onclick="setVoiceTool('cloning')"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#cloning"></use></svg>Voice cloning</button>
+        <div class="page-head"><div><h1>Voice Studio</h1><p>Speech, conversations and translated audio in one workspace.</p></div><button class="btn secondary" onclick="refreshVoiceStudio()">Refresh</button></div>
+        <div class="voice-tools-tabs" aria-label="Voice tools">
+          <button class="btn primary" data-voice-tool="speech" aria-pressed="true" onclick="setVoiceTool('speech')">Text to speech</button>
+          <button class="btn secondary" data-voice-tool="dialogue" aria-pressed="false" onclick="setVoiceTool('dialogue')">Dialogue</button>
+          <button class="btn secondary" data-voice-tool="voice-changer" aria-pressed="false" onclick="setVoiceTool('voice-changer')">Voice changer</button>
+          <button class="btn secondary" data-voice-tool="dubbing" aria-pressed="false" onclick="setVoiceTool('dubbing')">Dubbing</button>
+          <button class="btn secondary" data-voice-tool="cloning" aria-pressed="false" onclick="setVoiceTool('cloning')">Voice cloning</button>
         </div>
         <div id="voiceCompose" class="two-col">
           <div class="card">
             <div class="panel-title" id="voiceModelName">Eleven v4</div>
-            <div class="panel-sub">Select a voice and language, then shape the delivery.</div>
+            <div class="panel-sub" id="voiceModelHelp">Select a voice and language, then shape the delivery.</div>
             <div id="voicePrimaryVoice">
               <input id="voiceSearch" type="hidden" value="">
               <select id="voiceSelect" class="hide" aria-label="Selected voice" onchange="voiceInvalidate();updateVoiceSelectedLabel()"></select>
@@ -747,7 +747,7 @@
             <button id="cloneSpeechBtn" class="btn primary voice-start-action" onclick="createCloneSpeech()" disabled>Generate with clone</button><div id="cloneSpeechMsg" class="msg muted" aria-live="polite"></div>
           </div>
         </div>
-        <div class="card" style="margin-top:18px"><div class="panel-title">Voice history</div><div class="panel-sub">Play and download speech, dialogue, converted voices and dubbed media.</div><div id="voiceHistory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px"></div></div>
+        <div class="card" style="margin-top:18px"><div class="panel-title">Voice history</div><div class="panel-sub">Play and download speech, dialogue, converted voices and dubbed media.</div><div id="voiceHistory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px"></div></div>
       </div>
     </section>
 

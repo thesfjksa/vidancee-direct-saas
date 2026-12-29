@@ -705,6 +705,8 @@ const modelFixtures=[
       await page.locator('#generateVoiceBtn').scrollIntoViewIfNeeded();
       await page.screenshot({path:join(artifacts,'voice-dubbing-one-click-'+width+'.png'),animations:'disabled'});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Dubbing must fit '+width);
+      assert(await page.locator('#voiceHistory').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Voice history must fit '+width);
+      if(width<=390){await page.locator('#voices .page-head').scrollIntoViewIfNeeded();await page.screenshot({path:join(artifacts,'voice-dubbing-top-'+width+'.png'),animations:'disabled'});}
     }
     await page.setViewportSize({width:1440,height:900});
     await page.locator('#generateVoiceBtn').click();

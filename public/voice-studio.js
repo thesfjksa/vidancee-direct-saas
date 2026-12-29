@@ -27,6 +27,7 @@ function setVoiceTool(tool){
  $('voiceSettingsPanel').classList.toggle('hide',cloning||tool==='dubbing');
  $('voiceCompose').classList.toggle('voice-single-panel',tool==='dubbing');
  $('voiceModelName').textContent=tool==='voice-changer'?'ElevenLabs speech-to-speech v2':tool==='dubbing'?'ElevenLabs · Service-managed dubbing model':'Eleven v4';
+ $('voiceModelHelp').textContent=tool==='dubbing'?'Upload audio or video, then choose the target language.':'Select a voice and language, then shape the delivery.';
  $('voiceText').placeholder=dialogue?'Alice: Hello, how are you?\nBob: Great! What are we creating today?':'Type or paste your speech text…';
  $('voiceUploadHelp').textContent=tool==='voice-changer'?'Audio · up to 50 MB and 5 minutes':'Audio or video · up to 100 MB and 2.5 hours';
  $('voiceFile').accept=tool==='voice-changer'?'audio/*':'audio/*,video/mp4,video/quicktime,video/webm';

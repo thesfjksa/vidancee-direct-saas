@@ -105,3 +105,10 @@
 #shell #voices .voice-start-action{display:flex;justify-content:center;align-items:center;width:100%;min-height:44px;margin-top:12px}
 #shell #voices .voice-start-action[aria-busy=true]{cursor:wait}
 #shell #voiceCost{font-size:13px;text-align:right}
+
+#shell #voices .voice-tools-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+#shell #voices .voice-tools-tabs .btn{min-height:40px;justify-content:center}
+#shell #voiceUploadWrap{margin-bottom:16px}
+@media(max-width:800px){#shell #voices .voice-tools-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}#shell #voices .voice-tools-tabs .btn{white-space:normal;padding:8px 6px;font-size:12px}}
+@media(max-width:480px){#shell #voices .voice-tools-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}#shell #voices .voice-tools-tabs .btn{min-width:0}}
+#shell #voiceMsg:empty{display:none}
