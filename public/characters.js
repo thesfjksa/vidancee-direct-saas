@@ -44,7 +44,7 @@ function characterCard(c,kind){
  const name=document.createElement('h3');name.textContent=c.name;
  const alias=document.createElement('span');alias.className='character-alias';alias.textContent='@'+c.alias;
  const info=document.createElement('p');info.textContent=c.appearance;
- const meta=document.createElement('small');meta.textContent=c.preset?'Premade · portrait ready':(c.voice?'Voice sample saved':'Voice description')+' · '+(c.motion?'Motion clip saved':'Movement description');
+ const meta=document.createElement('small');meta.textContent=c.preset?'Premade · portrait ready':c.voice?'Voice sample saved':c.voiceDescription?'Voice description saved':'No voice sample';
  const actions=document.createElement('div');actions.className='character-card-actions';
  const btn=(label,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.className=primary?'character-primary':'character-secondary';b.textContent=label;b.onclick=fn;actions.append(b)};
  if(kind)btn('Use character',()=>insertCharacter(c,kind),true);
@@ -53,7 +53,7 @@ function characterCard(c,kind){
   if(c.preset)btn('Customize',()=>customizeCharacter(c));
   else btn('Delete',()=>deleteCharacter(c));
  }
- details.append(name,alias,info,meta,actions);div.append(img,details);return div;
+ details.append(name,alias);if(c.appearance&&c.preset)details.append(info);details.append(meta,actions);div.append(img,details);return div;
 }
 function renderCharacterStudio(){
  const mine=$('myCharacterCards'),presets=$('presetCharacterCards');
@@ -66,10 +66,11 @@ function renderCharacterStudio(){
 }
 function updateCharacterPortraitChoices(){
  const select=$('characterPortraitChoice'),value=select.value;
- select.replaceChildren(new Option('Choose a completed image (optional)',''));
+ select.replaceChildren(new Option('Use a generated image',''));
  if(characterPresetSource)select.add(new Option('Preset: '+characterPresetSource.name,'preset'));
  for(const g of imageGenerations.filter(g=>g.has_image&&g.image_url).slice(0,30))select.add(new Option((g.prompt||'Generated image').slice(0,75),String(g.id)));
  if([...select.options].some(o=>o.value===value))select.value=value;
+ select.hidden=select.options.length<=1;
  updateCharacterPreview();
 }
 function updateCharacterPreview(){
@@ -79,17 +80,16 @@ function updateCharacterPreview(){
  if(input.files[0]){preview.dataset.blob=URL.createObjectURL(input.files[0]);preview.src=preview.dataset.blob;}
  else if(selected)preview.src=selected;
  else preview.removeAttribute('src');
+ $('characterPortraitLabel').textContent=input.files[0]?input.files[0].name:selected?'Portrait selected':'Choose a portrait';
 }
 function customizeCharacter(c){
  characterPresetSource=c;
- $('characterName').value=c.name+' custom';
- $('characterAlias').value=c.alias+'_custom';
- $('characterAppearance').value=c.appearance;
- $('characterVoice').value=c.voiceDescription;
- $('characterMovement').value=c.movement;
+ $('characterName').value='';
+ $('characterVoiceFile').value='';
  $('characterPortrait').value='';
  updateCharacterPortraitChoices();$('characterPortraitChoice').value='preset';updateCharacterPreview();
  $('characterForm').scrollIntoView({behavior:'auto',block:'start'});
+ $('characterName').focus({preventScroll:true});
 }
 function characterFilename(name,type){
  const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','audio/wav':'wav','audio/mpeg':'mp3','video/mp4':'mp4'})[type];
@@ -109,22 +109,41 @@ async function characterFile(url,name){
  if(!r.ok)throw new Error('The generated image could not be loaded.');
  const b=await r.blob();return new File([b],name,{type:b.type});
 }
+// Keep the original portrait when small; resize large uploads before sending.
+async function compactCharacterPortrait(file){
+ if(file.size<=4*1024*1024)return file;
+ const bitmap=await createImageBitmap(file);
+ try{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  for(const edge of [2400,1800,1200]){
+   const scale=Math.min(1,edge/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9));
+   if(blob&&blob.size<=4*1024*1024)return new File([blob],characterFilename('portrait',blob.type),{type:blob.type});
+  }
+  throw new Error('The portrait could not be optimized. Try another image.');
+ }finally{bitmap.close()}
+}
 async function saveCharacter(event){
  event.preventDefault();const b=$('characterSave'),msg=$('characterFormMsg');if(b.disabled)return;
  b.disabled=true;msg.textContent='Saving character…';
  try{
   const form=new FormData();
-  for(const [field,id] of Object.entries({name:'characterName',alias:'characterAlias',appearance:'characterAppearance',voiceDescription:'characterVoice',movement:'characterMovement'}))form.append(field,$(id).value);
+  const name=$('characterName').value.trim();
+  if(!/^[\p{L}][\p{L}\p{M}'’-]{0,31}$/u.test(name)||!/[a-z]/i.test(name.normalize('NFKD')))throw new Error('Enter just one first name using Latin letters.');
+  form.append('name',name);
   let portrait=$('characterPortrait').files[0];
   if(!portrait){
    const choice=$('characterPortraitChoice').value,url=choice==='preset'?characterPresetSource?.portrait:imageGenerations.find(g=>String(g.id)===choice)?.image_url;
    if(!url)throw new Error('Upload a portrait or select a completed image.');
    portrait=await characterFile(url,'portrait');
   }
+  if(portrait.size>20*1024*1024)throw new Error('Portraits must be 20 MB or smaller.');
+  portrait=await compactCharacterPortrait(portrait);
   form.append('images',portrait,portrait.name);
-  for(const [id,field] of [['characterVoiceFile','audios'],['characterMotionFile','videos']]){
-   const file=$(id).files[0];if(file)form.append(field,file,file.name);
-  }
+  const voice=$('characterVoiceFile').files[0];
+  if(voice){if(voice.size>2*1024*1024)throw new Error('Voice files must be 2 MB or smaller.');form.append('audios',voice,voice.name);}
   const d=await api('/api/characters',{method:'POST',body:form});
   if(!d.character?.id)throw new Error('The character was not saved. Please try again.');
   privateCharacters=[d.character,...privateCharacters.filter(x=>x.id!==d.character.id)];
@@ -176,7 +195,7 @@ function charPlan(kind){
   if(!caps.image.supported||!role)throw new Error('Choose a model that supports character image references. Frame-only models cannot reuse a character portrait.');
   wanted.push({c,type:'image',url:c.portrait,role});
   if(kind==='video'){
-   if(c.voice){if(caps.audio.supported)wanted.push({c,type:'audio',url:c.voice,role:caps.audio.roles[0]||'audio_references'});else notes.push(c.name+': voice sample unsupported; voice description only.');}
+   if(c.voice){if(caps.audio.supported)wanted.push({c,type:'audio',url:c.voice,role:caps.audio.roles[0]||'audio_references'});else notes.push(c.name+': voice reference unsupported by this model.');}
    else if(c.voiceDescription)notes.push(c.name+': voice description only.');
    if(c.motion){if(caps.video.supported)wanted.push({c,type:'video',url:c.motion,role:defaultVideoRole(caps.video)});else notes.push(c.name+': motion clip unsupported; movement description only.');}
   }
@@ -251,7 +270,7 @@ function characterPrompt(kind,prompt){
  for(const c of selected){
   const tokens=Object.values(plan.groups).flat().filter(x=>x.characterId===c.id).map(x=>mentionToken(kind,x.key)).filter(Boolean);
   prompt=prompt.replace(new RegExp('(^|[\\s(\\[{"\'])@'+c.alias+'(?![a-z0-9_])','gi'),(_,prefix)=>prefix+c.name);
-  notes.push(c.name+' ('+tokens.join(', ')+'): Maintain this character’s identity and appearance: '+c.appearance+(kind==='video'?(c.voiceDescription?' Voice: '+c.voiceDescription+'.':'')+(c.movement?' Movement: '+c.movement+'.':''):''));
+  notes.push(c.name+' ('+tokens.join(', ')+'): Maintain this character’s identity and appearance from the saved portrait.'+(c.appearance?' '+c.appearance:'')+(kind==='video'?(c.voiceDescription?' Voice: '+c.voiceDescription+'.':'')+(c.movement?' Movement: '+c.movement+'.':''):''));
  }
  return prompt+'\n\nCharacter continuity references:\n'+notes.join('\n');
 }
@@ -259,17 +278,9 @@ function setupCharacters(){
  if($('characterForm').dataset.ready)return;
  $('characterForm').dataset.ready='1';
  $('characterForm').addEventListener('submit',saveCharacter);
- $('characterPortrait').onchange=()=>{if($('characterPortrait').files.length)$('characterPortraitChoice').value='';updateCharacterPreview()};
+ $('characterPortrait').onchange=()=>{const file=$('characterPortrait').files[0];if(file&&file.size>20*1024*1024){$('characterPortrait').value='';$('characterFormMsg').textContent='Portraits must be 20 MB or smaller.';}else if(file){$('characterPortraitChoice').value='';$('characterFormMsg').textContent='';}updateCharacterPreview()};
  $('characterPortraitChoice').onchange=()=>{$('characterPortrait').value='';updateCharacterPreview()};
  $('characterSearch').oninput=renderCharacterPicker;
- $('characterGeneratePortrait').onclick=()=>{
-  const appearance=$('characterAppearance').value.trim();
-  if(!appearance){$('characterFormMsg').textContent='Describe your character first.';return;}
-  go('images');const box=$('imagePrompt');
-  const prompt='Create a clear studio portrait of this fictional character, neutral background, consistent identity: '+appearance;
-  box.value=box.value.trim()?box.value+'\n\n'+prompt:prompt;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();
-  $('characterFormMsg').textContent='After your image is complete, return here and select it as the portrait.';
- };
  for(const kind of ['video','image']){
   characterPromptBox(kind).addEventListener('input',()=>scheduleCharacters(kind));
   $(kind==='image'?'imageModel':'model').addEventListener('change',()=>scheduleCharacters(kind));

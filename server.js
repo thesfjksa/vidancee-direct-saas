@@ -352,7 +352,7 @@ async function readJson(req) {
   catch { const error=new Error('Invalid JSON body.'); error.statusCode=400; throw error; }
 }
 
-function readGenerationRequest(req) {
+function readGenerationRequest(req, imageLimitMb=10) {
   const contentType=String(req.headers['content-type']||'');
   if (!contentType.toLowerCase().startsWith('multipart/form-data')) return readJson(req);
 
@@ -402,11 +402,11 @@ function readGenerationRequest(req) {
       file.on('data',(chunk)=>{
         bytes+=chunk.length; totalBytes+=chunk.length;
         if(totalBytes>100*1024*1024) fail('Combined reference upload is too large.',413);
-        if(isImage && bytes>10*1024*1024) fail('Each image must be 10 MB or smaller.',413);
+        if(isImage && bytes>imageLimitMb*1024*1024) fail('Each image must be '+imageLimitMb+' MB or smaller.',413);
         if(isAudio && bytes>15*1024*1024) fail('Each sound reference must be 15 MB or smaller.',413);
         if(!settled) chunks.push(chunk);
       });
-      file.on('limit',()=>fail(isVideo?'Each video reference must be 25 MB or smaller.':'Each image must be 10 MB or smaller.',413));
+      file.on('limit',()=>fail(isVideo?'Each video reference must be 25 MB or smaller.':'Each image must be '+imageLimitMb+' MB or smaller.',413));
       file.on('end',()=>{
         if(settled || bytes<=0)return;
         const item={
@@ -2005,7 +2005,7 @@ const server=http.createServer(async (req,res)=>{
       if(req.method==='GET')return sendJson(res,200,{ok:true,characters:await require('./src/characters').list(user.id)});
       if(req.method==='POST'){
         if(!String(req.headers['content-type']||'').toLowerCase().startsWith('multipart/form-data'))throw httpError(400,'Upload a character form.');
-        return sendJson(res,201,{ok:true,character:await require('./src/characters').create(user.id,await readGenerationRequest(req))});
+        return sendJson(res,201,{ok:true,character:await require('./src/characters').create(user.id,await readGenerationRequest(req,20))});
       }
     }
     const characterMatch=routePath.match(/^\/api\/characters\/([0-9a-f-]{36})(?:\/(portrait|voice|motion))?$/i);
