@@ -12,6 +12,7 @@ const { configuredStorage, offloadBlob, removeBlobs } = require('./object_storag
 function serializeImageGeneration(row) {
   let savedOptions;
   try { savedOptions = JSON.parse(row.generation_options || '{}'); } catch {}
+  const context=require('./character_context').savedCharacterContext(savedOptions);
   let quality = null;
   if (row.provider === 'smartaipi') quality = row.image_quality || 'medium';
   if (['vercel', 'argolink', 'api888', 'falimg', 'openpix'].includes(row.provider)) quality = row.image_quality || null;
@@ -25,7 +26,8 @@ function serializeImageGeneration(row) {
     aspect_ratio: row.aspect_ratio,
     imageSize: savedOptions?.imageSize || null,
     quality,
-    prompt: row.prompt,
+    prompt: context?.prompt ?? row.prompt,
+    ...(context ? {character_context:context} : {}),
     status: row.status,
     credits_cost: Number(row.credits_cost),
     error_message: hideVendors(row.error_message),
@@ -149,6 +151,8 @@ async function createImageGenerationForUser(userId, input, options = {}) {
       throw error;
     }
 
+    const characterContext=require('./character_context').normalizeCharacterContext(input.characterContext,prompt,images.length);
+    const generationOptions=characterContext?{...options.generationOptions,characterContext}:options.generationOptions;
     await conn.execute(
       `INSERT INTO generations
        (id,user_id,provider,media_type,queue_priority,mode,model,duration,aspect_ratio,prompt,status,credits_cost,provider_cost,provider_cost_unit,image_quality,generation_options)
@@ -156,7 +160,7 @@ async function createImageGenerationForUser(userId, input, options = {}) {
       [
         id, userId, provider, planProfile.queuePriority, mode, model, aspectRatio,
         prompt, cost, providerCostValue, providerCostUnit, imageQuality,
-        options.generationOptions?JSON.stringify(options.generationOptions):null,
+        generationOptions?JSON.stringify(generationOptions):null,
       ],
     );
 
@@ -211,7 +215,7 @@ async function listUserImageGenerations(userId, limit = 60) {
   const referenced = generations.filter(g => g.mode === 'reference-to-image').map(g => g.id);
   if (referenced.length) {
     const [refs] = await db.query(
-      `SELECT gi.id, gi.generation_id, gi.filename, gi.mime_type, LENGTH(gi.image_data) AS byte_length
+      `SELECT gi.id, gi.generation_id, gi.position_index, gi.filename, gi.mime_type, LENGTH(gi.image_data) AS byte_length
        FROM generation_images gi JOIN generations g ON g.id = gi.generation_id
        WHERE g.user_id = ? AND gi.generation_id IN (?)
        ORDER BY gi.position_index ASC, gi.id ASC`,
@@ -222,6 +226,7 @@ async function listUserImageGenerations(userId, limit = 60) {
       if (!byGeneration.has(ref.generation_id)) byGeneration.set(ref.generation_id, []);
       byGeneration.get(ref.generation_id).push({
         id: Number(ref.id),
+        position: Number(ref.position_index),
         filename: ref.filename,
         mime_type: ref.mime_type,
         byte_length: Number(ref.byte_length || 0),

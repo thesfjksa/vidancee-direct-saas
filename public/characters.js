@@ -174,6 +174,91 @@ function setupCharacterPromptEditor(box){
 }
 function refreshCharacterPromptEditors(){for(const box of characterEditors.keys())renderCharacterPrompt(box,true);}
 
+
+// Generation history has a separate editor-facing prompt. Older jobs only have
+// the provider-expanded prompt, so recognize the exact historical suffix and
+// recover character mentions without copying provider instructions.
+const CHARACTER_HISTORY_MARKER='\n\nCharacter continuity references:\n';
+function legacyCharacterHistory(prompt){
+ const parts=String(prompt||'').split(CHARACTER_HISTORY_MARKER);
+ if(parts.length<2)return null;
+ const records=[];
+ for(const block of parts.slice(1)){
+  const matches=[...block.matchAll(/^([^()\n]+?) \(([^)\n]*)\): Maintain this character’s identity and appearance from the saved portrait\./gm)];
+  if(!matches.length||matches[0].index!==0)return null;
+  for(const match of matches)records.push({name:match[1].trim(),positions:[...match[2].matchAll(/@Image(\d+)/gi)].map(m=>Number(m[1])-1)});
+ }
+ return {prompt:parts[0],records};
+}
+function characterDisplayPrompt(g){
+ return g?.character_context?.prompt??legacyCharacterHistory(g?.prompt)?.prompt??g?.prompt??'';
+}
+function characterHistory(g){
+ const raw=String(g?.prompt||''),saved=g?.character_context,legacy=legacyCharacterHistory(raw);
+ const available=characters(),missing=[],records=[];
+ let prompt=characterDisplayPrompt(g);
+ if(saved?.version===1&&Array.isArray(saved.characters)&&Array.isArray(saved.imagePositions)){
+  for(const [i,record] of saved.characters.entries()){
+   const c=available.find(c=>c.id===record.id&&c.alias===record.alias);
+   if(c)records.push({c,positions:[saved.imagePositions[i]].filter(Number.isSafeInteger)});
+   else {missing.push(record.name);prompt=prompt.replace(new RegExp('@'+record.alias+'(?![a-z0-9_])','gi'),record.name);}
+  }
+  return {prompt,records,missing,legacy:false};
+ }
+ if(!legacy)return {prompt,records,missing,legacy:false};
+ for(const entry of legacy.records){
+  const matches=available.filter(c=>c.name.toLowerCase()===entry.name.toLowerCase());
+  const c=matches.length===1?matches[0]:matches.find(c=>c.alias===entry.name.toLowerCase());
+  if(!c){if(!missing.includes(entry.name))missing.push(entry.name);continue;}
+  const prior=records.find(r=>r.c.id===c.id);
+  if(prior){prior.positions.push(...entry.positions);continue;}
+  records.push({c,positions:[...entry.positions]});
+  const escaped=c.name.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+  const namePattern=new RegExp('(^|[^\\p{L}\\p{N}_@])('+escaped+')(?=$|[^\\p{L}\\p{N}_])','giu');
+  prompt=prompt.replace(namePattern,(_,prefix)=>prefix+'@'+c.alias);
+  if(!characterTokens(prompt).some(x=>x.id===c.id))prompt='@'+c.alias+' '+prompt;
+ }
+ return {prompt,records,missing,legacy:true};
+}
+function characterHistoryImages(history,images){
+ const remove=new Map(),manual=[];
+ for(const record of history.records){
+  const alias=record.c.alias;
+  // Previously reused automatic portraits may be duplicated in legacy jobs.
+  const filenameMatch=image=>new RegExp('^'+alias+'-image(?:\\.[a-z0-9]+)?$','i').test(String(image.filename||''));
+  const named=history.legacy&&images.some(filenameMatch);
+  for(const [index,image] of images.entries()){
+   const position=Number.isSafeInteger(image.position)?image.position:index;
+   if(history.legacy?(named?filenameMatch(image):record.positions.includes(position)):record.positions.includes(position))remove.set(index,alias);
+  }
+ }
+ for(const [index,image] of images.entries())if(!remove.has(index))manual.push(image);
+ let prompt=history.prompt;
+ if(history.legacy&&remove.size){
+  prompt=prompt.replace(/@Image(\d+)\b/gi,(token,n)=>{
+   const index=Number(n)-1;
+   if(index>=images.length)return token;
+   if(remove.has(index))return '@'+remove.get(index);
+   return '@Image'+(manual.indexOf(images[index])+1);
+  });
+ }
+ return {manual,prompt};
+}
+function appendCharacterContext(form,kind,prompt){
+ const selected=characterTokens(prompt);if(!selected.length)return;
+ const groups=characterGroups(kind);
+ form.append('characterContext',JSON.stringify({
+  version:1,prompt,characters:selected.map(c=>({id:c.id,alias:c.alias,name:c.name})),
+  imagePositions:selected.map(c=>groups.image.findIndex(x=>x.characterId===c.id))
+ }));
+}
+function cancelCharacterSync(kind){
+ const state=charStates[kind];clearTimeout(state.timer);state.seq++;state.ready='';
+}
+function characterReuseNote(history){
+ return history.missing.length?' A saved character is no longer available; any stored portrait for it is restored as a normal reference.':'';
+}
+
 function characterStatus(kind,text,error=false){
  const node=$('characterStatus-'+kind);
  node.textContent=text;

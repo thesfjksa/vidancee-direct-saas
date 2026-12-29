@@ -12,6 +12,8 @@ const { roundCredits, roundYuanCredits, applyPriceRate, priceRate } = require('.
 const { configuredStorage, offloadBlob, hydrateBlobs, removeBlobs } = require('./object_storage.js');
 
 function serializeGeneration(row) {
+  let context=null;
+  try { context=require('./character_context').savedCharacterContext(JSON.parse(row.generation_options || '{}')); } catch {}
   return {
     id: row.id,
     mode: row.mode,
@@ -19,7 +21,8 @@ function serializeGeneration(row) {
     duration: Number(row.duration),
     resolution: row.resolution || null,
     aspect_ratio: row.aspect_ratio,
-    prompt: row.prompt,
+    prompt: context?.prompt ?? row.prompt,
+    ...(context ? {character_context:context} : {}),
     status: row.status,
     ...(row.provider==='aivid' && row.status==='processing' &&
       require('./aivid_manual.js').activeStage(row) ? { awaiting_delivery:true } : {}),
@@ -496,6 +499,8 @@ async function createGenerationForUser(userId, input, options = {}) {
       options.validatePreparedReferences({images:orderedImages.map(entry=>({kind:'image',mimeType:entry.kind==='reused'?entry.image.mime_type:entry.image.mimeType,data:entry.kind==='reused'?entry.image.image_data:entry.image.data})),videos:freshVideos,audios:freshAudios});
     }
     const allImageCount = orderedImages.length;
+    const characterContext=require('./character_context').normalizeCharacterContext(input.characterContext,prompt,allImageCount);
+    if(characterContext)generationOptions={...generationOptions,characterContext};
     const hasReferences = allImageCount > 0 || freshVideos.length > 0 || freshAudios.length > 0;
     const mode = hasReferences
       ? (options.dynamicModel ? 'reference-to-video' : 'image-to-video')
