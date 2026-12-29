@@ -129,3 +129,17 @@
 #characters .character-voice-remove{border:0;background:transparent;color:#536a70;padding:4px;font:inherit;font-size:11px;cursor:pointer;flex:none}
 #characters .character-voice-remove:disabled{opacity:.5;cursor:default}
 #characters #characterVoicePreview{width:100%;height:38px;min-width:0}
+
+/* Editable rich prompts appear only when a saved character is mentioned. */
+#shell #prompt[hidden],#shell #imagePrompt[hidden],#shell .character-rich-prompt[hidden]{display:none!important}
+#shell .character-rich-prompt{
+ box-sizing:border-box;width:100%;height:116px;min-height:104px;max-height:440px;
+ padding:12px 13px;border:1px solid #d8e2e6;border-radius:12px;background:#fafbfc;color:#15272f;
+ font:inherit;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;
+ overflow-y:auto;resize:vertical;cursor:text;outline:none;
+}
+#shell .character-rich-prompt:focus{border-color:#008579;box-shadow:0 0 0 2px #00857935}
+#shell .character-rich-prompt:empty:before{content:attr(data-placeholder);color:#78828b;pointer-events:none}
+#shell .character-inline-chip{display:inline-flex;vertical-align:middle;align-items:center;gap:5px;max-width:100%;padding:2px 7px 2px 3px;border:1px solid #c6e3df;border-radius:7px;background:#eaf6f3;color:#125a55;font-weight:600;font-size:.93em;line-height:1.25;white-space:nowrap;user-select:all;cursor:default;margin:0 1px}
+#shell .character-inline-chip>img{display:block;width:23px;height:23px;object-fit:cover;object-position:center 30%;border-radius:4px;flex:none;background:#dbe9e7;user-select:none}
+#shell .character-inline-chip>span{overflow:hidden;text-overflow:ellipsis;min-width:0}

@@ -17,6 +17,163 @@ function characterTokens(prompt){
  const names=new Set([...String(prompt).matchAll(/(^|[\s(\[{"'])@([a-z][a-z0-9_]{1,31})(?![a-z0-9_])/gi)].map(m=>m[2].toLowerCase()));
  return characters().filter(c=>names.has(c.alias));
 }
+
+// Character mentions are inline, atomic portrait/name chips in a rich prompt.
+// The textarea remains the canonical plain-text value for quotes, imports, and submission.
+const characterEditors=new Map();
+function characterPromptSegments(value,caret=-1,force=false,existing=[]){
+ const aliases=new Map(characters().map(c=>[c.alias,c])),segments=[];let last=0;
+ for(const match of value.matchAll(/(^|[\s(\[{"'])@([a-z][a-z0-9_]{1,31})(?![a-z0-9_])/gi)){
+  const start=match.index+match[1].length,end=start+match[2].length+1,c=aliases.get(match[2].toLowerCase());
+  // Leave a token being typed as text until it is chosen or followed by a separator.
+  if(!c||(!force&&caret>=start&&caret<=end&&!existing.includes(value.slice(start,end))))continue;
+  if(start>last)segments.push({text:value.slice(last,start)});
+  segments.push({text:value.slice(start,end),character:c});last=end;
+ }
+ if(last<value.length)segments.push({text:value.slice(last)});
+ return segments;
+}
+function characterEditorText(node){
+ if(node.nodeType===3)return node.data;
+ if(node.nodeType!==1&&node.nodeType!==11)return '';
+ if(node.nodeType===1&&node.dataset.characterToken)return node.dataset.characterToken;
+ if(node.nodeName==='BR')return '\n';
+ let result='',previousBlock=false;
+ for(const child of node.childNodes){
+  const block=child.nodeName==='DIV'||child.nodeName==='P';
+  if((block||previousBlock)&&result&&!result.endsWith('\n'))result+='\n';
+  result+=characterEditorText(child);previousBlock=block;
+ }
+ return result;
+}
+function characterEditorOffset(editor,node,offset){
+ if(!node||!editor.contains(node))return null;
+ const range=document.createRange();range.selectNodeContents(editor);
+ try{range.setEnd(node,offset);return characterEditorText(range.cloneContents()).length;}catch{return null}
+}
+function characterEditorSelection(bridge){
+ const sel=window.getSelection();
+ if(!sel?.rangeCount)return null;
+ const a=characterEditorOffset(bridge.editor,sel.anchorNode,sel.anchorOffset),b=characterEditorOffset(bridge.editor,sel.focusNode,sel.focusOffset);
+ return a===null||b===null?null:[Math.min(a,b),Math.max(a,b)];
+}
+function characterEditorPoint(editor,offset){
+ let remaining=Math.max(0,offset);
+ const children=[...editor.childNodes];
+ for(let i=0;i<children.length;i++){
+  const node=children[i],length=characterEditorText(node).length;
+  if(node.nodeType===3&&remaining<=length)return [node,remaining];
+  if(remaining<=length){
+   // Chips are deliberately atomic. Never put a caret inside their label.
+   return [editor,remaining===0?i:i+1];
+  }
+  remaining-=length;
+ }
+ return [editor,editor.childNodes.length];
+}
+function setCharacterEditorSelection(bridge,start,end=start){
+ const sel=window.getSelection();if(!sel)return;
+ const a=characterEditorPoint(bridge.editor,start),b=characterEditorPoint(bridge.editor,end),range=document.createRange();
+ try{range.setStart(...a);range.setEnd(...b);sel.removeAllRanges();sel.addRange(range);}catch{}
+}
+function characterPromptFocused(box){const bridge=characterEditors.get(box);return document.activeElement===box||document.activeElement===bridge?.editor;}
+function characterPromptTargets(box){const bridge=characterEditors.get(box);return bridge?[box,bridge.editor]:[box];}
+function characterPromptCaret(box){
+ const bridge=characterEditors.get(box);
+ if(!bridge||bridge.editor.hidden)return null;
+ const sel=window.getSelection(),range=sel?.rangeCount?sel.getRangeAt(0).cloneRange():null;
+ if(!range||!bridge.editor.contains(range.startContainer))return null;
+ range.collapse(false);const rect=range.getClientRects()[0]||range.getBoundingClientRect(),outer=bridge.editor.getBoundingClientRect();
+ return rect.height?{x:Math.min(rect.left,outer.right-12),y:Math.min(rect.bottom,outer.bottom)}:{x:outer.left+12,y:outer.top+30};
+}
+function renderCharacterPrompt(box,force=false){
+ const bridge=characterEditors.get(box);if(!bridge||bridge.composing)return;
+ const editor=bridge.editor,active=characterPromptFocused(box),richActive=document.activeElement===editor;
+ const value=box.value,start=box.selectionStart,end=box.selectionEnd;
+ const existing=[...editor.querySelectorAll('[data-character-token]')].map(el=>el.dataset.characterToken);
+ const segments=characterPromptSegments(value,active?end:-1,force||!active,existing);
+ const wanted=segments.filter(s=>s.character).map(s=>s.text);
+ const shouldShow=wanted.length>0||richActive;
+ const same=bridge.rendered===value&&JSON.stringify(wanted)===JSON.stringify(existing);
+ if(!shouldShow){
+  if(!editor.hidden){
+   editor.hidden=true;box.hidden=false;
+   if(richActive){bridge.nativeFocus({preventScroll:true});bridge.nativeSelection(start,end);}
+  }
+  bridge.rendered=null;return;
+ }
+ if(!same||editor.hidden){
+  const fragment=document.createDocumentFragment();
+  for(const segment of segments){
+   if(!segment.character){fragment.append(document.createTextNode(segment.text));continue;}
+   const c=segment.character,chip=document.createElement('span');chip.className='character-inline-chip';chip.contentEditable='false';chip.dataset.characterToken=segment.text;
+   chip.title='@'+c.alias;chip.setAttribute('aria-label','Character '+c.name);
+   const img=document.createElement('img');img.src=c.portrait;img.alt='';img.draggable=false;
+   const name=document.createElement('span');name.textContent='@'+c.name;
+   chip.append(img,name);fragment.append(chip);
+  }
+  if(value.endsWith('\n'))fragment.append(document.createTextNode('\u200b'));
+  editor.replaceChildren(fragment);bridge.rendered=value;
+ }
+ if(editor.hidden){
+  editor.hidden=false;box.hidden=true;
+  if(active)editor.focus({preventScroll:true});
+ }
+ if(active)setCharacterEditorSelection(bridge,start,end);
+}
+function setupCharacterPromptEditor(box){
+ if(characterEditors.has(box))return;
+ const editor=document.createElement('div');editor.id=box.id+'Editor';editor.className='character-rich-prompt';editor.contentEditable='true';editor.tabIndex=0;editor.hidden=true;
+ editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label','Prompt');editor.setAttribute('aria-describedby',box.getAttribute('aria-describedby')||'');
+ editor.dataset.placeholder=box.placeholder;editor.spellcheck=box.spellcheck;box.after(editor);
+ const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+ const bridge={box,editor,nativeFocus:box.focus.bind(box),nativeSelection:box.setSelectionRange.bind(box),rendered:null,composing:false,updating:false,pending:false};
+ characterEditors.set(box,bridge);
+ // A programmatic value assignment (history, reset, prompt import) must update the rich view as well.
+ Object.defineProperty(box,'value',{configurable:true,get(){return descriptor.get.call(box)},set(value){
+  descriptor.set.call(box,value);
+  if(bridge.updating||bridge.pending)return;bridge.pending=true;
+  queueMicrotask(()=>{bridge.pending=false;renderCharacterPrompt(box,true);});
+ }});
+ const setNative=box.setSelectionRange.bind(box);
+ box.setSelectionRange=(a,b,d)=>{setNative(a,b,d);if(!editor.hidden&&document.activeElement===editor){renderCharacterPrompt(box,true);setCharacterEditorSelection(bridge,a,b);}};
+ box.focus=(options)=>{renderCharacterPrompt(box,true);if(editor.hidden)bridge.nativeFocus(options);else{editor.focus(options);setCharacterEditorSelection(bridge,box.selectionStart,box.selectionEnd);}};
+ const scroll=box.scrollIntoView.bind(box);box.scrollIntoView=options=>editor.hidden?scroll(options):editor.scrollIntoView(options);
+ const selection=()=>{if(document.activeElement!==editor)return;const selected=characterEditorSelection(bridge);if(selected)bridge.nativeSelection(...selected);};
+ const sync=(force=false)=>{
+  if(bridge.composing)return;
+  const selected=characterEditorSelection(bridge),value=characterEditorText(editor).replace(/\u200b/g,'');
+  bridge.updating=true;descriptor.set.call(box,value);bridge.nativeSelection(...(selected||[value.length,value.length]));bridge.updating=false;
+  bridge.rendered=value;
+  renderCharacterPrompt(box,force);
+  box.dispatchEvent(new Event('input',{bubbles:true}));
+ };
+ // Real text editing remains native, including mobile IME. Paste/copy are plain
+ // text so copied chips retain their aliases, without transferring private photos.
+ editor.addEventListener('compositionstart',()=>{bridge.composing=true;});
+ editor.addEventListener('compositionend',()=>{bridge.composing=false;sync();});
+ editor.addEventListener('input',()=>sync());
+ editor.addEventListener('click',selection);editor.addEventListener('keyup',selection);
+ document.addEventListener('selectionchange',selection);
+ editor.addEventListener('beforeinput',e=>{
+  if(bridge.composing||e.isComposing)return;
+  if(!['insertParagraph','insertLineBreak'].includes(e.inputType))return;
+  e.preventDefault();document.execCommand('insertText',false,'\n');
+ });
+ editor.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'));});
+ editor.addEventListener('drop',e=>{e.preventDefault();const value=e.dataTransfer?.getData('text/plain');if(value)document.execCommand('insertText',false,value);});
+ const copy=(e,cut)=>{
+  const selected=characterEditorSelection(bridge);if(!selected||selected[0]===selected[1])return;
+  e.preventDefault();e.clipboardData.setData('text/plain',box.value.slice(...selected));
+  if(cut)document.execCommand('delete');
+ };
+ editor.addEventListener('copy',e=>copy(e,false));editor.addEventListener('cut',e=>copy(e,true));
+ editor.addEventListener('blur',()=>queueMicrotask(()=>renderCharacterPrompt(box,true)));
+ box.addEventListener('input',()=>{if(!bridge.updating)renderCharacterPrompt(box,false);});
+ box.addEventListener('blur',()=>queueMicrotask(()=>renderCharacterPrompt(box,true)));
+}
+function refreshCharacterPromptEditors(){for(const box of characterEditors.keys())renderCharacterPrompt(box,true);}
+
 function characterStatus(kind,text,error=false){
  const node=$('characterStatus-'+kind);
  node.textContent=text;
@@ -32,6 +189,7 @@ async function loadCharacters(force=false){
    characterCatalogError='';characterLoaded=true;
   }catch(e){characterCatalogError='Saved characters are temporarily unavailable. Try again.';characterLoaded=false;}
   finally{characterLoad=null}
+  refreshCharacterPromptEditors();
   if($('characters').classList.contains('active'))renderCharacterStudio();
   if($('characterPicker').open)renderCharacterPicker();
  })();
@@ -272,7 +430,7 @@ async function deleteCharacter(c){
    box.value=box.value.replace(new RegExp('@'+c.alias+'(?![a-z0-9_])','gi'),'');
    scheduleCharacters(kind);
   }
-  renderCharacterStudio();
+  renderCharacterStudio();refreshCharacterPromptEditors();
  }catch(e){$('characterFormMsg').textContent=e.message}
 }
 function renderCharacterPicker(){
@@ -335,7 +493,7 @@ async function syncCharacters(kind,seq){
   if(!characterLoaded&&characterLoad)await characterLoad;
   if(seq!==state.seq)return;
   const plan=charPlan(kind);
-  if(characterMatches(plan)){state.ready=plan.signature;characterStatus(kind,plan.selected.length?plan.selected.map(c=>'@'+c.alias).join(', ')+' ready. '+plan.notes.join(' '):'');return;}
+  if(characterMatches(plan)){state.ready=plan.signature;characterStatus(kind,plan.notes.join(' '));return;}
   characterStatus(kind,'Preparing saved references…');
   const files=await Promise.all(plan.wanted.map(w=>characterFile(w.url,w.c.alias+'-'+w.type)));
   if(seq!==state.seq)return;
@@ -354,7 +512,7 @@ async function syncCharacters(kind,seq){
   if(kind==='image'){renderImageReferencePreview();updateImageCost();}
   else{renderReferencePreview();renderVideoReferenceList();renderAudioReferenceList();updateCost();}
   state.ready=now.signature;
-  characterStatus(kind,now.selected.length?now.selected.map(c=>'@'+c.alias).join(', ')+' ready. '+now.notes.join(' '):'');
+  characterStatus(kind,now.notes.join(' '));
  }catch(e){if(seq===state.seq){state.ready='';characterStatus(kind,e.message,true);}}
 }
 function characterSubmissionReady(kind){
@@ -385,6 +543,7 @@ function characterPrompt(kind,prompt){
  }
  return prompt+'\n\nCharacter continuity references:\n'+notes.join('\n');
 }
+function setupCharacterPromptEditors(){for(const id of ['prompt','imagePrompt'])setupCharacterPromptEditor($(id));}
 function setupCharacters(){
  if($('characterForm').dataset.ready)return;
  $('characterForm').dataset.ready='1';
