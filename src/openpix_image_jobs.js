@@ -24,7 +24,13 @@ async function submit(queue,db,job,client){
   const model={...row.options,provider:'openpix',providerModelId:row.providerModelId,mediaType:'image'};
   const refs=await queue.references(db,job);
   const current=quote(model,o,refs.length);
-  if(!(current.sourceUsd<=Number(job.provider_cost)+1e-6))throw Error('Image price changed. Refresh the quote.');
+  // provider_cost is DECIMAL(12,4). Use the original server quote when it
+  // agrees with that column, so rounding cannot reject an unchanged price.
+  const stored=Number(job.provider_cost);
+  const exact=o.sourceUsd;
+  const limit=Number.isFinite(exact)&&exact>0&&Math.abs(exact-stored)<=0.00005+Number.EPSILON
+    ?exact:stored;
+  if(!(current.sourceUsd<=limit+1e-6))throw Error('Image price changed. Refresh the quote.');
   const body=payload(model,o,refs),op={...model.openpix,requestId:job.id};
   const [claim]=await db.execute("UPDATE generations SET provider_operation=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='processing' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(op),job.id]);
   if(!claim.affectedRows)return;

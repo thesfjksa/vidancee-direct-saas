@@ -90,6 +90,7 @@ healthServer=http.createServer((req,res)=>{
       pid:process.pid,
       uptimeSeconds:Math.round(process.uptime()),
       revision:8,
+      imageQuoteRevision:1,
       gatewayPolling:worker.vercelQueue.health(),
       api888Polling:worker.api888Queue.health(),
       falImagePolling:worker.falImageQueue.health(),

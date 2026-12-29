@@ -68,10 +68,16 @@ test('price guard, one paid request, ambiguous receipt recovery and authenticate
   q.recordPollError=()=>{};
   q.references=async()=>[];
   q.complete=async(db,j,image)=>image.data;
-  const job={id:'original',model:m.publicModelId,prompt:'tree',media_type:'image',provider_cost:o.sourceUsd,
+  const job={id:'original',model:m.publicModelId,prompt:'tree',media_type:'image',provider_cost:o.sourceUsd.toFixed(4),
     generation_options:JSON.stringify({...o,model:m})};
   const db={execute:async(sql,args)=>{writes.push(args);return [{affectedRows:1}]}};
   feed.data[0].group_model_prices[groups.gpt]=0.12;
+  await assert.rejects(q.submit(db,job,client),/price changed/);
+  assert.equal(writes.length,0);
+  // 0.008 × 0.14 = 0.00112 USD. Both this and a small increase
+  // round to 0.0011 in MySQL, but only the original quote may dispatch.
+  assert.equal(job.provider_cost,'0.0011');
+  feed.data[0].group_model_prices[groups.gpt]=0.0081;
   await assert.rejects(q.submit(db,job,client),/price changed/);
   assert.equal(writes.length,0);
   feed.data[0].group_model_prices[groups.gpt]=0.008;
