@@ -1458,6 +1458,8 @@ const server=http.createServer(async (req,res)=>{
       '/site-visuals.css':['site-visuals.css','text/css; charset=utf-8'],
       '/dope-performance.js':['dope-performance.js','text/javascript; charset=utf-8'],
       '/voice-studio.js':['voice-studio.js','text/javascript; charset=utf-8'],
+      '/audio-recorder.js':['audio-recorder.js','text/javascript; charset=utf-8'],
+      '/audio-recorder.css':['audio-recorder.css','text/css; charset=utf-8'],
       '/video-tools.js':['video-tools.js','text/javascript; charset=utf-8'],
       '/admin.css':['admin.css','text/css; charset=utf-8'],
       '/aivid-admin.js':['aivid-admin.js','text/javascript; charset=utf-8'],

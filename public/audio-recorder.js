@@ -34,7 +34,7 @@
   const remove=el(kind+'RecordedPreview')?.querySelector('button');if(remove)remove.disabled=Boolean(session);
  }
  function cancel(kind){
-  const session=sessions.get(kind);if(!session)return;
+  const session=sessions.get(kind);if(!session){if(kind==='reference')message(kind);return;}
   sessions.delete(kind);session.cancelled=true;
   if(session.recorder?.state==='recording'){try{session.recorder.stop();}catch{}}
   release(session);sync(kind);message(kind);

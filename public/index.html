@@ -1460,7 +1460,7 @@ document.addEventListener('click',event=>{
 });
 
 function go(name){
-  window.CMMRecorder?.navigate(name);
+  globalThis.CMMRecorder?.navigate(name);
   if(name!=='characters'&&typeof cancelCharacterRecording==='function')cancelCharacterRecording();
   if(studioMenuToggle.offsetWidth&&$('studioNav').contains(document.activeElement))studioMenuToggle.focus({preventScroll:true});
   setStudioMenu(false);
@@ -2476,8 +2476,8 @@ function renderVideoReferenceControls(modelChanged=false){
   $('addImageReferenceButton').classList.toggle('hide',!imageCap.supported);
   $('addVideoReferenceButton').classList.toggle('hide',!videoCap.supported);
   $('addAudioReferenceButton').classList.toggle('hide',!audioCap.supported);
-  $('referenceRecordBtn').classList.toggle('hide',!audioCap.supported);
-  if(modelChanged||!audioCap.supported)window.CMMRecorder?.cancel('reference');
+  $('referenceRecordBtn')?.classList.toggle('hide',!audioCap.supported);
+  if(modelChanged||!audioCap.supported)globalThis.CMMRecorder?.cancel('reference');
   $('videoReferenceTypeButtons').classList.toggle('hide',!imageCap.supported&&!videoCap.supported&&!audioCap.supported);
   $('videoReferenceInput').accept=videoCap.formats.length&&videoCap.formats.every(f=>f==='mp4')
     ?'video/mp4': 'video/mp4,video/webm,video/quicktime';
@@ -2761,7 +2761,7 @@ function missingRequiredVideoReferences(model){
 }
 function syncVideoGenerateButton(){
   const model=currentVideoModel();
-  $('generateBtn').disabled=videoSubmissionInFlight||videoReferenceRestoreInFlight||Boolean(window.CMMRecorder?.busy('reference'))||
+  $('generateBtn').disabled=videoSubmissionInFlight||videoReferenceRestoreInFlight||Boolean(globalThis.CMMRecorder?.busy('reference'))||
     !model||model.unavailable===true||missingRequiredVideoReferences(model)||
     Boolean(reviewedVideoPriceRequired(model)&&!reviewedVideoPriceFor(model));
 }
@@ -3365,7 +3365,7 @@ function setupVideoReferenceDrop(){
 }
 
 function clearAudioReferenceItems(){
-  window.CMMRecorder?.cancel('reference');
+  globalThis.CMMRecorder?.cancel('reference');
   for(const item of audioReferenceItems){
     if(item.url)URL.revokeObjectURL(item.url);
   }
@@ -4298,7 +4298,7 @@ function assertVideoSubmissionSelection(selection,prompt){
 }
 async function createGeneration(){
   const b=$('generateBtn'),m=$('genMsg');
-  if(videoSubmissionInFlight||b.disabled||window.CMMRecorder?.busy('reference')||!characterSubmissionReady('video'))return;
+  if(videoSubmissionInFlight||b.disabled||globalThis.CMMRecorder?.busy('reference')||!characterSubmissionReady('video'))return;
   const model=currentVideoModel();
   const ceiling=reviewedVideoPriceFor(model);
   if(reviewedVideoPriceRequired(model)&&!ceiling){updateCost();return;}

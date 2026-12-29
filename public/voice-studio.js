@@ -16,7 +16,7 @@ function voiceControlLabels(){
  }
 }
 function setVoiceTool(tool){
- if(tool!==voiceTool){window.CMMRecorder?.cancel('source');window.CMMRecorder?.cancel('clone');}
+ if(tool!==voiceTool){globalThis.CMMRecorder?.cancel('source');globalThis.CMMRecorder?.cancel('clone');}
  voiceTool=tool;voiceInvalidate();
  document.querySelectorAll('[data-voice-tool]').forEach(b=>{b.classList.toggle('primary',b.dataset.voiceTool===tool);b.classList.toggle('secondary',b.dataset.voiceTool!==tool);b.setAttribute('aria-pressed',String(b.dataset.voiceTool===tool));});
  const cloning=tool==='cloning',dialogue=tool==='dialogue',upload=['voice-changer','dubbing'].includes(tool);
@@ -44,7 +44,7 @@ function applyVoiceCapabilities(){
  }
  $('voiceStability').step=caps.discreteStability?'.5':'.01';
  if(caps.discreteStability)$('voiceStability').value=String(Math.round(Number($('voiceStability').value)*2)/2);
- $('generateVoiceBtn').disabled=voiceSubmitInFlight||Boolean(window.CMMRecorder?.busy('source'))||(speech?(!voiceOptions.model||!voiceOptions.voices?.length):!voiceOptions.voices?.length);
+ $('generateVoiceBtn').disabled=voiceSubmitInFlight||Boolean(globalThis.CMMRecorder?.busy('source'))||(speech?(!voiceOptions.model||!voiceOptions.voices?.length):!voiceOptions.voices?.length);
  $('voiceSettingsNote').textContent=speech?'Only controls supported by Eleven v4 are shown.':'Speech-to-speech preserves your recording’s delivery. Speed is controlled by the source audio.';
  voiceControlLabels();
 }
@@ -137,7 +137,7 @@ async function updateVoiceCost(){
 }
 async function createVoiceGeneration(){
  const button=$('generateVoiceBtn');
- if(voiceSubmitInFlight||button.disabled||window.CMMRecorder?.busy('source'))return;
+ if(voiceSubmitInFlight||button.disabled||globalThis.CMMRecorder?.busy('source'))return;
  voiceSubmitInFlight=true;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Starting…';
  ++voiceCostRequestSeq;clearTimeout(voiceCostTimer);
  try{
@@ -155,7 +155,7 @@ async function createVoiceGeneration(){
   if(d.user){me=d.user;syncUser();}
   voiceKey=null;voiceKeySignature=null;voiceKeyFile=null;
   let unchanged=false;try{unchanged=voiceInput().signature===input.signature;}catch{}
-  if(unchanged){if(input.file&&$('voiceFile').files[0]===input.file){$('voiceFile').value='';window.CMMRecorder?.clearPreview('source');}else if(!input.file)$('voiceText').value='';}
+  if(unchanged){if(input.file&&$('voiceFile').files[0]===input.file){$('voiceFile').value='';globalThis.CMMRecorder?.clearPreview('source');}else if(!input.file)$('voiceText').value='';}
   voiceInvalidate();
   voiceMessage('Queued. Your result will appear in Voice history.');
   await Promise.allSettled([loadVoiceGenerations(),loadDashboard(),loadCredits()]);
@@ -220,7 +220,7 @@ async function prepareCloneAudio(file){
 
 async function createVoiceClone(){
  const b=$('cloneVoiceBtn'),m=$('cloneVoiceMsg'),input=$('cloneVoiceFile'),file=input.files[0],name=$('cloneVoiceName').value.trim();
- if(cloneVoiceInFlight||b.disabled||window.CMMRecorder?.busy('clone'))return;
+ if(cloneVoiceInFlight||b.disabled||globalThis.CMMRecorder?.busy('clone'))return;
  if(!file||!name){m.textContent='Choose an audio sample and a voice name.';return;}
  if(file.size>20*1024*1024){m.textContent='Voice samples must be 20 MB or smaller.';return;}
  const data={voice_name:name,language_tag:$('cloneLanguage').value,gender:$('cloneGender').value,preview_text:$('clonePreview').value||'Hello'};
@@ -252,7 +252,7 @@ async function createVoiceClone(){
   const result=await voiceApi('/api/voice-clones',{method:'POST',body,signal:AbortSignal.timeout(120000)});
   if(!result?.clone?.id)throw new Error('The server did not confirm the clone. Try again with the same sample.');
   pendingClone=null;
-  if(input.files[0]===file){input.value='';window.CMMRecorder?.clearPreview('clone');}
+  if(input.files[0]===file){input.value='';globalThis.CMMRecorder?.clearPreview('clone');}
   m.textContent='Clone queued. Refresh to check its progress.';
   await Promise.allSettled([loadVoiceClones({reportError:false}),loadCredits(),loadDashboard()]);
  }catch(error){
@@ -260,7 +260,7 @@ async function createVoiceClone(){
    : ['TypeError','TimeoutError','AbortError'].includes(error.name)
     ? 'The upload connection was interrupted. Tap Create cloned voice again to retry.'
     : error.message;
- }finally{cloneVoiceInFlight=false;b.disabled=Boolean(window.CMMRecorder?.busy('clone'));}
+ }finally{cloneVoiceInFlight=false;b.disabled=Boolean(globalThis.CMMRecorder?.busy('clone'));}
 }
 let cloneSpeechKey=null,cloneSpeechSignature=null,cloneSpeechInFlight=false;
 async function createCloneSpeech(){

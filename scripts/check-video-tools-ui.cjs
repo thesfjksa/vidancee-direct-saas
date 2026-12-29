@@ -804,9 +804,12 @@ const modelFixtures=[
     assert.equal(await page.locator('#voiceFile').evaluate(el=>el.files[0].name),'recorded-voice.wav');
     await page.locator('#sourceRecordedPreview audio').waitFor({state:'visible'});
     await page.screenshot({path:join(artifacts,'record-dubbing-desktop.png'),animations:'disabled'});
-    await page.setViewportSize({width:390,height:900});
-    await page.locator('#sourceRecordBtn').scrollIntoViewIfNeeded();
-    await page.screenshot({path:join(artifacts,'record-dubbing-mobile.png'),animations:'disabled'});
+    for(const width of [768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#sourceRecordBtn').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'record-dubbing-'+(width===390?'mobile':width)+'.png'),animations:'disabled'});
+      assert(await page.locator('#sourceRecordedPreview').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Recorded preview fits '+width);
+    }
     await page.locator('#generateVoiceBtn').click();
     await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
     assert.equal(voiceRequests[6].body.operation,'dubbing');assert.equal(voiceRequests[6].filename,'recorded-voice.wav');
