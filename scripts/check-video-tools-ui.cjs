@@ -34,6 +34,7 @@ const modelFixtures=[
     const quotes = [];
     let submitted;
     let generationPosts=0,characterVideoForm,characterImageForm,savedVoiceData;
+    const restoredHistoryFiles=[];
     const savedCharacters=[];
     const savedId='11111111-1111-4111-8111-111111111111';
     const favorites=new Set();
@@ -110,6 +111,19 @@ const modelFixtures=[
       }
       if(path==='/api/generations'&&route.request().method()==='POST'){generationPosts++;characterVideoForm=route.request().postData();}
       if(path==='/api/image-generations'&&route.request().method()==='POST')characterImageForm=route.request().postData();
+      if(path==='/api/generations/history-legacy')return route.fulfill({json:{ok:true,generation:{reference_images:[
+        {id:101,position:0,filename:'ayaan-image.webp',mime_type:'image/webp'},
+        {id:102,position:1,filename:'ayaan-image.webp',mime_type:'image/webp'},
+        {id:103,position:2,filename:'manual-scene.webp',mime_type:'image/webp'}
+      ]}}});
+      if(path==='/api/generations/history-current')return route.fulfill({json:{ok:true,generation:{reference_images:[
+        {id:103,position:0,filename:'manual-scene.webp',mime_type:'image/webp'},
+        {id:102,position:1,filename:'ayaan-image.webp',mime_type:'image/webp'}
+      ]}}});
+      if(/^\/api\/generations\/history-(?:legacy|current)\/reference-images\/\d+$/.test(path)){
+        restoredHistoryFiles.push(path.split('/').at(-1));
+        return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/kenji.webp')});
+      }
       if (path === '/api/uploads/presign') return route.fulfill({ status: 409, json: { error: 'Fixture uses multipart uploads' } });
       if (path.startsWith('/api/')) {
         return route.fulfill({ json: { ok: true, user, pricing: [], imagePricing: [], signupsEnabled: true,
@@ -582,6 +596,40 @@ const modelFixtures=[
     await page.locator('#promptEditor').fill('No characters');
     await page.waitForFunction(()=>referenceItems.every(x=>!x.characterId)&&audioReferenceItems.every(x=>!x.characterId));
     assert.equal(await page.locator('#prompt').inputValue(),'No characters');
+    assert.match(characterVideoForm,/name="characterContext"/);
+    assert.match(characterVideoForm,/"prompt":"@ayaan and @zara talk"/);
+    // The exact bug in the owner's recording: a legacy Reuse prompt from a
+    // character job contains a provider appendix and two identical portraits.
+    await page.evaluate(()=>{
+      const common={model:currentVideoModel().id,mode:'reference-to-video',duration:4,aspect_ratio:'16:9',status:'completed',credits_cost:100};
+      generations=[
+        {...common,id:'history-legacy',prompt:'Ayaan sits on a chair next to @Image3.\n\nCharacter continuity references:\nAyaan (@Image2, @Audio1): Maintain this character’s identity and appearance from the saved portrait.'},
+        {...common,id:'history-current',prompt:'@ayaan on @Image1',character_context:{version:1,prompt:'@ayaan on @Image1',characters:[{id:privateCharacters[0].id,alias:'ayaan',name:'Ayaan'}],imagePositions:[1]}}
+      ];renderCreateGallery();
+    });
+    await page.locator('#createGallery button[onclick="reuseGeneration(\'history-legacy\')"]').click();
+    await page.waitForFunction(()=>!videoReferenceRestoreInFlight&&referenceItems.filter(x=>x.characterId).length===1&&audioReferenceItems.filter(x=>x.characterId).length===1);
+    assert.equal(await page.locator('#prompt').inputValue(),'@ayaan sits on a chair next to @Image1.');
+    assert.equal(await page.locator('#promptEditor .character-inline-chip').textContent(),'@Ayaan');
+    assert.equal(await page.locator('#imagePreview .image-chip').count(),1);
+    assert.equal(await page.locator('#audioReferenceList audio').count(),0);
+    assert.deepEqual(restoredHistoryFiles,['103']);
+    assert.doesNotMatch(await page.locator('#createGallery').textContent(),/Character continuity references/);
+    for(const width of [1440,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#promptEditor').scrollIntoViewIfNeeded();
+      await page.locator('#promptEditor .character-inline-chip img').evaluate(img=>img.decode());
+      await page.screenshot({path:join(artifacts,'character-reuse-'+width+'.png'),animations:'disabled'});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Reused character prompt must fit '+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('#createGallery button[onclick="reuseGeneration(\'history-current\')"]').click();
+    await page.waitForFunction(()=>!videoReferenceRestoreInFlight&&referenceItems.filter(x=>x.characterId).length===1&&audioReferenceItems.filter(x=>x.characterId).length===1);
+    assert.equal(await page.locator('#prompt').inputValue(),'@ayaan on @Image1');
+    assert.equal(await page.locator('#imagePreview .image-chip').count(),1);
+    assert.deepEqual(restoredHistoryFiles,['103','103']);
+    await page.locator('#promptEditor').fill('No characters');
+    await page.waitForFunction(()=>referenceItems.every(x=>!x.characterId)&&audioReferenceItems.every(x=>!x.characterId));
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'Choose characters'}).filter({visible:true}).click();
     await page.locator('#characterPickerCards img').first().evaluate(img=>img.decode());
@@ -603,6 +651,18 @@ const modelFixtures=[
     await page.waitForFunction(()=>document.getElementById('imageGenMsg').textContent.includes('Image generation queued'));
     assert.match(characterImageForm,/Maya \(@Image1\)/);
     assert.match(characterImageForm,/filename="maya-image.webp"/);
+    assert.match(characterImageForm,/"prompt":"@maya portrait"/);
+    await page.evaluate(()=>{
+      imageGenerations=[{id:'history-image',status:'completed',mode:'reference-to-image',model:'fixture_image',aspect_ratio:'1:1',credits_cost:10,
+        prompt:'Maya portrait\n\nCharacter continuity references:\nMaya (@Image1): Maintain this character’s identity and appearance from the saved portrait.',
+        reference_images:[{id:201,position:0,filename:'maya-image.webp',mime_type:'image/webp',url:'/assets/characters/maya.webp'}]}];
+      renderImageGallery();
+    });
+    await page.locator('#imageGallery button[onclick="reuseImageGeneration(\'history-image\')"]').click();
+    await page.waitForFunction(()=>imageReferenceItems.filter(x=>x.characterId).length===1);
+    assert.equal(await page.locator('#imagePrompt').inputValue(),'@maya portrait');
+    assert.equal(await page.locator('#imagePromptEditor .character-inline-chip').textContent(),'@Maya');
+    assert.equal(await page.locator('#imageGenPreview .image-chip').count(),0);
     await page.evaluate(()=>go('characters'));
     await page.setViewportSize({width:390,height:900});
     await page.getByRole('button',{name:'+ New character',exact:true}).click();

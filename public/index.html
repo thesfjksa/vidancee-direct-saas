@@ -1148,7 +1148,7 @@
 <script src="/voice-studio.js?v=20261125-recording-upload"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
-<script src="/characters.js?v=4"></script>
+<script src="/characters.js?v=5"></script>
 <script>
 let authMode='login',config=null,me=null,poll=null,generations=[],currentFilter='all',generationLoadPending=false;
 let imageGenerations=[],imageFilter='all',imageGenerationLoadPending=false,planStatus=null;
@@ -1416,7 +1416,7 @@ function renderHome(){
       button.append(img);
     }
     const caption=document.createElement('span');
-    caption.textContent=(g.has_image?'Image':'▶ Video')+' · '+(g.prompt||'Untitled');
+    caption.textContent=(g.has_image?'Image':'▶ Video')+' · '+(characterDisplayPrompt(g)||'Untitled');
     button.append(caption);
     button.onclick=()=>g.has_image?openImagePreview(g.id):openVideoPreview(g.id);
     cards.append(button);
@@ -3793,6 +3793,7 @@ async function createImageGeneration(){
     m.textContent='Submitting image generation...';
     const form=new FormData();
     form.append('prompt',prompt);
+    appendCharacterContext(form,'image',sentPrompt);
     form.append('model',$('imageModel').value);
     form.append('aspectRatio',$('imageRatio').value);
     if(model?.qualities?.length)form.append('quality',$('imageQuality').value);
@@ -3826,11 +3827,15 @@ async function reuseImageGeneration(id){
   // Leave the form alone while a generation is being submitted.
   if(!g||videoSubmissionInFlight||videoReferenceRestoreInFlight)return;
   const token=++imageReuseToken;
+  if((g.character_context||legacyCharacterHistory(g.prompt))&&!characterLoaded)await loadCharacters();
+  if(token!==imageReuseToken)return;
+  const history=characterHistory(g);
   // Settings come from the gallery data already in memory, so the form fills instantly.
   go('images');
   const notes=[];
+  cancelCharacterSync('image');
   clearImageReferenceItems();
-  $('imagePrompt').value=g.prompt||'';updatePromptCounts();
+  $('imagePrompt').value=history.prompt;updatePromptCounts();
   if([...$('imageModel').options].some(o=>o.value===g.model))$('imageModel').value=g.model;
   else notes.push('The original model is unavailable; choose an available model.');
   renderImageRatios();renderImageReferenceControls(false);
@@ -3848,20 +3853,29 @@ async function reuseImageGeneration(id){
   m.className='msg muted';
   const cap=normalizedClientCapabilities(currentImageModel(),'image').image;
   if(g.mode!=='reference-to-image'||!cap.supported){
-    m.textContent='Prompt and settings reused.'+(notes.length?' '+notes.join(' '):'');
+    scheduleCharacters('image');
+    m.textContent='Prompt and settings reused.'+(notes.length?' '+notes.join(' '):'')+characterReuseNote(history);
     return;
   }
 
   // The server reuses its stored copies, so references are restored as pointers:
   // nothing is downloaded or uploaded again.
+  const modelAtRestore=$('imageModel').value;
   const applyReferences=references=>{
-    const usable=references.filter(image=>['image/jpeg','image/png','image/webp'].includes(image.mime_type)&&(!cap.maxBytes||!image.byte_length||image.byte_length<=cap.maxBytes));
-    imageReferenceItems=usable.map(image=>reusedImageRefItem(image,String(g.id)));
-    renderImageReferencePreview();updateImageCost();
-    if(references.length>imageReferenceItems.length)notes.push('Some reference images could not be restored; upload them again if needed.');
-    else if(!references.length)notes.push('The original reference images are no longer stored; upload them again if needed.');
-    m.textContent='Prompt and settings reused.'+(imageReferenceItems.length?' '+imageReferenceItems.length+' reference image'+(imageReferenceItems.length===1?'':'s')+' restored.':'')+(notes.length?' '+notes.join(' '):'');
+    if(promptBox.value!==history.prompt||$('imageModel').value!==modelAtRestore||imageReferenceItems.some(x=>!x.characterId)){
+      m.textContent='Prompt, reference selection or model changed during restore. Your current selection was kept.';
+      scheduleCharacters('image');return;
+    }
+    const {manual,prompt}=characterHistoryImages(history,references);
+    const usable=manual.filter(image=>['image/jpeg','image/png','image/webp'].includes(image.mime_type)&&(!cap.maxBytes||!image.byte_length||image.byte_length<=cap.maxBytes));
+    promptBox.value=prompt;updatePromptCounts();
+    imageReferenceItems=[...usable.map(image=>reusedImageRefItem(image,String(g.id))),...imageReferenceItems.filter(x=>x.characterId)];
+    renderImageReferencePreview();updateImageCost();scheduleCharacters('image');
+    if(manual.length>usable.length)notes.push('Some reference images could not be restored; upload them again if needed.');
+    else if(!manual.length&&!history.records.length)notes.push('The original reference images are no longer stored; upload them again if needed.');
+    m.textContent='Prompt and settings reused.'+(usable.length?' '+usable.length+' reference image'+(usable.length===1?'':'s')+' restored.':'')+(notes.length?' '+notes.join(' '):'')+characterReuseNote(history);
   };
+
   // The gallery list already carries the reference list, so this is normally instant.
   if(Array.isArray(g.reference_images)){applyReferences(g.reference_images);return;}
 
@@ -3877,7 +3891,7 @@ async function reuseImageGeneration(id){
     if(token!==imageReuseToken)return;
     m.className='msg err';m.textContent=e.name==='TimeoutError'?'Reference images took too long to restore. Upload them again or click Reuse prompt to retry.':e.message;
   }finally{
-    if(token===imageReuseToken){b.removeAttribute('aria-busy');b.disabled=false;}
+    if(token===imageReuseToken){b.removeAttribute('aria-busy');b.disabled=false;scheduleCharacters('image');}
   }
 }
 
@@ -3941,7 +3955,7 @@ function imageGenerationCard(g){
     '<div class="job-body">'+
       '<div class="job-top"><span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(g.status)+'</span><span class="kicker">'+g.credits_cost+' cr</span></div>'+
       '<div class="job-title">'+escapeHtml(imageModelLabel(g.model))+' · '+escapeHtml(g.aspect_ratio)+(g.quality?' · '+escapeHtml(imageQualityLabel(g.quality)):'')+'</div>'+
-      '<p class="job-prompt">'+escapeHtml((g.prompt||'').slice(0,180))+'</p>'+
+      '<p class="job-prompt">'+escapeHtml(characterDisplayPrompt(g).slice(0,180))+'</p>'+
       (g.error_message?'<div class="job-error">'+escapeHtml(g.error_message)+'</div>':'')+
       '<div class="job-actions">'+download+reuse+del+'</div>'+
     '</div></article>';
@@ -3965,7 +3979,7 @@ function openImagePreview(id){
   $('generatedImageAspect').textContent=generation.aspect_ratio||'—';
   $('generatedImageQuality').textContent=generation.quality?imageQualityLabel(generation.quality):'Default';
   $('generatedImageCost').textContent=String(generation.credits_cost??'—');
-  $('generatedImagePrompt').textContent=generation.prompt||'No prompt saved for this image.';
+  $('generatedImagePrompt').textContent=characterDisplayPrompt(generation)||'No prompt saved for this image.';
   $('generatedImagePromptDetails').open=window.innerWidth>760;
   $('generatedImageDimensions').textContent='Loading…';
   $('reuseImagePreviewBtn').disabled=$('generateImageBtn').disabled;
@@ -4295,6 +4309,7 @@ async function createGeneration(){
     m.textContent='Submitting generation...';
     const form=new FormData();
     form.append('prompt',prompt);
+    appendCharacterContext(form,'video',sent.prompt);
     if(reviewedVideoPriceRequired(model))form.append('maxCustomerCredits',String(ceiling));
     form.append('model',$('model').value);
     form.append('duration',$('duration').value);
@@ -4368,8 +4383,8 @@ function findGeneration(id){
 }
 
 let videoReuseToken=0;
-function applyVideoReuseSettings(g){
-  $('prompt').value=g.prompt||'';updatePromptCounts();
+function applyVideoReuseSettings(g,prompt=g.prompt||''){
+  $('prompt').value=prompt;updatePromptCounts();
   if([...$('model').options].some(o=>o.value===g.model)){
     $('model').value=g.model;
     renderDurations(true,false);
@@ -4418,31 +4433,29 @@ async function restoreVideoReferenceFiles(generationId,images){
 async function reuseGeneration(id){
   const g=findGeneration(id),b=$('generateBtn'),m=$('genMsg');
   if(isCartoonGeneration(g))return reuseCartoon(g);
-  // Leave the form alone while a generation is being submitted.
   if(!g||b.disabled)return;
   const token=++videoReuseToken;
-  // Settings come from the gallery data already in memory, so the form fills instantly.
+  if((g.character_context||legacyCharacterHistory(g.prompt))&&!characterLoaded)await loadCharacters();
+  if(token!==videoReuseToken)return;
+  const history=characterHistory(g);
   go($('cinema').classList.contains('active')?'cinema':'create');
-  applyVideoReuseSettings(g);
-  clearReferenceItems();
-  clearVideoReferenceItems();
-  clearAudioReferenceItems();
+  cancelCharacterSync('video');
+  clearReferenceItems();clearVideoReferenceItems();clearAudioReferenceItems();
+  applyVideoReuseSettings(g,history.prompt);
   reusedReferenceGenerationId=null;
   renderReferencePreview();
   const promptBox=$('prompt');
-  promptBox.focus({preventScroll:true});
-  promptBox.scrollIntoView({behavior:'smooth',block:'center'});
+  promptBox.focus({preventScroll:true});promptBox.scrollIntoView({behavior:'smooth',block:'center'});
   m.className='msg muted';
   const reuseCap=normalizedClientCapabilities(currentVideoModel(),'video').image;
   const modelAtRestore=$('model').value;
   if(g.mode==='text-to-video'||!reuseCap.supported){
+    scheduleCharacters('video');
     updateCost({previousGeneration:g});
-    m.textContent='Prompt and generation settings reused.';
+    m.textContent='Prompt and generation settings reused.'+characterReuseNote(history);
     return;
   }
-
-  // Download independent copies so deleting the original gallery entry cannot break later submissions.
-  m.textContent='Prompt and settings reused. Restoring reference images…';
+  m.textContent='Prompt and settings reused. Restoring references…';
   videoReferenceRestoreInFlight=true;
   updateCost({previousGeneration:g,previewOnly:true});
   b.setAttribute('aria-busy','true');
@@ -4450,19 +4463,24 @@ async function reuseGeneration(id){
     const d=await api('/api/generations/'+encodeURIComponent(id),{signal:AbortSignal.timeout(20000)});
     if(token!==videoReuseToken)return;
     const restored=Array.isArray(d.generation?.reference_images)?d.generation.reference_images:[];
-    const files=await restoreVideoReferenceFiles(id,restored);
+    const {manual,prompt}=characterHistoryImages(history,restored);
+    const files=await restoreVideoReferenceFiles(id,manual);
     if(token!==videoReuseToken)return;
-    if(referenceItems.length||$('model').value!==modelAtRestore){
-      m.textContent='Reference selection or model changed during restore. Your current selection was kept.';
+    if(referenceItems.some(x=>!x.characterId)||$('model').value!==modelAtRestore||promptBox.value!==history.prompt){
+      m.textContent='Prompt, reference selection or model changed during restore. Your current selection was kept.';
       return;
     }
-    referenceItems=files.map((file,index)=>freshReferenceItem(file,defaultImageRole(reuseCap,index)));
+    promptBox.value=prompt;updatePromptCounts();
+    referenceItems=[...files.map((file,index)=>freshReferenceItem(file,defaultImageRole(reuseCap,index))),...referenceItems.filter(x=>x.characterId)];
     reusedReferenceGenerationId=null;
     renderReferencePreview();
-    if(referenceItems.length){
-      m.textContent='Prompt, settings, and '+referenceItems.length+' reference image'+(referenceItems.length===1?'':'s')+' reused. Drag to reorder or remove any image.';
+    const note=characterReuseNote(history);
+    if(files.length){
+      m.textContent='Prompt, settings, and '+files.length+' reference image'+(files.length===1?'':'s')+' reused.'+note;
+    }else if(history.records.length){
+      m.textContent='Prompt and settings reused.'+note;
     }else{
-      m.textContent='Prompt and settings reused. The reference images for this older generation are no longer stored, so upload them again if needed.';
+      m.textContent='Prompt and settings reused. The reference images for this older generation are no longer stored, so upload them again if needed.'+note;
     }
   }catch(e){
     if(token!==videoReuseToken)return;
@@ -4472,6 +4490,7 @@ async function reuseGeneration(id){
     if(token===videoReuseToken){
       b.removeAttribute('aria-busy');
       videoReferenceRestoreInFlight=false;
+      scheduleCharacters('video');
       updateCost({previousGeneration:g});
     }
   }
@@ -4622,7 +4641,7 @@ function jobCard(g){
     '<div class="job-body">'+
       '<div class="job-top"><span class="badge '+escapeHtml(g.status)+'">'+escapeHtml(statusLabel)+'</span><span class="kicker">'+g.credits_cost+' cr</span></div>'+
       '<div class="job-title">'+(upscale?'Upscaled to '+escapeHtml(upscaleLabel(g.resolution))+' · '+(Number(g.duration)>0?g.duration+'s':'')+' · '+escapeHtml(g.aspect_ratio):(isCartoonGeneration(g)?escapeHtml(cartoonStyleLabel(g.generation_options.cartoon_style))+' · ':'')+escapeHtml((videoToolLabel(g)||videoModelLabel(g.model)))+' · '+(Number(g.duration)>0?g.duration+'s':'Default')+(g.resolution?' · '+escapeHtml(g.resolution):'')+' · '+escapeHtml(g.aspect_ratio))+'</div>'+
-      '<p class="job-prompt">'+escapeHtml((g.prompt||'').slice(0,160))+'</p>'+
+      '<p class="job-prompt">'+escapeHtml(characterDisplayPrompt(g).slice(0,160))+'</p>'+
       (g.error_message?'<div class="job-error">'+escapeHtml(g.error_message)+'</div>':'')+
       (needsReview?'<div class="muted">Generation ID <code>'+escapeHtml(g.id)+'</code></div>':'')+
       '<div class="job-actions">'+reuseButton+upscaleButton+downloadButton+deleteButton+'</div>'+
@@ -4673,7 +4692,7 @@ function openVideoPreview(id){
   $('generatedVideoAspect').textContent=g.aspect_ratio||'—';
   $('generatedVideoDuration').textContent=Number(g.duration)>0?g.duration+' s':'—';
   $('generatedVideoCost').textContent=String(g.credits_cost??'—');
-  $('generatedVideoPrompt').textContent=g.prompt||'No prompt saved for this video.';
+  $('generatedVideoPrompt').textContent=characterDisplayPrompt(g)||'No prompt saved for this video.';
   $('generatedVideoPromptDetails').open=window.innerWidth>760;
   $('generatedVideoDimensions').textContent='Loading…';
   const reuse=$('reuseVideoPreviewBtn');
@@ -4792,7 +4811,7 @@ function renderUpscalerConfig(){
 function upscaleCandidates(){return generations.filter(g=>g.status==='completed'&&g.has_video&&!isUpscaleGeneration(g)&&Number(g.duration)>0)}
 function renderUpscaler(){
   const list=upscaleCandidates(),select=$('upscaleVideo'),previous=select.value;
-  select.innerHTML=list.map(g=>'<option value="'+escapeHtml(g.id)+'">'+escapeHtml((g.prompt||'Video').slice(0,48))+' · '+g.duration+'s</option>').join('');
+  select.innerHTML=list.map(g=>'<option value="'+escapeHtml(g.id)+'">'+escapeHtml((characterDisplayPrompt(g)||'Video').slice(0,48))+' · '+g.duration+'s</option>').join('');
   if(list.some(g=>g.id===previous))select.value=previous;
   $('upscaleLibraryEmpty').classList.toggle('hide',list.length>0);
   select.classList.toggle('hide',!list.length);
