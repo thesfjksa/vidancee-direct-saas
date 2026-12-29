@@ -1,3 +1,9 @@
+## 29 December 2026 — Microphone recording wherever audio is uploaded
+
+- The existing Character recorder remains available. Voice Studio dubbing/voice changer and cloning now offer Record beside Upload, with playback, re-record, remove, and existing one-click submission. Video and Cinema share the same model-aware Record audio control beside Add audio.
+- Capture stays local until the existing submission. WAV is encoded as mono 24 kHz PCM; recordings enforce 5-minute capture limits (or the smaller model reference time/size limit), clone minimum ten seconds, reference slots, microphone permission errors, cancellation and track cleanup. Original upload limits and server validation/billing are unchanged.
+- Verification: Chromium fake microphone tests cover real WAV conversion, cloning, dubbing, voice changing, permission denial, cancellation, model-based limits and shared composer, plus desktop/mobile screenshots. Deployment pending all CI and visual review; no paid generation.
+
 # CMMTools project handoff
 
 ## 29 December 2026 — One-click Voice Studio and dubbing validation

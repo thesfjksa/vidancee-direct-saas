@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/payment-qr.css?v=1">
 <link rel="stylesheet" href="/cinema-planner.css?v=7">
 <link rel="stylesheet" href="/voice-picker.css?v=20261229-one-click">
+<link rel="stylesheet" href="/audio-recorder.css?v=1">
 <script src="/dope-performance.js?v=11"></script>
 <link rel="stylesheet" href="/site-visuals.css?v=20261123-visuals1-20261223-workspace"><style>
 /* Creation home and compact studio navigation */
@@ -553,7 +554,9 @@
                 <button type="button" id="addImageReferenceButton" class="btn secondary" onclick="$('imageInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Add image</span></button>
                 <button type="button" id="addVideoReferenceButton" class="btn secondary hide" onclick="$('videoReferenceInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3Z"/></svg><span>Add video</span></button>
                 <button type="button" id="addAudioReferenceButton" class="btn secondary hide" onclick="$('audioReferenceInput').click()"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18V5l12-2v13M9 18c0 3-6 3-6 0s6-3 6 0ZM21 16c0 3-6 3-6 0s6-3 6 0Z"/></svg><span>Add audio</span></button>
+                <button type="button" id="referenceRecordBtn" class="btn secondary cmm-record-button hide" aria-describedby="referenceRecordStatus" onclick="CMMRecorder.toggle('reference')"><svg class="cmm-rec-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg><span>Record audio</span></button>
               </div>
+              <p id="referenceRecordStatus" class="cmm-record-status" role="status" aria-live="polite"></p>
               <div id="videoImageReferenceBlock"><div id="imagePreview" class="image-preview"></div></div>
               <div id="videoVideoReferenceBlock" class="hide"><div id="videoReferenceList" class="video-reference-list"></div></div>
               <div id="videoAudioReferenceBlock" class="hide"><div id="audioReferenceList" class="video-reference-list"></div></div>
@@ -716,7 +719,7 @@
             <div id="voiceLanguageWrap" class="field"><label for="voiceLanguage">Language</label><select id="voiceLanguage" onchange="scheduleVoiceCost()"></select></div>
             <div id="voiceSpeakerRows" class="hide"><p>Write each turn as <strong>Speaker: text</strong>. Use the speaker names below.</p><div id="voiceDialogueSpeakers" style="display:grid;gap:12px"></div><button class="btn secondary" onclick="addVoiceSpeaker()">Add speaker</button></div>
             <div id="voiceTextWrap" class="field"><label for="voiceText">Script</label><textarea id="voiceText" style="min-height:220px" maxlength="5000" placeholder="Type or paste your speech text…" oninput="scheduleVoiceCost()"></textarea></div>
-            <div id="voiceUploadWrap" class="field hide"><label for="voiceFile">Source file</label><input id="voiceFile" type="file" accept="audio/*" onchange="voiceInvalidate()"><div id="voiceUploadHelp" class="muted" style="margin-top:8px"></div></div>
+            <div id="voiceUploadWrap" class="field hide"><label for="voiceFile">Source file</label><div class="cmm-record-actions"><input id="voiceFile" type="file" accept="audio/*" onchange="voiceInvalidate()"><button type="button" id="sourceRecordBtn" class="btn secondary cmm-record-button" aria-describedby="sourceRecordStatus" onclick="CMMRecorder.toggle('source')"><svg class="cmm-rec-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg><span>Record</span></button></div><p id="sourceRecordStatus" class="cmm-record-status" role="status" aria-live="polite"></p><div id="sourceRecordedPreview" class="cmm-record-preview" hidden><div><strong>Recorded audio</strong><button type="button" class="cmm-record-remove" onclick="CMMRecorder.remove('source')" aria-label="Remove recording">Remove</button></div><audio controls preload="metadata" aria-label="Recorded audio preview"></audio></div><div id="voiceUploadHelp" class="muted" style="margin-top:8px"></div></div>
             <div id="voiceDubLanguages" class="control-grid hide"><div><label for="voiceDubSource">Source language</label><select id="voiceDubSource" onchange="voiceInvalidate()"></select></div><div><label for="voiceDubTarget">Target language</label><select id="voiceDubTarget" onchange="voiceInvalidate()"></select></div><p class="muted">The dubbing service selects the model. Video sources return a dubbed video; audio sources return audio.</p></div>
             <div id="voicePauseWrap" class="field hide"><label for="voicePause">Pause between turns (seconds)</label><input id="voicePause" type="number" min="0" max="3" step=".1" value=".5" onchange="voiceInvalidate()"></div>
             <div class="cost-row" style="margin:18px 0 10px"><span>Estimated credits</span><strong id="voiceCost">Calculated on start</strong></div>
@@ -736,7 +739,7 @@
         <div id="voiceClonePanel" class="two-col hide">
           <div class="card"><div class="panel-title">Clone a voice</div><p class="muted">Upload an MP3, WAV, or M4A recording lasting 10 seconds to 5 minutes, up to 20 MB. Your clone stays private to your account and uses MiniMax voice synthesis.</p>
             <div class="field"><label for="cloneVoiceName">Voice name</label><input id="cloneVoiceName" maxlength="80" placeholder="My voice"></div>
-            <div class="field"><label for="cloneVoiceFile">Audio sample</label><input id="cloneVoiceFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus"></div>
+            <div class="field"><label for="cloneVoiceFile">Audio sample</label><div class="cmm-record-actions"><input id="cloneVoiceFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus"><button type="button" id="cloneRecordBtn" class="btn secondary cmm-record-button" aria-describedby="cloneRecordStatus" onclick="CMMRecorder.toggle('clone')"><svg class="cmm-rec-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg><span>Record</span></button></div><p id="cloneRecordStatus" class="cmm-record-status" role="status" aria-live="polite"></p><div id="cloneRecordedPreview" class="cmm-record-preview" hidden><div><strong>Recorded audio</strong><button type="button" class="cmm-record-remove" onclick="CMMRecorder.remove('clone')" aria-label="Remove recording">Remove</button></div><audio controls preload="metadata" aria-label="Recorded audio preview"></audio></div></div>
             <div class="control-grid"><div><label for="cloneLanguage">Sample language</label><select id="cloneLanguage"></select></div><div><label for="cloneGender">Gender</label><select id="cloneGender"><option>Male</option><option>Female</option></select></div></div>
             <div class="field"><label for="clonePreview">Preview text</label><input id="clonePreview" maxlength="200" value="Hello, this is my cloned voice."></div><div class="cost-row"><span>Cloning cost</span><strong id="clonePrice">Checking…</strong></div>
             <button id="cloneVoiceBtn" class="btn primary" onclick="createVoiceClone()">Create cloned voice</button><div id="cloneVoiceMsg" class="msg muted" aria-live="polite"></div><div id="voiceCloneList" style="display:grid;gap:8px;margin-top:12px"></div>
@@ -1145,7 +1148,8 @@
   </div>
 </dialog>
 
-<script src="/voice-studio.js?v=20261229-one-click"></script>
+<script src="/audio-recorder.js?v=1"></script>
+<script src="/voice-studio.js?v=20261229-one-click-record"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
 <script src="/characters.js?v=5"></script>
@@ -1456,6 +1460,7 @@ document.addEventListener('click',event=>{
 });
 
 function go(name){
+  window.CMMRecorder?.navigate(name);
   if(name!=='characters'&&typeof cancelCharacterRecording==='function')cancelCharacterRecording();
   if(studioMenuToggle.offsetWidth&&$('studioNav').contains(document.activeElement))studioMenuToggle.focus({preventScroll:true});
   setStudioMenu(false);
@@ -2471,6 +2476,8 @@ function renderVideoReferenceControls(modelChanged=false){
   $('addImageReferenceButton').classList.toggle('hide',!imageCap.supported);
   $('addVideoReferenceButton').classList.toggle('hide',!videoCap.supported);
   $('addAudioReferenceButton').classList.toggle('hide',!audioCap.supported);
+  $('referenceRecordBtn').classList.toggle('hide',!audioCap.supported);
+  if(modelChanged||!audioCap.supported)window.CMMRecorder?.cancel('reference');
   $('videoReferenceTypeButtons').classList.toggle('hide',!imageCap.supported&&!videoCap.supported&&!audioCap.supported);
   $('videoReferenceInput').accept=videoCap.formats.length&&videoCap.formats.every(f=>f==='mp4')
     ?'video/mp4': 'video/mp4,video/webm,video/quicktime';
@@ -2754,7 +2761,7 @@ function missingRequiredVideoReferences(model){
 }
 function syncVideoGenerateButton(){
   const model=currentVideoModel();
-  $('generateBtn').disabled=videoSubmissionInFlight||videoReferenceRestoreInFlight||
+  $('generateBtn').disabled=videoSubmissionInFlight||videoReferenceRestoreInFlight||Boolean(window.CMMRecorder?.busy('reference'))||
     !model||model.unavailable===true||missingRequiredVideoReferences(model)||
     Boolean(reviewedVideoPriceRequired(model)&&!reviewedVideoPriceFor(model));
 }
@@ -3358,6 +3365,7 @@ function setupVideoReferenceDrop(){
 }
 
 function clearAudioReferenceItems(){
+  window.CMMRecorder?.cancel('reference');
   for(const item of audioReferenceItems){
     if(item.url)URL.revokeObjectURL(item.url);
   }
@@ -4290,7 +4298,7 @@ function assertVideoSubmissionSelection(selection,prompt){
 }
 async function createGeneration(){
   const b=$('generateBtn'),m=$('genMsg');
-  if(videoSubmissionInFlight||b.disabled||!characterSubmissionReady('video'))return;
+  if(videoSubmissionInFlight||b.disabled||window.CMMRecorder?.busy('reference')||!characterSubmissionReady('video'))return;
   const model=currentVideoModel();
   const ceiling=reviewedVideoPriceFor(model);
   if(reviewedVideoPriceRequired(model)&&!ceiling){updateCost();return;}
