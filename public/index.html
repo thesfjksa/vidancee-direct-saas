@@ -266,7 +266,7 @@
  #shell .topnav .brand-logo{content:url(/assets/cmmtools-icon.png);width:32px;height:32px}
 }
 
-</style><link rel="stylesheet" href="/characters.css?v=2"></head>
+</style><link rel="stylesheet" href="/characters.css?v=3"></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -396,8 +396,22 @@
       </div>
       <div class="character-field">
         <label for="characterVoiceFile">Voice <span class="character-optional">optional</span></label>
-        <input id="characterVoiceFile" type="file" accept="audio/mpeg,audio/wav,.mp3,.wav">
-        <small>MP3 or WAV · up to 2 MB. Use authorized audio.</small>
+        <div class="character-voice-actions">
+          <input id="characterVoiceFile" class="character-file-input" type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" aria-label="Upload voice sample">
+          <label for="characterVoiceFile" class="character-secondary character-voice-upload">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>Upload
+          </label>
+          <button type="button" id="characterRecordBtn" class="character-secondary" aria-describedby="characterVoiceHint">
+            <svg class="character-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg><span class="character-record-dot" aria-hidden="true"></span><span id="characterRecordLabel">Record</span>
+          </button>
+        </div>
+        <div id="characterRecordingTime" class="character-record-time" hidden aria-hidden="true"><span></span><strong id="characterRecordClock">0:00</strong><small>/ 0:30</small></div>
+        <p id="characterRecordStatus" class="character-record-status" role="status" aria-live="polite"></p>
+        <div id="characterVoiceReady" class="character-voice-ready" hidden>
+          <div class="character-voice-meta"><span id="characterVoiceName"></span><button type="button" id="characterVoiceRemove" class="character-voice-remove" aria-label="Remove voice sample">Remove</button></div>
+          <audio id="characterVoicePreview" controls preload="metadata" aria-label="Voice sample playback"></audio>
+        </div>
+        <small id="characterVoiceHint">MP3 or WAV · up to 2 MB. Record up to 30 seconds. Use authorized audio.</small>
       </div>
       <button type="submit" id="characterSave" class="character-primary">Save character</button>
       <p id="characterFormMsg" role="status" aria-live="polite"></p>
@@ -1134,7 +1148,7 @@
 <script src="/voice-studio.js?v=20261125-recording-upload"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
-<script src="/characters.js?v=2"></script>
+<script src="/characters.js?v=3"></script>
 <script>
 let authMode='login',config=null,me=null,poll=null,generations=[],currentFilter='all',generationLoadPending=false;
 let imageGenerations=[],imageFilter='all',imageGenerationLoadPending=false,planStatus=null;
@@ -1441,6 +1455,7 @@ document.addEventListener('click',event=>{
 });
 
 function go(name){
+  if(name!=='characters'&&typeof cancelCharacterRecording==='function')cancelCharacterRecording();
   if(studioMenuToggle.offsetWidth&&$('studioNav').contains(document.activeElement))studioMenuToggle.focus({preventScroll:true});
   setStudioMenu(false);
   closeCustomSelects();

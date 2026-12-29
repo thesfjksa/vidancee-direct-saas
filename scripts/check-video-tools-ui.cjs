@@ -27,13 +27,13 @@ const modelFixtures=[
 
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1010 } });
     const errors = [];
     const quotes = [];
     let submitted;
-    let generationPosts=0,characterVideoForm,characterImageForm;
+    let generationPosts=0,characterVideoForm,characterImageForm,savedVoiceData;
     const savedCharacters=[];
     const savedId='11111111-1111-4111-8111-111111111111';
     const favorites=new Set();
@@ -41,7 +41,7 @@ const modelFixtures=[
     let backupNoticeState={id:'initial',deadline:'2026-12-24T03:11:00.000Z'};
     let backupNoticeWrites=0;
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
@@ -49,7 +49,12 @@ const modelFixtures=[
         if(route.request().method()==='POST'){
           assert.match(route.request().postData(),/name="name"\r\n\r\nAyaan/);
           assert.doesNotMatch(route.request().postData(),/name="(?:alias|appearance|movement|voiceDescription|videos)"/);
-          assert.match(route.request().postData(),/name="audios"/);
+          assert.match(route.request().postData(),/name="audios"; filename="character-voice.wav"/);
+          const posted=await new Response(route.request().postDataBuffer(),{headers:{'content-type':route.request().headers()['content-type']}}).formData(),voice=posted.get('audios');
+          assert.equal(voice.type,'audio/wav');savedVoiceData=Buffer.from(await voice.arrayBuffer());
+          assert.equal(savedVoiceData.toString('ascii',0,4),'RIFF');assert.equal(savedVoiceData.toString('ascii',8,12),'WAVE');
+          assert.equal(savedVoiceData.readUInt16LE(22),1);assert.equal(savedVoiceData.readUInt32LE(24),24000);
+          assert(savedVoiceData.length>44+12000&&savedVoiceData.length<=2*1024*1024);
           assert(route.request().postDataBuffer().length<5*1024*1024,'20 MB portrait must be optimized before upload');
           assert.match(route.request().postData(),/name="images"/);
           savedCharacters.push({id:savedId,name:'Ayaan',alias:'ayaan',appearance:'',voiceDescription:'',movement:'',portrait:'/api/characters/'+savedId+'/portrait',voice:'/api/characters/'+savedId+'/voice'});
@@ -57,7 +62,7 @@ const modelFixtures=[
         }
         return route.fulfill({json:{ok:true,characters:savedCharacters}});
       }
-      if(path==='/api/characters/'+savedId+'/voice')return route.fulfill({contentType:'audio/wav',body:Buffer.from('RIFF0000WAVE0000')});
+      if(path==='/api/characters/'+savedId+'/voice')return route.fulfill({contentType:'audio/wav',body:savedVoiceData||Buffer.from('RIFF0000WAVE0000')});
       if(path==='/api/characters/'+savedId+'/portrait')return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/rayyan.webp')});
       if(path==='/api/characters/'+savedId&&route.request().method()==='DELETE'){savedCharacters.length=0;return route.fulfill({json:{ok:true}});}
       if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:recommended,imagePricing:[],signupsEnabled:true}});
@@ -461,7 +466,46 @@ const modelFixtures=[
     await page.waitForFunction(()=>document.getElementById('characterFormMsg').textContent.includes('20 MB or smaller'));
     assert.equal(await page.locator('#characterPortrait').evaluate(el=>el.files.length),0);
     await page.locator('#characterPortrait').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:Buffer.concat([originalPortrait,Buffer.alloc(limit-originalPortrait.length)])});
+    // Keep both input methods in the same voice field. Test a real fake-device capture.
     await page.locator('#characterVoiceFile').setInputFiles({name:'voice.wav',mimeType:'audio/wav',buffer:Buffer.from('RIFF0000WAVE0000')});
+    assert.equal(await page.locator('#characterVoiceName').textContent(),'voice.wav');
+    await page.locator('#characterVoiceRemove').click();
+    assert.equal(await page.locator('#characterVoiceReady').isVisible(),false);
+    await page.evaluate(()=>{window.originalCharacterMic=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError'));});
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>document.getElementById('characterRecordStatus').textContent.includes('denied'));
+    assert.equal(await page.locator('#characterVoiceFile').isEnabled(),true);
+    await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.originalCharacterMic;});
+    await page.context().grantPermissions(['microphone'],{origin});
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>characterRecordPhase==='recording');
+    assert.equal(await page.locator('#characterSave').isEnabled(),false);
+    await page.evaluate(()=>{window.firstCharacterMicTracks=characterCapture.stream.getTracks()});
+    // Navigation cancels capture and releases the microphone.
+    await page.evaluate(()=>go('home'));
+    await page.waitForFunction(()=>characterRecordPhase==='idle'&&window.firstCharacterMicTracks.every(t=>t.readyState==='ended'));
+    await page.evaluate(()=>go('characters'));
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>characterRecordPhase==='recording');
+    await page.evaluate(()=>{window.firstCharacterMicTracks=characterCapture.stream.getTracks()});
+    for(const width of [1440,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#characterForm').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'character-recording-'+width+'.png'),animations:'disabled'});
+    }
+    await page.waitForFunction(()=>performance.now()-characterCapture.started>=800);
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>characterRecordPhase==='idle'&&characterVoiceClip?.type==='audio/wav');
+    assert(await page.evaluate(()=>window.firstCharacterMicTracks.every(t=>t.readyState==='ended')));
+    assert.equal(await page.locator('#characterRecordLabel').textContent(),'Re-record');
+    await page.waitForFunction(()=>Number.isFinite(document.getElementById('characterVoicePreview').duration));
+    assert(await page.locator('#characterVoicePreview').evaluate(el=>el.duration>0.25&&el.duration<=30));
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>characterRecordPhase==='recording');
+    await page.waitForFunction(()=>performance.now()-characterCapture.started>=800);
+    await page.locator('#characterRecordBtn').click();
+    await page.waitForFunction(()=>characterRecordPhase==='idle'&&characterVoiceClip?.size>12044);
+    assert.equal(await page.locator('#characterVoiceName').textContent(),'character-voice.wav');
     await page.locator('#characterPortraitPreview').evaluate(img=>img.decode());
     for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:900});

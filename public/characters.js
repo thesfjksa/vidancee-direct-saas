@@ -85,7 +85,7 @@ function updateCharacterPreview(){
 function customizeCharacter(c){
  characterPresetSource=c;
  $('characterName').value='';
- $('characterVoiceFile').value='';
+ cancelCharacterRecording();$('characterVoiceFile').value='';setCharacterVoice(null);characterVoiceMessage('');
  $('characterPortrait').value='';
  updateCharacterPortraitChoices();$('characterPortraitChoice').value='preset';updateCharacterPreview();
  $('characterForm').scrollIntoView({behavior:'auto',block:'start'});
@@ -125,9 +125,120 @@ async function compactCharacterPortrait(file){
   throw new Error('The portrait could not be optimized. Try another image.');
  }finally{bitmap.close()}
 }
+// The optional voice field accepts one uploaded or microphone-recorded file.
+const CHARACTER_RECORD_LIMIT=30;
+const CHARACTER_VOICE_LIMIT=2*1024*1024;
+let characterVoiceClip=null,characterVoiceUrl='',characterCapture=null,characterRecordPhase='idle',characterSaving=false;
+function characterVoiceMessage(message,error=false){
+ const status=$('characterRecordStatus');status.textContent=message;status.classList.toggle('character-error',error);
+}
+function syncCharacterVoiceControls(){
+ const phase=characterRecordPhase,active=phase!=='idle',btn=$('characterRecordBtn');
+ const label=phase==='asking'?'Cancel':phase==='recording'?'Stop':phase==='encoding'?'Preparing…':characterVoiceClip?.name==='character-voice.wav'?'Re-record':'Record';
+ $('characterRecordLabel').textContent=label;
+ btn.dataset.recording=phase==='recording'?'true':'false';
+ btn.disabled=characterSaving||phase==='encoding';
+ $('characterVoiceFile').disabled=characterSaving||active;
+ $('characterVoiceRemove').disabled=characterSaving||active;
+ $('characterSave').disabled=characterSaving||active;
+ $('characterRecordingTime').hidden=phase!=='recording';
+}
+function setCharacterVoice(file){
+ const audio=$('characterVoicePreview');
+ audio.pause();audio.removeAttribute('src');audio.load();
+ if(characterVoiceUrl)URL.revokeObjectURL(characterVoiceUrl);
+ characterVoiceUrl='';characterVoiceClip=file;
+ if(file){characterVoiceUrl=URL.createObjectURL(file);audio.src=characterVoiceUrl;$('characterVoiceName').textContent=file.name;}
+ else $('characterVoiceName').textContent='';
+ $('characterVoiceReady').hidden=!file;
+ syncCharacterVoiceControls();
+}
+function releaseCharacterCapture(session){
+ if(!session)return;
+ clearInterval(session.clock);clearTimeout(session.limit);
+ for(const t of session.stream?.getTracks()||[])t.stop();
+}
+function cancelCharacterRecording(message=''){
+ const session=characterCapture;if(!session)return;
+ characterCapture=null;characterRecordPhase='idle';
+ if(session.recorder?.state==='recording'){try{session.recorder.stop()}catch{}}
+ releaseCharacterCapture(session);
+ syncCharacterVoiceControls();
+ characterVoiceMessage(message);
+}
+function characterRecordClock(session){
+ const secs=Math.min(CHARACTER_RECORD_LIMIT,Math.floor((performance.now()-session.started)/1000));
+ $('characterRecordClock').textContent='0:'+String(secs).padStart(2,'0');
+}
+function stopCharacterRecording(session=characterCapture){
+ if(!session||characterCapture!==session||characterRecordPhase!=='recording')return;
+ characterRecordPhase='encoding';clearInterval(session.clock);clearTimeout(session.limit);
+ characterVoiceMessage('Preparing your recording…');syncCharacterVoiceControls();
+ try{session.recorder.stop();releaseCharacterCapture(session);}
+ catch{cancelCharacterRecording();characterVoiceMessage('Recording could not be stopped. Please try again.',true);}
+}
+async function characterRecordingWav(blob){
+ if(!blob.size)throw new Error('No audio was recorded. Please try again.');
+ const Context=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!Context)throw new Error('Recording is not supported in this browser. Upload an MP3 or WAV instead.');
+ const context=new Context(1,1,24000),decoded=await context.decodeAudioData(await blob.arrayBuffer());
+ const count=Math.min(decoded.length,decoded.sampleRate*CHARACTER_RECORD_LIMIT);
+ if(count<decoded.sampleRate/4)throw new Error('Record at least a quarter of a second and try again.');
+ const data=new ArrayBuffer(44+count*2),view=new DataView(data),label=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i))};
+ label(0,'RIFF');view.setUint32(4,36+count*2,true);label(8,'WAVE');label(12,'fmt ');view.setUint32(16,16,true);
+ view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,decoded.sampleRate,true);view.setUint32(28,decoded.sampleRate*2,true);
+ view.setUint16(32,2,true);view.setUint16(34,16,true);label(36,'data');view.setUint32(40,count*2,true);
+ const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+ for(let i=0;i<count;i++){let sample=0;for(const channel of channels)sample+=channel[i];sample=Math.max(-1,Math.min(1,sample/channels.length));view.setInt16(44+i*2,Math.round(sample*(sample<0?32768:32767)),true);}
+ const file=new File([data],'character-voice.wav',{type:'audio/wav'});
+ if(file.size>CHARACTER_VOICE_LIMIT)throw new Error('Recording is too large. Try a shorter sample.');
+ return file;
+}
+async function startCharacterRecording(){
+ if(characterSaving||characterRecordPhase==='encoding')return;
+ if(characterRecordPhase==='recording'){stopCharacterRecording();return;}
+ if(characterRecordPhase==='asking'){cancelCharacterRecording();return;}
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){
+  characterVoiceMessage('Microphone recording is unavailable in this browser. Upload an MP3 or WAV instead.',true);return;
+ }
+ const session={chunks:[]};characterCapture=session;characterRecordPhase='asking';
+ characterVoiceMessage('Allow microphone access to start recording.');syncCharacterVoiceControls();
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  session.stream=stream;
+  if(characterCapture!==session){releaseCharacterCapture(session);return;}
+  const mimeType=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported?.(t));
+  const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);session.recorder=recorder;
+  recorder.ondataavailable=e=>{if(e.data?.size)session.chunks.push(e.data)};
+  recorder.onerror=()=>{if(characterCapture===session){cancelCharacterRecording();characterVoiceMessage('Recording was interrupted. Please try again.',true);}};
+  recorder.onstop=async()=>{
+   releaseCharacterCapture(session);
+   if(characterCapture!==session)return;
+   characterRecordPhase='encoding';syncCharacterVoiceControls();
+   try{
+    const file=await characterRecordingWav(new Blob(session.chunks,{type:recorder.mimeType||session.chunks[0]?.type||''}));
+    if(characterCapture!==session)return;
+    $('characterVoiceFile').value='';characterCapture=null;characterRecordPhase='idle';setCharacterVoice(file);
+    characterVoiceMessage('Recording ready. Play it or re-record before saving.');
+   }catch(e){
+    if(characterCapture!==session)return;
+    characterCapture=null;characterRecordPhase='idle';syncCharacterVoiceControls();
+    characterVoiceMessage(e.message||'Recording could not be prepared. Try again or upload a voice sample.',true);
+   }
+  };
+  $('characterVoicePreview').pause();recorder.start();
+  characterRecordPhase='recording';session.started=performance.now();characterRecordClock(session);
+  session.clock=setInterval(()=>characterRecordClock(session),250);
+  session.limit=setTimeout(()=>stopCharacterRecording(session),CHARACTER_RECORD_LIMIT*1000);
+  characterVoiceMessage('Recording… Speak clearly, then press Stop.');syncCharacterVoiceControls();
+ }catch(e){
+  if(characterCapture!==session){releaseCharacterCapture(session);return;}
+  cancelCharacterRecording();characterVoiceMessage(e.name==='NotAllowedError'?'Microphone access was denied. Allow it in your browser or upload a voice sample.':'Could not access the microphone. Check your device or upload a voice sample.',true);
+ }
+}
 async function saveCharacter(event){
- event.preventDefault();const b=$('characterSave'),msg=$('characterFormMsg');if(b.disabled)return;
- b.disabled=true;msg.textContent='Saving character…';
+ event.preventDefault();const b=$('characterSave'),msg=$('characterFormMsg');if(b.disabled||characterRecordPhase!=='idle'||characterSaving)return;
+ characterSaving=true;syncCharacterVoiceControls();msg.textContent='Saving character…';
  try{
   const form=new FormData();
   const name=$('characterName').value.trim();
@@ -142,13 +253,13 @@ async function saveCharacter(event){
   if(portrait.size>20*1024*1024)throw new Error('Portraits must be 20 MB or smaller.');
   portrait=await compactCharacterPortrait(portrait);
   form.append('images',portrait,portrait.name);
-  const voice=$('characterVoiceFile').files[0];
+  const voice=characterVoiceClip;
   if(voice){if(voice.size>2*1024*1024)throw new Error('Voice files must be 2 MB or smaller.');form.append('audios',voice,voice.name);}
   const d=await api('/api/characters',{method:'POST',body:form});
   if(!d.character?.id)throw new Error('The character was not saved. Please try again.');
   privateCharacters=[d.character,...privateCharacters.filter(x=>x.id!==d.character.id)];
-  $('characterForm').reset();characterPresetSource=null;renderCharacterStudio();msg.textContent='Saved @'+d.character.alias+'.';
- }catch(e){msg.textContent=e.message;}finally{b.disabled=false}
+  $('characterForm').reset();setCharacterVoice(null);characterVoiceMessage('');characterPresetSource=null;renderCharacterStudio();msg.textContent='Saved @'+d.character.alias+'.';
+ }catch(e){msg.textContent=e.message;}finally{characterSaving=false;syncCharacterVoiceControls()}
 }
 async function deleteCharacter(c){
  if(!confirm('Delete @'+c.alias+' from your character library? Existing generations are kept.'))return;
@@ -280,6 +391,15 @@ function setupCharacters(){
  $('characterForm').addEventListener('submit',saveCharacter);
  $('characterPortrait').onchange=()=>{const file=$('characterPortrait').files[0];if(file&&file.size>20*1024*1024){$('characterPortrait').value='';$('characterFormMsg').textContent='Portraits must be 20 MB or smaller.';}else if(file){$('characterPortraitChoice').value='';$('characterFormMsg').textContent='';}updateCharacterPreview()};
  $('characterPortraitChoice').onchange=()=>{$('characterPortrait').value='';updateCharacterPreview()};
+ $('characterVoiceFile').onchange=()=>{
+  const file=$('characterVoiceFile').files[0];if(!file)return;
+  if(file.size>CHARACTER_VOICE_LIMIT){$('characterVoiceFile').value='';characterVoiceMessage('Voice files must be 2 MB or smaller.',true);return;}
+  setCharacterVoice(file);characterVoiceMessage('');
+ };
+ $('characterRecordBtn').onclick=startCharacterRecording;
+ $('characterVoiceRemove').onclick=()=>{$('characterVoiceFile').value='';setCharacterVoice(null);characterVoiceMessage('');};
+ window.addEventListener('pagehide',()=>cancelCharacterRecording());
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCharacterRecording('Recording cancelled when you left the page.');});
  $('characterSearch').oninput=renderCharacterPicker;
  for(const kind of ['video','image']){
   characterPromptBox(kind).addEventListener('input',()=>scheduleCharacters(kind));
