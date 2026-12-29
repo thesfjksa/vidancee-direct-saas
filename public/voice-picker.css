@@ -98,3 +98,17 @@
 @media(max-width:1030px){.vp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vp-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.vp-filters-extra{grid-template-columns:repeat(2,minmax(0,1fr))}.vp-status-row{align-items:flex-start}.vp-status{max-width:65%}}
 @media(max-width:640px){.voice-picker-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:0}.vp-top{padding:15px 16px}.vp-brand{gap:11px}.vp-brand-icon{width:43px;height:43px;flex-basis:43px;border-radius:12px}.vp-brand-icon svg{width:28px;height:28px}.vp-heading{font-size:17px}.vp-subtitle{font-size:11px}.vp-eyebrow{font-size:9px}.vp-tabs{padding:8px 12px}.vp-tab{padding:8px 9px;font-size:11px;gap:6px}.vp-tab svg{width:14px;height:14px}.vp-searchbar{padding:11px 14px 9px;gap:8px}.vp-searchbar input{height:41px}.vp-reset{height:41px;padding:0 11px;font-size:11px}.vp-filter-panel{padding:0 14px 9px}.vp-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vp-filters-extra{grid-template-columns:repeat(2,minmax(0,1fr))}.vp-filters label{font-size:10px}.vp-filters select{height:38px;font-size:11px}.vp-status-row{padding:10px 14px;flex-direction:column;gap:6px}.vp-status{max-width:100%;text-align:left;font-size:10.5px}.vp-grid{grid-template-columns:1fr;padding:0 14px 14px;gap:10px}.vp-card{min-height:205px;padding:14px}.vp-footer{padding:10px 14px;gap:9px;flex-direction:column;align-items:stretch}.vp-footer audio{width:100%;min-width:0}.vp-playing-icon{width:30px;height:30px}.vp-brand-icon,.vp-card{transform:none!important}}
 @media(prefers-reduced-motion:reduce){.vp-card,.vp-tab,.vp-close,.vp-card-actions button,.vp-advanced summary .vp-chevron{transition:none!important}}
+
+/* Voice jobs start with one deliberate action; there is no separate quote button. */
+#shell #voiceCompose.voice-single-panel{grid-template-columns:minmax(0,680px)}
+#shell #voiceDubLanguages>p{grid-column:1/-1;margin:0;line-height:1.5}
+#shell #voices .voice-start-action{display:flex;justify-content:center;align-items:center;width:100%;min-height:44px;margin-top:12px}
+#shell #voices .voice-start-action[aria-busy=true]{cursor:wait}
+#shell #voiceCost{font-size:13px;text-align:right}
+
+#shell #voices .voice-tools-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+#shell #voices .voice-tools-tabs .btn{min-height:40px;justify-content:center}
+#shell #voiceUploadWrap{margin-bottom:16px}
+@media(max-width:800px){#shell #voices .voice-tools-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}#shell #voices .voice-tools-tabs .btn{white-space:normal;padding:8px 6px;font-size:12px}}
+@media(max-width:480px){#shell #voices .voice-tools-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}#shell #voices .voice-tools-tabs .btn{min-width:0}}
+#shell #voiceMsg:empty{display:none}

@@ -1,6 +1,6 @@
 'use strict';
 const Busboy=require('busboy'),path=require('node:path');
-const {probe,probeCloneSample}=require('./voice_probe');
+const {probe,probeCloneSample,probeVoiceSource}=require('./voice_probe');
 const {fail}=require('./voice_contract');
 const AUDIO=new Set(['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/wave','audio/mp4','audio/m4a','audio/aac','audio/ogg','audio/webm','audio/flac','audio/x-flac']);
 const VIDEO=new Set(['video/mp4','video/quicktime','video/webm']);
@@ -14,6 +14,11 @@ function cloneAudioType(type,filename){
  }
  return CLONE_AUDIO_ALIASES.get(type)||type;
 }
+const SOURCE_EXTENSIONS=new Map([...CLONE_AUDIO_EXTENSIONS,['.mp4','video/mp4'],['.mov','video/quicktime'],['.webm','video/webm'],['.ogg','audio/ogg'],['.opus','audio/ogg'],['.aac','audio/aac'],['.flac','audio/flac']]);
+function sourceMediaType(type,filename){
+ if(!type||type==='application/octet-stream')return SOURCE_EXTENSIONS.get(path.extname(filename||'').toLowerCase())||type;
+ return CLONE_AUDIO_ALIASES.get(type)||type;
+}
 function readUpload(req,{maxBytes=100*1024*1024,allowVideo=true}={}){return new Promise((resolve,reject)=>{
  const fields=Object.create(null);let sample=null,settled=false;
  const stop=e=>{if(!settled){settled=true;reject(e);}};let bb;
@@ -21,7 +26,7 @@ function readUpload(req,{maxBytes=100*1024*1024,allowVideo=true}={}){return new 
  bb.on('field',(name,value,info)=>{if(info.valueTruncated)return stop(fail(400,'Voice settings are too large.'));fields[name]=value;});
  bb.on('file',(name,file,info)=>{
   const type=String(info.mimeType||'').toLowerCase();
-  const mimeType=allowVideo?type:cloneAudioType(type,info.filename);
+  const mimeType=allowVideo?sourceMediaType(type,info.filename):cloneAudioType(type,info.filename);
   if(name!=='file'||(!AUDIO.has(mimeType)&&!(allowVideo&&VIDEO.has(mimeType)))){file.resume();stop(fail(400,allowVideo?'Upload a supported audio or video file.':'Choose an MP3, WAV, or M4A recording.'));return;}
   const chunks=[];let bytes=0;
   file.on('data',chunk=>{if(!settled){bytes+=chunk.length;chunks.push(chunk);}});
@@ -32,4 +37,4 @@ function readUpload(req,{maxBytes=100*1024*1024,allowVideo=true}={}){return new 
  bb.on('error',stop);req.on('aborted',()=>stop(fail(400,'Upload interrupted.')));
  bb.on('close',()=>{if(settled)return;if(!sample)return stop(fail(400,'A media file is required.'));settled=true;resolve({...fields,sample});});req.pipe(bb);
 });}
-module.exports={readUpload,probe,probeCloneSample};
+module.exports={readUpload,probe,probeCloneSample,probeVoiceSource};

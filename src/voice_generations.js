@@ -74,7 +74,7 @@ async function createVoiceGenerationForUser(userId,input,options={}){
       cost=vibiToCustomerCredits(providerCostValue,basis);
       params.billingPolicy='vibi-at-cost-v1';params.sourceCreditsPerPkr=VIBI_CREDITS_PER_PKR;params.customerCreditsPerPkr=basis;
     }else cost=applyPriceRate(cost,priceRate(user));
-    if(options.expectedCost!==undefined&&(!Number.isFinite(Number(options.expectedCost))||Math.abs(Number(options.expectedCost)-cost)>.01))throw Object.assign(new Error('The voice price has changed. Check credits again.'),{statusCode:409});
+    if(options.expectedCost!==undefined&&(!Number.isFinite(Number(options.expectedCost))||Math.abs(Number(options.expectedCost)-cost)>.01))throw Object.assign(new Error('The voice price has changed. Start generation again.'),{statusCode:409});
     params.billingRate=provider==='vibi'?1:priceRate(user);
     if(Number(user.credits)<cost){
       const error=new Error('Not enough credits.');error.statusCode=402;throw error;

@@ -35,6 +35,8 @@ const modelFixtures=[
     let submitted;
     let generationPosts=0,characterVideoForm,characterImageForm,savedVoiceData;
     const restoredHistoryFiles=[];
+    const voiceRequests=[],voiceQuoteRequests=[];
+    let failDubOnce=true;
     const savedCharacters=[];
     const savedId='11111111-1111-4111-8111-111111111111';
     const favorites=new Set();
@@ -123,6 +125,27 @@ const modelFixtures=[
       if(/^\/api\/generations\/history-(?:legacy|current)\/reference-images\/\d+$/.test(path)){
         restoredHistoryFiles.push(path.split('/').at(-1));
         return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/kenji.webp')});
+      }
+      if(path==='/api/voice-options')return route.fulfill({json:{ok:true,voices:[{id:'fixture-voice',name:'Bella'}],model:{name:'Eleven v4',maxTextChars:5000,capabilities:{speed:true,similarity:true,style:true,speakerBoost:true}},speechLanguages:[{code:'en',name:'English'},{code:'ur',name:'Urdu'}],dubbingLanguages:[{code:'en',name:'English'},{code:'ur',name:'Urdu'}],cloneLanguages:[{code:'English',name:'English'}],cloneCost:10}});
+      if(path==='/api/voice-clones')return route.fulfill({json:{ok:true,clones:[{id:12,voice_name:'Fixture clone',status:'done'}]}});
+      if(path==='/api/voice-cost'){
+        voiceQuoteRequests.push(route.request().postData());
+        return route.fulfill({status:503,json:{ok:false,error:'Audio validation is temporarily unavailable.'}});
+      }
+      if(path==='/api/voice-generations'){
+        if(route.request().method()==='GET')return route.fulfill({json:{ok:true,generations:voiceRequests.filter(r=>r.accepted).map((r,i)=>({id:'voice-'+i,model:'Fixture voice',prompt:r.body.text||r.filename,status:'queued',credits_cost:5,output_kind:r.filename?.endsWith('.mp4')?'video':'audio'}))}});
+        const req=route.request(),multipart=(req.headers()['content-type']||'').includes('multipart/form-data');
+        let body,filename;
+        if(multipart){
+          const form=await new Response(req.postDataBuffer(),{headers:{'content-type':req.headers()['content-type']}}).formData();
+          body=JSON.parse(form.get('payload'));filename=form.get('file').name;
+          assert.ok(form.get('file').size>0);
+        }else body=req.postDataJSON();
+        const request={body,filename,accepted:false};voiceRequests.push(request);
+        assert.equal(body.expectedCost,undefined);
+        if(body.operation==='dubbing'&&failDubOnce){failDubOnce=false;return route.abort();}
+        request.accepted=true;
+        return route.fulfill({status:201,json:{ok:true,generation:{id:'voice-'+voiceRequests.length,credits_cost:5},user}});
       }
       if (path === '/api/uploads/presign') return route.fulfill({ status: 409, json: { error: 'Fixture uses multipart uploads' } });
       if (path.startsWith('/api/')) {
@@ -667,8 +690,61 @@ const modelFixtures=[
     await page.setViewportSize({width:390,height:900});
     await page.getByRole('button',{name:'+ New character',exact:true}).click();
     await page.screenshot({path:join(artifacts,'character-form-mobile.png'),animations:'disabled'});
+    // Voice Studio's upload jobs must not call the quote endpoint or wait
+    // for its result; test the actual create UI at multiple viewport widths.
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{config.voice={enabled:true};renderVoiceConfig();go('voices');});
+    await page.locator('#voices.active').waitFor();
+    await page.waitForFunction(()=>voiceOptions.voices?.length===1);
+    await page.locator('[data-voice-tool="dubbing"]').click();
+    await page.locator('#voiceFile').setInputFiles({name:'media.mp3',mimeType:'audio/mpeg',buffer:Buffer.from('mock media; backend unit test uses real MP3')});
+    assert.equal(await page.getByRole('button',{name:'Check credits',exact:true}).count(),0);
+    assert.equal(await page.locator('#voiceCost').textContent(),'Calculated on start');
+    for(const width of [1440,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#generateVoiceBtn').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'voice-dubbing-one-click-'+width+'.png'),animations:'disabled'});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Dubbing must fit '+width);
+      assert(await page.locator('#voiceHistory').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Voice history must fit '+width);
+      if(width<=390){await page.locator('#voices .page-head').scrollIntoViewIfNeeded();await page.screenshot({path:join(artifacts,'voice-dubbing-top-'+width+'.png'),animations:'disabled'});}
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('connection was interrupted'));
+    assert.equal(voiceRequests.length,1);assert.equal(voiceQuoteRequests.length,0);
+    assert.equal(await page.locator('#voiceFile').evaluate(el=>el.files.length),1);
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[0].body.requestKey,voiceRequests[1].body.requestKey);
+    assert.equal(voiceRequests[1].filename,'media.mp3');assert.equal(voiceRequests[1].body.targetLanguage,'ur');
+    await page.locator('#voiceFile').setInputFiles({name:'clip.mp4',mimeType:'video/mp4',buffer:Buffer.from('mock video')});
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[2].filename,'clip.mp4');
+    await page.locator('[data-voice-tool="voice-changer"]').click();
+    await page.locator('#voiceFile').setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:Buffer.from('mock audio')});
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[3].body.operation,'voice-changer');
+    assert.equal(voiceQuoteRequests.length,0);
+    // Even if a passive text estimate fails, Generate still works.
+    await page.locator('[data-voice-tool="speech"]').click();
+    await page.locator('#voiceText').fill('Hello world.');
+    await page.waitForFunction(()=>document.getElementById('voiceCost').textContent==='Calculated on start');
+    await page.waitForTimeout(650);
+    assert.equal(voiceQuoteRequests.length,1);
+    await page.locator('#generateVoiceBtn').click();
+    await page.waitForFunction(()=>document.getElementById('voiceMsg').textContent.includes('Queued.'));
+    assert.equal(voiceRequests[4].body.operation,'speech');
+    await page.locator('[data-voice-tool="cloning"]').click();
+    await page.locator('#cloneSpeechVoice').selectOption('12');
+    await page.locator('#cloneSpeechText').fill('Hello from my own clone.');
+    await page.locator('#cloneSpeechBtn').click();
+    await page.waitForFunction(()=>document.getElementById('cloneSpeechMsg').textContent.includes('Cloned speech queued.'));
+    assert.equal(voiceRequests[5].body.operation,'clone-speech');
+    assert.equal(voiceQuoteRequests.length,1);
     assert.deepEqual(errors, []);
-    console.log('Video Tools desktop and mobile checks passed.');
+    console.log('Video Tools, characters and one-click Voice Studio desktop and mobile checks passed.');
   } finally {
     await browser.close();
   }

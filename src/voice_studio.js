@@ -76,7 +76,7 @@ function voiceKeywordMatch(v,query){
 }
 
 function createVoiceStudio(d){
- const readUpload=d.readUpload||U.readUpload,probe=d.probe||U.probe;
+ const readUpload=d.readUpload||U.readUpload,probe=d.probe||U.probeVoiceSource;
  const probeCloneSample=d.probeCloneSample||d.probe||U.probeCloneSample;
  let cache=null;
  const pickerCache=new Map(),previewCache=new Map();
@@ -254,7 +254,9 @@ function createVoiceStudio(d){
    const file=input.sample;if(!Buffer.isBuffer(file?.data)||!file.data.length)throw C.fail(400,'Upload a media file.');
    if(file.data.length>(operation==='voice-changer'?50:100)*1024*1024)throw C.fail(413,'This file exceeds the tool upload limit.');
    if(operation==='voice-changer'&&!file.mimeType.startsWith('audio/'))throw C.fail(400,'Voice changer requires an audio file.');
-   const info=await probe(file);source=C.sourceCost(operation,info);
+   const info=await probe(file);
+   if(operation==='voice-changer'&&info.video)throw C.fail(400,'Voice changer requires an audio file.');
+   source=C.sourceCost(operation,info);
    params={...params,voiceId:C.id(input.voiceId),file:{filename:file.filename,mimeType:file.mimeType},sourceDuration:info.duration,outputKind:operation==='dubbing'&&info.video?'video':'audio'};
    if(operation==='voice-changer'){
     params.voiceSettings=C.voiceSettings(input,{speed:false,similarity:true,style:true,speakerBoost:true});
@@ -381,7 +383,7 @@ function createVoiceStudio(d){
   if(req.method==='POST'&&['/api/voice-cost','/api/voice-generations'].includes(route)){
    const input=await body(req),p=await prepare(user,input,service),base=vibiToCustomerCredits(p.source,voiceCreditsPerPkr(user)),cost=base;
    if(route==='/api/voice-cost'){d.json(res,200,{ok:true,cost,estimated:true,operation:p.operation,sourceDuration:p.params.sourceDuration||null});return true;}
-   if(input.expectedCost!==undefined&&(!Number.isFinite(Number(input.expectedCost))||Math.abs(Number(input.expectedCost)-cost)>.01))throw C.fail(409,'The price has changed. Check credits again before generating.');
+   if(input.expectedCost!==undefined&&(!Number.isFinite(Number(input.expectedCost))||Math.abs(Number(input.expectedCost)-cost)>.01))throw C.fail(409,'The voice price has changed. Start generation again.');
    const generation=await d.create(user.id,{text:p.prompt},{provider:'vibi',model:p.modelLabel,mode:p.operation==='speech'?'text-to-speech':p.operation,costOverride:base,expectedCost:input.expectedCost,providerCost:p.source,providerCostUnit:'credits',providerParams:p.params,inputFile:p.inputFile,studioRequest:S.request(input.requestKey,input)});
    d.wake(req);const [[fresh]]=await d.db().execute('SELECT * FROM users WHERE id=?',[user.id]);d.json(res,201,{ok:true,generation,user:d.userPayload(fresh)});return true;
   }
