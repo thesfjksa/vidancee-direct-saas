@@ -24,7 +24,8 @@ test('video reuse restores ordered, independent image files through authenticate
   assert.equal(await files[0].text(),'first');
   assert.equal(await files[1].text(),'second');
   assert.deepEqual(calls,[['/api/generations/source-id/reference-images/7','same-origin','no-store'],['/api/generations/source-id/reference-images/3','same-origin','no-store']]);
-  assert.match(html,/referenceItems=files\.map\(\(file,index\)=>freshReferenceItem\(file,defaultImageRole\(reuseCap,index\)\)\);\s*reusedReferenceGenerationId=null/);
+  assert.match(html,/restoreVideoReferenceFiles\(id,manual\)/);
+  assert.match(html,/referenceItems=\[\.\.\.files\.map\(\(file,index\)=>freshReferenceItem\(file,defaultImageRole\(reuseCap,index\)\)\),\.\.\.referenceItems\.filter\(x=>x\.characterId\)\];\s*reusedReferenceGenerationId=null/);
 });
 test('missing or invalid references fail explicitly instead of silently submitting fewer images',async()=>{
   await assert.rejects(restoreWith(async()=>({ok:false}))('source',[{id:1}]),/no longer available/);
