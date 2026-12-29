@@ -18,10 +18,12 @@ const models={
 const prefix='dance_video_';
 const isModel=id=>typeof id==='string'&&id.startsWith(prefix)&&Object.hasOwn(models,id.slice(prefix.length));
 const fail=(message,statusCode=400)=>{throw Object.assign(new Error(message),{statusCode});};
-async function api(key,path,body){
-  const response=await fetch('https://lumenon.ai/api/v2/dance/'+path,{
-    method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},
-    body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(45000)
+async function api(key,path,body,family='dance'){
+  if(!['dance','gt-mage','veo'].includes(family))fail('Invalid service.');
+  const multipart=body instanceof FormData;
+  const response=await fetch('https://lumenon.ai/api/v2/'+family+'/'+path,{
+    method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,...(body&&!multipart?{'Content-Type':'application/json'}:{})},
+    body:multipart?body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(45000)
   });
   if(!response.ok){
     let reason='',code=null;
@@ -48,15 +50,18 @@ async function api(key,path,body){
   return response.json();
 }
 let catalogCache;
-async function options(key,referenceSeconds=0,fresh=false){
+async function rawOptions(key,referenceSeconds=0,fresh=false){
   if(!key)fail('Lumenon API key is missing.',503);
   if(!fresh&&!referenceSeconds&&catalogCache?.key===key&&catalogCache.expires>Date.now())return catalogCache.promise;
   const promise=api(key,'options'+(referenceSeconds?'?reference_seconds='+referenceSeconds:'')).then(data=>{
     if(!Array.isArray(data.options))fail('Lumenon returned an invalid options list.',503);
-    return data.options.filter(row=>Object.hasOwn(models,row.model)&&row.in_stock===true&&Number.isInteger(row.price)&&row.price>0&&Number.isInteger(row.duration)&&row.duration>0);
+    return data.options;
   });
   if(!referenceSeconds)catalogCache={key,promise,expires:Date.now()+30000};
   return promise;
+}
+async function options(...args){
+  return (await rawOptions(...args)).filter(row=>Object.hasOwn(models,row.model)&&row.in_stock===true&&Number.isInteger(row.price)&&row.price>0&&Number.isInteger(row.duration)&&row.duration>0);
 }
 function modelFromRows(id,rows,usd){
   const spec=models[id],happy=id==='happywanx',offers=rows.filter(r=>r.model===id);
@@ -121,4 +126,4 @@ async function upload(key,files){
   }
   return media;
 }
-module.exports={api,options,modelFromRows,catalog,quote,isModel,upload};
+module.exports={api,rawOptions,options,modelFromRows,catalog,quote,isModel,upload};

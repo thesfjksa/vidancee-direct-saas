@@ -77,7 +77,7 @@ class VercelQueue {
     // persisted before the first poll; ambiguous starts are refunded instead.
     const [stale]=await db.query(`SELECT id FROM generations WHERE provider='${provider}'
       AND refunded_at IS NULL AND ((status='submitting' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))
-      OR (media_type='image' AND status='processing' AND updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
+      OR (media_type='image' AND status='processing' AND ${provider==='lumenon'?'provider_job_id IS NULL AND ':''}updated_at<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 3 MINUTE))) LIMIT 20`);
     for(const job of stale)if(!this.tasks.has(job.id))await this.refund(job.id,'submit_error','Generation was interrupted. Credits were refunded.',null);
   }
   async recoverVideoSubmissions(db, message, {includeQueued=false,staleMinutes=3,review=false}={}) {
