@@ -155,7 +155,7 @@ test('voice picker modal provides filters, searchable cards, preview and dialogu
  assert.match(html,/id="vpAdvanced"/);
  assert.match(html,/id="vpCount"/);
  assert.match(html,/class="vp-brand-icon"/);
- assert.match(html,/voice-picker\.css\?v=20261123-brand-refresh/);
+ assert.match(html,/voice-picker\.css\?v=20261229-one-click/);
  assert.match(html,/voice-picker\.js\?v=20261123-brand-refresh/);
  assert.match(pick,/function voicePickerSyncPreview/);
  assert.match(pick,/voicePickerIcons\[art\]/);
