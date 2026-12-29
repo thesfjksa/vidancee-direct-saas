@@ -266,7 +266,7 @@
  #shell .topnav .brand-logo{content:url(/assets/cmmtools-icon.png);width:32px;height:32px}
 }
 
-</style><link rel="stylesheet" href="/characters.css?v=1"></head>
+</style><link rel="stylesheet" href="/characters.css?v=2"></head>
 <body>
 
 <div id="bootScreen" class="boot-screen" aria-live="polite">
@@ -378,28 +378,27 @@
     </div>
     <form id="characterForm" class="character-form">
       <h2>Create a character</h2>
-      <p>Portrait and reference samples stay in your private library. Consistency varies by model.</p>
-      <div class="character-portrait">
-        <img id="characterPortraitPreview" alt="Portrait preview">
-        <div><label for="characterPortrait">Upload portrait</label><input id="characterPortrait" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG, WebP · max 4 MB</small></div>
+      <div class="character-field">
+        <label for="characterPortrait">Portrait</label>
+        <label class="character-portrait" for="characterPortrait">
+          <span class="character-portrait-art">
+            <img id="characterPortraitPreview" alt="Portrait preview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 5 5 3-3 5 5"/></svg>
+          </span>
+          <span class="character-portrait-text"><strong id="characterPortraitLabel">Choose a portrait</strong><small>JPG, PNG or WebP · up to 20 MB</small></span>
+        </label>
+        <input class="character-file-input" id="characterPortrait" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload portrait">
+        <select id="characterPortraitChoice" aria-label="Use a generated portrait" hidden><option value="">Use a generated image</option></select>
       </div>
-      <label for="characterPortraitChoice">Or use a generated image</label>
-      <select id="characterPortraitChoice"><option value="">Choose a completed image (optional)</option></select>
-      <div class="character-fields">
-        <div><label for="characterName">Name</label><input id="characterName" required maxlength="80" placeholder="e.g. Ayaan"></div>
-        <div><label for="characterAlias">Mention name</label><input id="characterAlias" required pattern="[A-Za-z][A-Za-z0-9_]{1,31}" maxlength="32" placeholder="ayaan"><small>Use @ayaan in a prompt.</small></div>
+      <div class="character-field">
+        <label for="characterName">First name</label>
+        <input id="characterName" required maxlength="32" placeholder="e.g. Ayaan" autocomplete="off">
       </div>
-      <label for="characterAppearance">Appearance</label>
-      <textarea id="characterAppearance" required maxlength="1500" rows="3" placeholder="Face, hair, build, signature clothing and details"></textarea>
-      <button type="button" id="characterGeneratePortrait" class="character-secondary">Generate a portrait in Image Studio</button>
-      <label for="characterVoice">Voice</label>
-      <textarea id="characterVoice" maxlength="700" rows="2" placeholder="Tone, accent, pitch and delivery"></textarea>
-      <label for="characterVoiceFile">Voice sample (optional)</label>
-      <input id="characterVoiceFile" type="file" accept="audio/mpeg,audio/wav,.mp3,.wav"><small>MP3 or WAV · max 2 MB. Use your own or authorized audio.</small>
-      <label for="characterMovement">Body language</label>
-      <textarea id="characterMovement" maxlength="700" rows="2" placeholder="Posture, expressions, gestures and walking style"></textarea>
-      <label for="characterMotionFile">Motion sample (optional)</label>
-      <input id="characterMotionFile" type="file" accept="video/mp4"><small>Short MP4 · max 6 MB. Applied only when the model accepts video references.</small>
+      <div class="character-field">
+        <label for="characterVoiceFile">Voice <span class="character-optional">optional</span></label>
+        <input id="characterVoiceFile" type="file" accept="audio/mpeg,audio/wav,.mp3,.wav">
+        <small>MP3 or WAV · up to 2 MB. Use authorized audio.</small>
+      </div>
       <button type="submit" id="characterSave" class="character-primary">Save character</button>
       <p id="characterFormMsg" role="status" aria-live="polite"></p>
     </form>
@@ -1135,7 +1134,7 @@
 <script src="/voice-studio.js?v=20261125-recording-upload"></script>
 <script src="/voice-picker.js?v=20261123-brand-refresh"></script>
 <script src="/video-tools.js?v=2"></script>
-<script src="/characters.js?v=1"></script>
+<script src="/characters.js?v=2"></script>
 <script>
 let authMode='login',config=null,me=null,poll=null,generations=[],currentFilter='all',generationLoadPending=false;
 let imageGenerations=[],imageFilter='all',imageGenerationLoadPending=false,planStatus=null;

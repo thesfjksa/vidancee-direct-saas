@@ -83,3 +83,24 @@
 #shell .character-prompt-action .character-status:empty{display:none}
 @media(max-width:620px){#characterPickerCards{grid-template-columns:1fr}#characterPicker .character-card{min-height:90px}#characterPicker .character-card-actions button{width:auto}#characterPicker .character-card-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}#characterPicker .character-card small{grid-column:1/-1}#characterPicker .character-card-actions{grid-column:2;grid-row:1/3}#characterPicker .character-alias{grid-column:1;grid-row:2}#characters #myCharacterCards .character-card:only-child{grid-template-columns:100px minmax(0,1fr)}}
 @media(max-width:350px){#characterPicker .character-card-body{display:flex}#characterPicker .character-card>img{width:54px;height:64px}}
+
+/* Three-field creation form; the portrait preview is also its upload control. */
+#characters .character-form{gap:18px;padding:22px;align-content:start}
+#characters .character-form h2{margin:0;font-size:20px}
+#characters .character-field{display:grid;gap:7px;min-width:0}
+#characters .character-field>label:first-child{font-size:13px;margin:0}
+#characters .character-field .character-optional{color:#697b82;font-weight:400;margin-left:4px;font-size:11px}
+#characters .character-field .character-portrait{display:flex;align-items:center;gap:12px;min-height:118px;border:1px dashed #a7c5c2;border-radius:12px;padding:12px;cursor:pointer;background:#f6faf9;margin:0;transition:border-color .15s,background .15s}
+#characters .character-portrait:hover{background:#eaf5f2;border-color:#006966}
+#characters .character-portrait-art{display:grid;place-items:center;position:relative;width:86px;height:98px;flex:none;border-radius:9px;background:#dfedeb;color:#49857f;overflow:hidden}
+#characters .character-portrait-art svg{width:28px;height:28px;grid-area:1/1}
+#characters #characterPortraitPreview{width:100%;height:100%;grid-area:1/1;object-fit:cover;border:0;border-radius:0;z-index:1}
+#characters .character-portrait-text{display:grid;gap:7px;min-width:0}
+#characters .character-portrait-text strong{color:#15544f;font-size:13px;overflow-wrap:anywhere}
+#characters .character-file-input{position:absolute;opacity:0;width:1px;height:1px;padding:0;overflow:hidden}
+#characters .character-field:focus-within .character-portrait{outline:2px solid #008577;outline-offset:2px}
+#characters .character-field input:not([type=file]),#characters .character-field input[type=file]{min-height:42px}
+#characters #characterPortraitChoice[hidden],#characters #characterFormMsg:empty{display:none}
+#characters #characterSave{min-height:44px;font-size:14px;margin-top:2px}
+#characters #characterFormMsg{margin:0;overflow-wrap:anywhere}
+@media(max-width:620px){#characters .character-form{padding:18px;gap:16px}#characters .character-portrait-art{width:76px;height:84px}}

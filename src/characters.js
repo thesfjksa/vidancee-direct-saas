@@ -4,7 +4,7 @@ const {getPool,ensureSchemaTable}=require('./db');
 const PRESET_ALIASES=new Set(['rayyan','zara','maya','kenji']);
 const LIMIT=20;
 const MEDIA={
-  portrait:{max:4*1024*1024,types:['image/jpeg','image/png','image/webp'],field:'images'},
+  portrait:{max:20*1024*1024,types:['image/jpeg','image/png','image/webp'],field:'images'},
   voice:{max:2*1024*1024,types:['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/wave','audio/vnd.wave'],field:'audios'},
   motion:{max:6*1024*1024,types:['video/mp4'],field:'videos'}
 };
@@ -58,12 +58,18 @@ function validateMedia(item,kind,required=false){
  return {type:t.includes('wav')?'audio/wav':t==='audio/mp3'?'audio/mpeg':t,data:b};
 }
 function normalize(body){
- const name=cleanText(body.name,80,'Name',true),alias=cleanText(body.alias,32,'Mention name',true).toLowerCase();
- if(!/^[a-z][a-z0-9_]{1,31}$/.test(alias)||/^(image|video|audio)\d+$/.test(alias)||PRESET_ALIASES.has(alias))fail('Choose a unique mention name with 2–32 letters, numbers or underscores, beginning with a letter. Built-in names are reserved.');
- const appearance=cleanText(body.appearance,1500,'Appearance',true);
+ const autoAlias=!body.alias;
+ const name=cleanText(body.name,autoAlias?32:80,'First name',true);
+ let alias=cleanText(body.alias,32,'Mention name').toLowerCase();
+ if(autoAlias){
+  if(!/^[\p{L}][\p{L}\p{M}'’-]{0,31}$/u.test(name))fail('Enter just one first name using Latin letters.');
+  alias=name.normalize('NFKD').replace(/[^a-z]/gi,'').toLowerCase();
+  if(!alias)fail('Enter a first name using Latin letters.');
+ }else if(!/^[a-z][a-z0-9_]{1,31}$/.test(alias)||/^(image|video|audio)\d+$/.test(alias)||PRESET_ALIASES.has(alias))fail('Choose a unique mention name with 2–32 letters, numbers or underscores, beginning with a letter. Built-in names are reserved.');
+ const appearance=cleanText(body.appearance,1500,'Appearance');
  const voice=cleanText(body.voiceDescription,700,'Voice description'),movement=cleanText(body.movement,700,'Movement');
  for(const spec of Object.values(MEDIA))if(!Array.isArray(body[spec.field])||body[spec.field].length>1)fail('Upload one file per reference type.');
- return {name,alias,appearance,voice,movement,portrait:validateMedia(body.images[0],'portrait',true),audio:validateMedia(body.audios[0],'voice'),motion:validateMedia(body.videos[0],'motion')};
+ return {name,alias,autoAlias,appearance,voice,movement,portrait:validateMedia(body.images[0],'portrait',true),audio:validateMedia(body.audios[0],'voice'),motion:validateMedia(body.videos[0],'motion')};
 }
 function serialize(r){
  const base='/api/characters/'+r.id;
@@ -73,13 +79,38 @@ async function list(userId){
  const db=await database();const [rows]=await db.execute('SELECT '+SELECT+' FROM user_characters WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT '+LIMIT,[userId]);
  return rows.map(serialize);
 }
+function availableAlias(base,taken){
+ const unavailable=new Set([...PRESET_ALIASES,...taken.map(a=>a.toLowerCase())]);
+ let candidate=base,n=2;
+ while(candidate.length<2||unavailable.has(candidate)||/^(image|video|audio)\d+$/.test(candidate)){
+  const suffix=(/^(image|video|audio)$/.test(base)?'_':'')+String(n++);candidate=base.slice(0,32-suffix.length)+suffix;
+ }
+ return candidate;
+}
+// MEDIUMBLOB and the generation pipeline must not receive a 20 MB original.
+async function compactPortrait(portrait){
+ if(portrait.data.length<=4*1024*1024)return portrait;
+ try{
+  const sharp=require('sharp');
+  for(const edge of [2400,1800,1200]){
+   const data=await sharp(portrait.data,{limitInputPixels:100000000}).autoOrient().resize({width:edge,height:edge,fit:'inside',withoutEnlargement:true}).flatten({background:'#ffffff'}).webp({quality:90}).toBuffer();
+   if(data.length<=4*1024*1024)return {type:'image/webp',data};
+  }
+ }catch(e){fail('The portrait could not be optimized. Try a smaller image.');}
+ fail('The portrait could not be optimized. Try a smaller image.');
+}
 async function create(userId,body){
- const p=normalize(body),id=crypto.randomUUID(),db=await database(),conn=await db.getConnection();
+ const p=normalize(body);p.portrait=await compactPortrait(p.portrait);
+ const id=crypto.randomUUID(),db=await database(),conn=await db.getConnection();
  try{
   await conn.beginTransaction();
   await conn.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[userId]);
   const [rows]=await conn.execute('SELECT COUNT(*) AS n FROM user_characters WHERE user_id=?',[userId]);
   if(Number(rows[0].n)>=LIMIT)fail('You can save up to '+LIMIT+' characters. Delete one before creating another.',409);
+  if(p.autoAlias){
+   const [existing]=await conn.execute('SELECT alias FROM user_characters WHERE user_id=?',[userId]);
+   p.alias=availableAlias(p.alias,existing.map(row=>row.alias));
+  }
   await conn.execute('INSERT INTO user_characters (id,user_id,name,alias,appearance,voice_description,movement,portrait_type,portrait_data,voice_type,voice_data,motion_type,motion_data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[id,userId,p.name,p.alias,p.appearance,p.voice,p.movement,p.portrait.type,p.portrait.data,p.audio?.type||null,p.audio?.data||null,p.motion?.type||null,p.motion?.data||null]);
   const [saved]=await conn.execute('SELECT '+SELECT+' FROM user_characters WHERE user_id=? AND id=?',[userId,id]);
   await conn.commit();return serialize(saved[0]);
@@ -93,4 +124,4 @@ async function media(userId,id,kind){
  const db=await database();const [r]=await db.execute('SELECT '+kind+'_type AS type,'+kind+'_data AS data FROM user_characters WHERE user_id=? AND id=?',[userId,id]);
  return r[0]?.data?r[0]:null;
 }
-module.exports={list,create,remove,media,normalize,serialize};
+module.exports={list,create,remove,media,normalize,serialize,availableAlias,compactPortrait};

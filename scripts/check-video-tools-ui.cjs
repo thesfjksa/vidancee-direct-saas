@@ -47,13 +47,17 @@ const modelFixtures=[
       const path = url.pathname;
       if(path==='/api/characters'){
         if(route.request().method()==='POST'){
-          assert.match(route.request().postData(),/name="alias"\r\n\r\nayaan/);
+          assert.match(route.request().postData(),/name="name"\r\n\r\nAyaan/);
+          assert.doesNotMatch(route.request().postData(),/name="(?:alias|appearance|movement|voiceDescription|videos)"/);
+          assert.match(route.request().postData(),/name="audios"/);
+          assert(route.request().postDataBuffer().length<5*1024*1024,'20 MB portrait must be optimized before upload');
           assert.match(route.request().postData(),/name="images"/);
-          savedCharacters.push({id:savedId,name:'Ayaan',alias:'ayaan',appearance:'Dark hair and navy shirt',voiceDescription:'Calm',movement:'Steady',portrait:'/api/characters/'+savedId+'/portrait'});
+          savedCharacters.push({id:savedId,name:'Ayaan',alias:'ayaan',appearance:'',voiceDescription:'',movement:'',portrait:'/api/characters/'+savedId+'/portrait',voice:'/api/characters/'+savedId+'/voice'});
           return route.fulfill({status:201,json:{ok:true,character:savedCharacters[0]}});
         }
         return route.fulfill({json:{ok:true,characters:savedCharacters}});
       }
+      if(path==='/api/characters/'+savedId+'/voice')return route.fulfill({contentType:'audio/wav',body:Buffer.from('RIFF0000WAVE0000')});
       if(path==='/api/characters/'+savedId+'/portrait')return route.fulfill({contentType:'image/webp',body:readFileSync('public/assets/characters/rayyan.webp')});
       if(path==='/api/characters/'+savedId&&route.request().method()==='DELETE'){savedCharacters.length=0;return route.fulfill({json:{ok:true}});}
       if (path === '/api/config') return route.fulfill({json:{ok:true,user,pricing:modelFixtures,recommendedModels:recommended,imagePricing:[],signupsEnabled:true}});
@@ -443,12 +447,27 @@ const modelFixtures=[
     await page.locator('.main-nav [data-section="characters"]').click();
     await page.locator('#presetCharacterCards .character-card').first().waitFor();
     assert.equal(await page.locator('#presetCharacterCards .character-card').count(),4);
+    assert.equal(await page.locator('#characterForm .character-field').count(),3);
+    assert.equal(await page.locator('#characterAlias,#characterAppearance,#characterVoice,#characterMovement,#characterMotionFile').count(),0);
+    for(const width of [1440,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#characterForm').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'character-create-empty-'+width+'.png'),animations:'disabled'});
+      assert(await page.locator('#characterForm').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}));
+    }
     await page.fill('#characterName','Ayaan');
-    await page.fill('#characterAlias','ayaan');
-    await page.fill('#characterAppearance','Dark hair and navy shirt');
-    await page.fill('#characterVoice','Calm');
-    await page.fill('#characterMovement','Steady');
-    await page.locator('#characterPortrait').setInputFiles('public/assets/characters/rayyan.webp');
+    const originalPortrait=readFileSync('public/assets/characters/rayyan.webp'),limit=20*1024*1024;
+    await page.locator('#characterPortrait').setInputFiles({name:'over-limit.webp',mimeType:'image/webp',buffer:Buffer.alloc(limit+1)});
+    await page.waitForFunction(()=>document.getElementById('characterFormMsg').textContent.includes('20 MB or smaller'));
+    assert.equal(await page.locator('#characterPortrait').evaluate(el=>el.files.length),0);
+    await page.locator('#characterPortrait').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:Buffer.concat([originalPortrait,Buffer.alloc(limit-originalPortrait.length)])});
+    await page.locator('#characterVoiceFile').setInputFiles({name:'voice.wav',mimeType:'audio/wav',buffer:Buffer.from('RIFF0000WAVE0000')});
+    await page.locator('#characterPortraitPreview').evaluate(img=>img.decode());
+    for(const width of [1440,768,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.locator('#characterForm').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(artifacts,'character-create-filled-'+width+'.png'),animations:'disabled'});
+    }
     await page.locator('#characterSave').click();
     await page.waitForFunction(()=>document.getElementById('characterFormMsg').textContent.includes('Saved @ayaan'));
     for(const width of [1440,1024,768,390,320]){
