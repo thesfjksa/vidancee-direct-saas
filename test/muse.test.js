@@ -12,6 +12,15 @@ test('Muse only accepts the specified price and source',()=>{
   for(const change of [{code:'other'},{group_ratio:2},{pool_status:{available:0}},{flat:{model_price:0.13,group_ratio:1}}])
     assert.throws(()=>verify(pricing({...listing,...change})),/unavailable/);
 });
+test('Muse keeps the pinned source available after a verified price reduction',()=>{
+  const atPrice=price=>({...listing,flat:{...listing.flat,model_price:price},
+    capabilities:{resolutions:[{tier:'720p',price,is_default:true}]}});
+  for(const price of [0.03,0.027,0.02])assert.doesNotThrow(()=>verify(pricing(atPrice(price))));
+  for(const price of [0.031,0.13,0,-0.01,NaN,Infinity,'0.027',null])
+    assert.throws(()=>verify(pricing(atPrice(price))),/unavailable/);
+  assert.throws(()=>verify(pricing({...atPrice(0.027),flat:{model_price:0.031,group_ratio:1}})),/unavailable/);
+  assert.throws(()=>verify(pricing({...atPrice(0.027),pool_status:{available:0}})),/unavailable/);
+});
 test('Muse quotes, validates, rechecks and records a single pinned submission',async t=>{
   let src=listing,posts=0;
   t.mock.method(global,'fetch',async(url,init)=>{
