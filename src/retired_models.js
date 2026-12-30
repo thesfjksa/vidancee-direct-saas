@@ -1,6 +1,7 @@
 'use strict';
 
 const {SPECS: AIVID_MODELS} = require('./aivid_models.js');
+const {isMuse,isRetiredMusePublicId}=require('./openpix_catalog');
 
 // Retire CMM-Mini, Origin Standard and AIVID from customer-facing selections without deleting
 // historical generations or altering other models' permissions/prices.
@@ -12,6 +13,9 @@ function isRetiredModel(model) {
   const names=typeof model==='string'?[model]:[
     model?.id,model?.publicModelId,model?.providerModelId,model?.label,model?.name,
   ];
+  // Hide stale OpenPix Muse rows immediately, including saved client IDs.
+  // Do not match the Muse family/label: Oairegbox remains independent.
+  if(names.some(isRetiredMusePublicId)||(model?.provider==='openpix'&&isMuse(model.providerModelId)))return true;
   // EveAPIs uses the same upstream ID as the retired native CMM Mini,
   // but is a separate paid route. Exempt only the exact provider/route
   // identity, not a bare legacy ID or any other provider's model.

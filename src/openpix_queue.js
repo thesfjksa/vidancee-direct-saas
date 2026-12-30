@@ -84,7 +84,12 @@ class OpenPixQueue extends VercelQueue{
   }
   async submit(db,job,client){
     if(job.media_type==='image')return imageJobs.submit(this,db,job,client);
-    const options=savedOptions(job),saved=await this.getModel('openpix',job.model,'video',{allowRetired:true});
+    const {isMuse,isRetiredMusePublicId}=require('./openpix_catalog');
+    const options=savedOptions(job);
+    // Only unsent jobs reach submit; resolve accepted receipts via pollJob.
+    if(isRetiredMusePublicId(job.model)||isMuse(options.model?.providerModelId))throw Error('This model has been retired. Credits were refunded.');
+    const saved=await this.getModel('openpix',job.model,'video',{allowRetired:true});
+    if(isMuse(saved?.providerModelId))throw Error('This model has been retired. Credits were refunded.');
     if(!saved?.ready||!client.key(saved.openpix)||saved.openpix.credential!==options.model.openpix.credential)throw Error('Model access changed. Try again.');
     let rows;
     try{rows=await this.models(client,true);}catch(error){if(error.providerStatus===429)return this.deferUnsent(db,job);throw error;}

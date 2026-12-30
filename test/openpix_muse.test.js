@@ -1,22 +1,30 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {MUSE_GROUP,MUSE_720,MUSE_1080,mediaModels,inventory,contract,buildMedia,referenceCapabilities}=require('../src/openpix_catalog');
+const {MUSE_GROUP,MUSE_720,MUSE_1080,mediaModels,inventory,publicId,priceFor,VIDEO_GROUP,contract,buildMedia,referenceCapabilities}=require('../src/openpix_catalog');
 const row=(id,res,rate)=>({model_name:id,enable_groups:[MUSE_GROUP],supported_endpoint_types:['openai','openai-video'],billing_expr:`tier("${res}", u("seconds") * ${rate})`});
 const sd=row(MUSE_720,'720p',0.01),hd=row(MUSE_1080,'1080p',0.015);
 const feed=(...data)=>({success:true,data,group_ratio:{[MUSE_GROUP]:1}});
 const accounts={[MUSE_GROUP]:{ids:new Set([MUSE_720,MUSE_1080]),fingerprint:'fixture'}};
-test('Muse uses the exact live pricing expression, and only lists currently offered entitled variants',()=>{
-  const result=mediaModels(feed(sd),accounts,.1);
-  assert.equal(result.length,1);
-  assert.equal(result[0].options.adapterSupported,true);
-  assert.equal(result[0].options.pricing.video_duration_pricing[0].cost_per_second,.001);
-  assert.equal(result[0].options.openpix.group,MUSE_GROUP);
-  assert.equal(mediaModels(feed(sd),{},.1)[0].options.adapterSupported,false);
-  assert.equal(mediaModels(feed(sd),accounts,0)[0].options.adapterSupported,false);
-  assert.equal(mediaModels(feed(sd,hd),accounts,.1)[1].options.adapterSupported,true);
-  for(const r of [{...sd,billing_expr:'tier("720p", 0.01)'},{...sd,billing_expr:'tier("1080p", u("seconds") * 0.01)'},{...sd,enable_groups:['视频分组']}])
-    assert.equal(inventory(feed(r))[0].price,null);
+test('Retired OpenPix Muse routes cannot be imported even with valid prices and entitlement',()=>{
+  const other={model_name:'kling-v4.0-flash',enable_groups:[VIDEO_GROUP],supported_endpoint_types:['openai-video'],quota_type:1,model_price:.08};
+  const catalog={...feed(sd,hd,other),group_ratio:{[MUSE_GROUP]:1,[VIDEO_GROUP]:1}};
+  const accessible={...accounts,[VIDEO_GROUP]:{ids:new Set([other.model_name]),fingerprint:'video'}};
+  assert.equal(priceFor(sd).creditsByResolution['720p'],.01);
+  assert.deepEqual(inventory(catalog).map(r=>r.providerModelId),[other.model_name]);
+  const result=mediaModels(catalog,accessible,.1);
+  assert.equal(result.length,1);assert.equal(result[0].options.adapterSupported,true);
+  assert.deepEqual(mediaModels(feed(sd,hd),accounts,.1),[]);
+  const {isRetiredModel}=require('../src/retired_models');
+  const {serializeProviderModel}=require('../src/provider_models');
+  for(const id of [MUSE_720,MUSE_1080]){
+    assert.equal(isRetiredModel(publicId(id)),true);
+    assert.equal(isRetiredModel({provider:'openpix',providerModelId:id,publicModelId:'old-custom-id'}),true);
+    const stale=serializeProviderModel({id:1,provider:'openpix',provider_model_id:id,public_model_id:publicId(id),label:'Muse',media_type:'video',enabled:1,available:1,options_json:JSON.stringify({adapterSupported:true,catalogVerified:true})});
+    assert.equal(stale.ready,false);assert.equal(stale.available,false);
+  }
+  assert.equal(isRetiredModel('muse_video_2'),false);
+  assert.equal(isRetiredModel({provider:'oairegbox',providerModelId:'muse-video-2.0',publicModelId:'muse_video_2',label:'Muse 2'}),false);
 });
 test('Muse supports only its documented duration, resolution and ordinary mixed references',()=>{
   for(const [id,res] of [[MUSE_720,'720p'],[MUSE_1080,'1080p']]){
@@ -33,18 +41,27 @@ test('Muse supports only its documented duration, resolution and ordinary mixed 
     assert.throws(()=>buildMedia(model,4,[...Array(20).fill(ref('image')),ref('audio')]),/Too many total/);
   }
 });
-test('Muse dedicated credential wins over universal key, and submit uses original receipt and resolved model',async()=>{
-  const {OpenPixClient}=require('../src/provider/openpix');
+test('Retired Muse key is skipped on catalog import but retained for original receipt lookup',async()=>{
+  const {OpenPixClient,fingerprint}=require('../src/provider/openpix');
   const calls=[];
   const client=new OpenPixClient({openpixMuseKey:'muse-key',openpixUniversalKey:'universal-key',openpixUsdPerCredit:.1},{fetchImpl:async(url,opts)=>{
     calls.push({url,opts});
-    return Response.json(url.endsWith('/api/pricing')?feed(sd):url.endsWith('/v1/models')?{data:[{id:MUSE_720}]}:{remote_id:'task'});
+    return Response.json(url.endsWith('/api/pricing')?feed(sd,hd):url.endsWith('/v1/models')?{data:[{id:MUSE_720},{id:MUSE_1080}]}:{remote_id:'task'});
   }});
-  const [row]=await client.models({videoOnly:true});
-  const model={...row.options,providerModelId:row.providerModelId};
-  assert.equal(client.key(model.openpix),'muse-key');
-  await client.submit('receipt',model,{duration:30,resolution:'720p',aspectRatio:'16:9',prompt:'test'},[],client.key(model.openpix));
-  assert.equal(calls.at(-1).url,'https://openpix.cc/v2/videos/requests/receipt');
+  assert.deepEqual(await client.models({videoOnly:true}),[]);
+  assert(!calls.some(c=>c.opts.headers.authorization==='Bearer muse-key'));
+  const key=client.key({group:MUSE_GROUP,credential:fingerprint('muse-key')});
+  assert.equal(key,'muse-key');
+  const count=calls.length;
+  await assert.rejects(client.submit('new-receipt',{providerModelId:MUSE_720},{},[],key),/retired/);
+  assert.equal(calls.length,count);
+  await client.receipt('original-receipt',key);
+  assert.equal(calls.at(-1).url,'https://openpix.cc/v2/videos/requests/original-receipt');
   assert.equal(calls.at(-1).opts.headers.authorization,'Bearer muse-key');
-  assert.deepEqual(JSON.parse(calls.at(-1).opts.body),{model:MUSE_720,prompt:'test',duration:30,resolution:'720p',aspect_ratio:'16:9'});
+});
+test('queued Muse generations cannot create a new paid submission',async()=>{
+  const {OpenPixQueue}=require('../src/openpix_queue');
+  const q=new OpenPixQueue({getModel:async()=>{throw Error('unexpected catalog read')}});
+  const job={id:'old',model:publicId(MUSE_720),media_type:'video',generation_options:JSON.stringify({model:{providerModelId:MUSE_720}})};
+  await assert.rejects(q.submit({},job,{}),/retired/);
 });
