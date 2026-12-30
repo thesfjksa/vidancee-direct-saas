@@ -213,6 +213,9 @@ function serializeProviderModel(row, { includeInternal = true } = {}) {
     base.toolName = row.tool_name;
     base.inputSchema = safeJson(row.input_schema, {});
   }
+  if(row.provider==='openpix'&&row.media_type==='video'&&require('./openpix_catalog').isMuse(row.provider_model_id)){
+    base.adapterSupported=false;base.available=false;base.setupReason='Retired by administrator; existing jobs remain recoverable.';
+  }
   if(row.provider==='openpix'&&row.media_type==='video'&&base.adapterSupported){
     const caps=require('./openpix_catalog').referenceCapabilities(row.provider_model_id);
     if(caps)base.referenceCapabilities=caps;

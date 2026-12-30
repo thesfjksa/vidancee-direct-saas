@@ -8,6 +8,8 @@ const isMuse=id=>[MUSE_720,MUSE_1080].includes(id);
 const museResolution=id=>id===MUSE_1080?'1080p':'720p';
 const publicId=id=>'latest_'+createHash('sha256').update(id).digest('hex').slice(0,24);
 const isOpenPixModel=id=>/^latest_[a-f0-9]{24}$/.test(String(id));
+const retiredMusePublicIds=new Set([publicId(MUSE_720),publicId(MUSE_1080)]);
+const isRetiredMusePublicId=id=>retiredMusePublicIds.has(String(id));
 function priceFor(row){
   const expr=row.billing_expr;
   if(expr){
@@ -32,7 +34,8 @@ function priceFor(row){
 }
 function inventory(pricing){
   if(pricing?.success!==true||!Array.isArray(pricing.data))throw Error('Video catalog unavailable');
-  return pricing.data.filter(row=>row.supported_endpoint_types?.includes('openai-video')).map(row=>{
+  // Retired Muse routes must not reappear even if pricing or key access returns.
+  return pricing.data.filter(row=>!isMuse(row.model_name)&&row.supported_endpoint_types?.includes('openai-video')).map(row=>{
     const group=(isMuse(row.model_name)?[MUSE_GROUP]:row.model_name==='seedance-2.0-mini-line-e'?[DISCOUNT_GROUP]:[VIDEO_GROUP,SEEDANCE_GROUP]).find(g=>row.enable_groups?.includes(g));
     return {id:publicId(row.model_name),providerModelId:row.model_name,group,price:group&&Number(pricing.group_ratio?.[group])===1?priceFor(row):null};
   });
@@ -44,7 +47,7 @@ module.exports={BASE_URL,OPENPIX_PROMPT_CHARS,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUN
 const RETIRED_LINE_D='seedance-2.5-line-h';
 const RETIRED_LINE_D_PUBLIC_ID=publicId(RETIRED_LINE_D);
 const FAST_LINE_D='seedance-2.0-fast-line-h', MINI_LINE_E='seedance-2.0-mini-line-e';
-const SELECTED=new Set([RETIRED_LINE_D,'kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E,MUSE_720,MUSE_1080]);
+const SELECTED=new Set([RETIRED_LINE_D,'kling-v4.0-flash','MiniMax-H3','magi-2-line-a','seedance-2.5-line-c',FAST_LINE_D,MINI_LINE_E]);
 const LABELS={'kling-v4.0-flash':'Kling 4.0 Flash','MiniMax-H3':'MiniMax H3','seedance-2.5-line-h':'Seedance 2.5 Flash D','magi-2-line-a':'Magi 2','seedance-2.5-line-c':'Seedance 2.5 Line C',[FAST_LINE_D]:'Seedance 2.0 Fast D',[MINI_LINE_E]:'Seedance 2.0 Mini E',[MUSE_720]:'Muse 2 · 720p',[MUSE_1080]:'Muse 2 · 1080p'};
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
 function contract(id){
@@ -178,4 +181,4 @@ const fixedFlashDPrice=model=>fixedRequestPrice(model,RETIRED_LINE_D);
 const fixedH3Price=model=>fixedRequestPrice(model,'MiniMax-H3');
 const fixedFastDPrice=model=>fixedRequestPrice(model,FAST_LINE_D);
 const fixedMiniEPrice=model=>fixedRequestPrice(model,MINI_LINE_E);
-Object.assign(module.exports,{MUSE_GROUP,MUSE_720,MUSE_1080,isMuse,fixedFlashDPrice,MINI_LINE_E,fixedMiniEPrice,FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});
+Object.assign(module.exports,{MUSE_GROUP,MUSE_720,MUSE_1080,isMuse,isRetiredMusePublicId,fixedFlashDPrice,MINI_LINE_E,fixedMiniEPrice,FAST_LINE_D,fixedFastDPrice,fixedH3Price,RETIRED_LINE_D,RETIRED_LINE_D_PUBLIC_ID,contract,mediaModels,mediaRole,validateMode,referenceCapabilities,validateCounts,buildMedia,validateInputReferences});

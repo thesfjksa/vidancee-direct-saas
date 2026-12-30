@@ -238,7 +238,7 @@
     <p class="muted">Use the matching group key for each image family. Blank fields keep saved keys. Save changes, then check and import the catalog. GPT Image uses High.</p>
     <div id="openpixImageKeys"></div>
   </details>
-  <div class="field"><label for="openpixMuseKey">Muse 2 group API key (720p / 1080p)</label><input id="openpixMuseKey" type="password" autocomplete="new-password"><p class="muted">Optional if the universal key includes Muse access. Only currently available, verified routes are listed.</p></div>
+  <div class="field"><label for="openpixMuseKey">Legacy Muse group key (recovery only)</label><input id="openpixMuseKey" type="password" autocomplete="new-password"><p class="muted">Muse generation has been removed. Retain this key only to collect or reconcile existing requests.</p></div>
   <div class="field"><label for="openpixUsdPerCredit">Actual USD paid per provider quota credit</label><input id="openpixUsdPerCredit" type="number" min="0" step="any"></div>
   <div id="openpixSecretStatus" class="muted"></div>
   <button class="secondary" onclick="syncOpenPix(this)">Check and import catalog</button>
@@ -1590,7 +1590,7 @@ async function loadProviderSettings(){try{
     '<div class="field"><label>'+esc(id.toUpperCase())+' · '+esc(group)+'<input type="password" autocomplete="new-password" data-image-key="'+esc(id)+'" placeholder="'+
     (s.openpix.configuredGroups?.includes(group)?'Saved':'Not configured')+'"></label></div>').join('');
   $('openpixUniversalKey').value='';$('openpixUniversalKey').placeholder=s.openpix?.universalKeyConfigured?'Saved':'Paste auto-routing key';
-  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';$('openpixMuseKey').value='';$('openpixMuseKey').placeholder=s.openpix?.museKeyConfigured?'Saved':'Paste Muse group key';
+  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';$('openpixMuseKey').value='';$('openpixMuseKey').placeholder=s.openpix?.museKeyConfigured?'Saved':'Legacy recovery key (optional)';
   $('openpixUsdPerCredit').value=s.openpix?.usdPerCredit||0;
   $('openpixSecretStatus').textContent=(s.openpix?.configured?'Saved key: configured':'Saved key: not configured')+' · Discount key: '+(s.openpix?.discountKeyConfigured?'configured':'not configured');
   $('vidanceeEnabled').checked=s.vidancee?.enabled!==false;

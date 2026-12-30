@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,MUSE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
+const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,MUSE_GROUP,isMuse,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const {redact}=require('../activity_log');
@@ -110,7 +110,7 @@ class OpenPixClient{
     const result=await this.json(image?'/v1/images/models':'/v1/models',key);
     if(!Array.isArray(result.data))throw Error('Invalid universal model catalog');
     const account={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
-    const groups=image?Object.values(images.groups):[VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,MUSE_GROUP];
+    const groups=image?Object.values(images.groups):[VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP];
     const accounts=Object.fromEntries(groups.map(group=>[group,account]));
     const usd=this.settings.openpixUsdPerCredit;
     return image?images.catalog(pricing,accounts,usd,{auto:true}):mediaModels(pricing,accounts,usd);
@@ -124,11 +124,11 @@ class OpenPixClient{
   }
   async models({videoOnly=false}={}){
     const pricing=await this.json('/api/pricing'),accounts={};
-    await Promise.all(Object.entries(this.keys).filter(([,key])=>key).map(async([group,key])=>{
+    await Promise.all(Object.entries(this.keys).filter(([group,key])=>key&&group!==MUSE_GROUP).map(async([group,key])=>{
       let result;
       const image=Object.values(images.groups).includes(group);
       if(videoOnly&&image)return;
-      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((this.settings.openpixUniversalKey||image||group===DISCOUNT_GROUP||group===MUSE_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
+      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((this.settings.openpixUniversalKey||image||group===DISCOUNT_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
       if(!Array.isArray(result.data))throw Error('Invalid account model catalog');
       accounts[group]={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
     }));
@@ -148,6 +148,7 @@ class OpenPixClient{
     return [this.keys[model.group],this.settings.openpixUniversalKey].find(key=>key&&fingerprint(key)===model.credential)||null;
   }
   async submit(requestId,model,options,refs,key){
+    if(isMuse(model.providerModelId))throw Error('This model has been retired. Credits were refunded.');
     const media=buildMedia(model,options.duration,refs);
     return this.json('/v2/videos/requests/'+safeId(requestId),key,{model:model.providerModelId,prompt:options.prompt,duration:options.duration,resolution:options.resolution,aspect_ratio:options.aspectRatio,...(media.length?{media}:{})});
   }
