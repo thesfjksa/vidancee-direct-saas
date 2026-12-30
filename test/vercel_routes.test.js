@@ -5,7 +5,7 @@ const {mediaModels}=require('../src/vercel_models.js');
 const source=require('../src/provider/vercel_catalog.json');
 const {describeFalImageModel}=require('../src/fal_images.js');
 
-test('Only Lumenon images can be listed, quoted and reserved, while historical playback remains available',async t=>{
+test('Only OpenPix images can be listed, quoted and reserved, while historical playback remains available',async t=>{
   process.env.PORT='0';process.env.HOST='127.0.0.1';process.env.WORKER_ENABLED='false';process.env.ADMIN_TOKEN='admin-test-only';process.env.WORKER_WAKE_URL='';
   process.env.APP_URL='https://studio.example.com';
   const users=new Map([1,2].map(id=>[id,{id,email:'user'+id+'@example.com',credits:50000,status:'active',plan_code:'pro',role:'user'}]));
@@ -143,25 +143,28 @@ test('Only Lumenon images can be listed, quoted and reserved, while historical p
   assert.equal(universal.data.settings.openpix.universalKeyConfigured,true);
   assert.deepEqual(universal.data.settings.openpix.configuredGroups,[]);
   assert.doesNotMatch(JSON.stringify(universal),/mock-image-key/);
-  assert.deepEqual((await request('/api/config')).data.imagePricing.map(m=>m.id),[]);
+  assert.deepEqual((await request('/api/config')).data.imagePricing.map(m=>m.id),[r.publicModelId]);
   const savedKeys=await request('/admin/provider-settings',{admin:true,method:'POST',body:{
     openpixEnabled:true,openpixImageKeys:{gpt:key},openpixUsdPerCredit:0.14}});
   assert.equal(savedKeys.status,200);
   assert.doesNotMatch(JSON.stringify(savedKeys),/mock-image-key/);
-  const old={model:r.publicModelId,mediaType:'image',prompt:'Legacy',aspectRatio:'1:1'};
-  assert.equal((await request('/api/model-cost',{method:'POST',body:old})).status,403);
-  assert.equal((await request('/api/image-generations',{method:'POST',body:old})).status,503);
+  // Keep Lumenon enabled for video and existing image receipts; never expose it for new image orders.
   const original=global.fetch;
   t.mock.method(global,'fetch',(url,opts)=>String(url).startsWith('https://lumenon.ai/')?Response.json({options:[]}):original(url,opts));
   const enabled=await request('/admin/provider-settings',{admin:true,method:'POST',body:{
     lumenonEnabled:true,lumenonApiKey:'mock-lumenon-key',lumenonUsdPerCredit:0.03}});
   assert.equal(enabled.status,200);
+  const legacyRows=await require('../src/lumenon_images').catalog({lumenonEnabled:true,lumenonApiKey:'mock-lumenon-key',lumenonUsdPerCredit:0.03});
+  assert.ok(legacyRows.length>0);
+  const legacy={model:legacyRows[0].id,mediaType:'image',prompt:'Legacy',aspectRatio:'1:1'};
+  assert.equal((await request('/api/model-cost',{method:'POST',body:legacy})).status,403);
+  assert.equal((await request('/api/image-generations',{method:'POST',body:legacy})).status,503);
+  assert.equal(transactions.length,0);
   const studio=(await request('/api/config')).data;
-  assert.equal(studio.imagePricing.length,8);
-  const studioChoice=studio.imagePricing.find(m=>m.label==='GTMage 2.6 Flare');
-  assert.deepEqual(studioChoice.qualities,['low','medium','high']);
-  const editInput={model:studioChoice.id,prompt:'Change the background',aspectRatio:'16:9',quality:'high'};
-  const editQuote=await request('/api/model-cost',{method:'POST',body:{...editInput,mediaType:'image',previewImageCount:1}});
+  assert.deepEqual(studio.imagePricing.map(m=>m.id),[r.publicModelId]);
+  assert.deepEqual(studio.imagePricing[0].qualities,['high']);
+  const editInput={model:r.publicModelId,prompt:'Change the background',aspectRatio:'16:9',quality:'low'};
+  const editQuote=await request('/api/model-cost',{method:'POST',body:{...editInput,mediaType:'image'}});
   assert.equal(editQuote.status,200);
   const form=new FormData();
   for(const [key,value] of Object.entries(editInput))form.append(key,value);
@@ -173,7 +176,7 @@ test('Only Lumenon images can be listed, quoted and reserved, while historical p
   assert.equal(savedEdit.mode,'reference-to-image');
   assert.equal(savedEdit.credits_cost,editQuote.data.cost);
   assert.equal(transactions.length,1);
-  assert.equal(jobs.get(savedEdit.id).provider,'lumenon');
+  assert.equal(jobs.get(savedEdit.id).provider,'openpix');
   assert.equal(jobs.get(savedEdit.id).image_quality,'high');
   const {OpenPixQueue}=require('../src/openpix_queue.js');
   const [reference]=await new OpenPixQueue().references(db,jobs.get(savedEdit.id));
