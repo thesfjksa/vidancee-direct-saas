@@ -352,6 +352,45 @@ async function characterFile(url,name){
  if(!r.ok)throw new Error('The generated image could not be loaded.');
  const b=await r.blob();return new File([b],name,{type:b.type});
 }
+// Storage accepts WebP, but a generation model may accept only JPEG/PNG.
+// Convert the attached copy, never the saved character or its preview.
+function characterImageFits(file,cap){
+ const format=String(file?.type||'').toLowerCase().split('/')[1]?.replace('jpeg','jpg');
+ return Boolean(file?.size&&format&&(!cap.maxBytes||file.size<=cap.maxBytes)&&
+  (!cap.formats?.length||cap.formats.some(f=>f.replace('jpeg','jpg')===format)));
+}
+async function characterReferenceImage(file,cap){
+ if(characterImageFits(file,cap))return file;
+ const formats=cap.formats?.length?cap.formats.map(f=>f.replace('jpeg','jpg')):['jpg','png','webp'];
+ const targets=['jpg','png','webp'].filter(f=>formats.includes(f));
+ if(!targets.length)throw new Error('The selected model cannot accept this character portrait format.');
+ let bitmap;
+ try{
+  bitmap=await createImageBitmap(file);
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx)throw new Error('Image canvas unavailable.');
+  const longest=Math.max(bitmap.width,bitmap.height);
+  const edges=[...new Set([longest,...[2400,1800,1200,800,512].filter(edge=>edge<longest)])];
+  for(const edge of edges){
+   const scale=edge/longest;
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   for(const target of targets){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(target==='jpg'){ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);}
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const mime=target==='jpg'?'image/jpeg':'image/'+target;
+    for(const quality of target==='png'?[1]:[.95,.85,.72]){
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,quality));
+     if(blob?.type!==mime)continue;
+     const converted=new File([blob],characterFilename(file.name.replace(/\.[^.]+$/,''),mime),{type:mime});
+     if(characterImageFits(converted,cap))return converted;
+    }
+   }
+  }
+ }catch(e){throw new Error('The saved character portrait could not be converted for this model.');}
+ finally{bitmap?.close();}
+ throw new Error('The saved character portrait exceeds this model’s image size limit. Choose another model or portrait.');
+}
 // Keep the original portrait when small; resize large uploads before sending.
 async function compactCharacterPortrait(file){
  if(file.size<=4*1024*1024)return file;
@@ -558,13 +597,13 @@ function charPlan(kind){
   const base=groups[type].filter(x=>!x.characterId).length,n=wanted.filter(x=>x.type===type).length;
   if(n&&base+n>(caps[type].max||1))throw new Error('Too many '+type+' references for this model. Remove a character or other reference.');
  }
- const signature=JSON.stringify([characterModel(kind)?.id,selected.map(c=>c.id),wanted.map(x=>[x.c.id,x.type,x.role])]);
- return {selected,wanted,notes,groups,signature};
+ const signature=JSON.stringify([characterModel(kind)?.id,selected.map(c=>c.id),wanted.map(x=>[x.c.id,x.type,x.role]),caps.image.formats,caps.image.maxBytes]);
+ return {selected,wanted,notes,groups,signature,imageCap:caps.image};
 }
 function characterMatches(plan){
  return Object.keys(plan.groups).every(type=>{
   const items=plan.groups[type].filter(x=>x.characterId),wanted=plan.wanted.filter(x=>x.type===type);
-  return items.length===wanted.length&&wanted.every(w=>items.some(x=>x.characterId===w.c.id&&x.role===w.role));
+  return items.length===wanted.length&&wanted.every(w=>items.some(x=>x.characterId===w.c.id&&x.role===w.role&&(type!=='image'||characterImageFits(x.file,plan.imageCap))));
  });
 }
 function scheduleCharacters(kind){
@@ -580,7 +619,10 @@ async function syncCharacters(kind,seq){
   const plan=charPlan(kind);
   if(characterMatches(plan)){state.ready=plan.signature;characterStatus(kind,plan.notes.join(' '));return;}
   characterStatus(kind,'Preparing saved references…');
-  const files=await Promise.all(plan.wanted.map(w=>characterFile(w.url,w.c.alias+'-'+w.type)));
+  const files=await Promise.all(plan.wanted.map(async w=>{
+   const file=await characterFile(w.url,w.c.alias+'-'+w.type);
+   return w.type==='image'?characterReferenceImage(file,plan.imageCap):file;
+  }));
   if(seq!==state.seq)return;
   const now=charPlan(kind);if(now.signature!==plan.signature)throw new Error('Character selection changed. Try again.');
   // Re-check capacity before mutating the draft. Keep user-uploaded references.
