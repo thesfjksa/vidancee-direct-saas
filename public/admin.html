@@ -238,6 +238,7 @@
     <p class="muted">Use the matching group key for each image family. Blank fields keep saved keys. Save changes, then check and import the catalog. GPT Image uses High.</p>
     <div id="openpixImageKeys"></div>
   </details>
+  <div class="field"><label for="openpixMuseKey">Muse 2 group API key (720p / 1080p)</label><input id="openpixMuseKey" type="password" autocomplete="new-password"><p class="muted">Optional if the universal key includes Muse access. Only currently available, verified routes are listed.</p></div>
   <div class="field"><label for="openpixUsdPerCredit">Actual USD paid per provider quota credit</label><input id="openpixUsdPerCredit" type="number" min="0" step="any"></div>
   <div id="openpixSecretStatus" class="muted"></div>
   <button class="secondary" onclick="syncOpenPix(this)">Check and import catalog</button>
@@ -1556,11 +1557,11 @@ async function loadOpenPixModels(){
 async function syncOpenPix(button){
   button.disabled=true;
   try{
-    const key=$('openpixUniversalKey').value.trim();
-    if(key){
-      await api('/admin/provider-settings',{method:'POST',body:JSON.stringify({openpixUniversalKey:key,openpixEnabled:$('openpixEnabled').checked,openpixUsdPerCredit:Number($('openpixUsdPerCredit').value)})});
-      $('openpixUniversalKey').value='';$('openpixUniversalKey').placeholder='Saved';
-      $('openpixSecretStatus').textContent='Universal key saved';
+    const key=$('openpixUniversalKey').value.trim(),museKey=$('openpixMuseKey').value.trim();
+    if(key||museKey){
+      await api('/admin/provider-settings',{method:'POST',body:JSON.stringify({openpixUniversalKey:key,openpixMuseKey:museKey,openpixEnabled:$('openpixEnabled').checked,openpixUsdPerCredit:Number($('openpixUsdPerCredit').value)})});
+      for(const [id,value] of [['openpixUniversalKey',key],['openpixMuseKey',museKey]])if(value){$(id).value='';$(id).placeholder='Saved';}
+      $('openpixSecretStatus').textContent='OpenPix key saved';
     }
     const d=await api('/admin/openpix/sync',{method:'POST',body:'{}'});$('openpixActionMsg').textContent=d.images+' image models · '+(d.ready-d.images)+' video models ready';await loadOpenPixModels();}
   catch(e){$('openpixActionMsg').textContent=e.message;}
@@ -1589,7 +1590,7 @@ async function loadProviderSettings(){try{
     '<div class="field"><label>'+esc(id.toUpperCase())+' · '+esc(group)+'<input type="password" autocomplete="new-password" data-image-key="'+esc(id)+'" placeholder="'+
     (s.openpix.configuredGroups?.includes(group)?'Saved':'Not configured')+'"></label></div>').join('');
   $('openpixUniversalKey').value='';$('openpixUniversalKey').placeholder=s.openpix?.universalKeyConfigured?'Saved':'Paste auto-routing key';
-  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';
+  $('openpixVideoKey').value='';$('openpixSeedanceKey').value='';$('openpixDiscountKey').value='';$('openpixMuseKey').value='';$('openpixMuseKey').placeholder=s.openpix?.museKeyConfigured?'Saved':'Paste Muse group key';
   $('openpixUsdPerCredit').value=s.openpix?.usdPerCredit||0;
   $('openpixSecretStatus').textContent=(s.openpix?.configured?'Saved key: configured':'Saved key: not configured')+' · Discount key: '+(s.openpix?.discountKeyConfigured?'configured':'not configured');
   $('vidanceeEnabled').checked=s.vidancee?.enabled!==false;
@@ -1619,7 +1620,7 @@ async function saveProviderSettings(){
     api888Enabled:$('api888Enabled').checked,api888MaxInflight:Number($('api888Inflight').value),api888ApiKey:$('api888ApiKey').value.trim(),clearApi888ApiKey:$('clearApi888ApiKey').checked,
     oairegboxEnabled:$('oairegboxEnabled').checked,oairegboxApiKey:$('oairegboxApiKey').value.trim(),lumenonEnabled:$('lumenonEnabled').checked,lumenonApiKey:$('lumenonApiKey').value.trim(),lumenonUsdPerCredit:Number($('lumenonUsdPerCredit').value),
     openpixImageKeys:Object.fromEntries([...$('openpixImageKeys').querySelectorAll('[data-image-key]')].map(el=>[el.dataset.imageKey,el.value.trim()])),
-    openpixEnabled:$('openpixEnabled').checked,openpixUniversalKey:$('openpixUniversalKey').value.trim(),openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
+    openpixEnabled:$('openpixEnabled').checked,openpixUniversalKey:$('openpixUniversalKey').value.trim(),openpixVideoKey:$('openpixVideoKey').value.trim(),openpixSeedanceKey:$('openpixSeedanceKey').value.trim(),openpixDiscountKey:$('openpixDiscountKey').value.trim(),openpixMuseKey:$('openpixMuseKey').value.trim(),openpixUsdPerCredit:Number($('openpixUsdPerCredit').value),
     vidanceeEnabled:$('vidanceeEnabled').checked,vidanceeEmail:$('vidanceeEmail').value.trim(),clearVidanceeEmail:$('clearVidanceeApiKey').checked,vidanceePassword:$('vidanceePassword').value,clearVidanceePassword:$('clearVidanceePassword').checked,vidanceeMaxInflight:Number($('vidanceeInflight').value),
     falEnabled:$('falEnabled').checked,falApiKey:$('falApiKey').value.trim(),clearFalApiKey:$('clearFalApiKey').checked,falMaxInflight:Number($('falInflight').value),falCustomerCreditsPerUsd:Number($('falCreditsPerUsd').value),
     vibiBaseUrl:$('vibiBaseUrl').value.trim(),vibiApiKey:$('vibiApiKey').value.trim(),clearVibiApiKey:$('clearVibiApiKey').checked,vibiMaxInflight:Number($('vibiInflight').value),vibiCloneSourceCost:Number($('vibiCloneCost').value||0),

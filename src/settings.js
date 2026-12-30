@@ -28,6 +28,7 @@ const DEFAULTS = {
   openpix_video_key: '',
   openpix_seedance_key: '',
   openpix_discount_key: '',
+  openpix_muse_key: '',
   openpix_usd_per_credit: '0',
   openpix_enabled: 'false',
   huiqu_api_key: '',
@@ -243,6 +244,7 @@ async function getProviderSettings(db = getPool()) {
     openpixVideoKey: String(read('openpix_video_key')||'').trim(),
     openpixSeedanceKey: String(read('openpix_seedance_key')||'').trim(),
     openpixDiscountKey: String(read('openpix_discount_key')||'').trim(),
+    openpixMuseKey: String(read('openpix_muse_key')||'').trim(),
     openpixUsdPerCredit: Number(read('openpix_usd_per_credit')||0),
     openpixEnabled: asBool(read('openpix_enabled')),
     huiquApiKey: String(read('huiqu_api_key') || '').trim(),
@@ -319,7 +321,7 @@ async function getAdminProviderSettings() {
     omnibiu: {enabled:s.omnibiuEnabled,configured:!!s.omnibiuApiKey,active:!!(s.omnibiuEnabled&&s.omnibiuApiKey),creditsPerUsd:CREDITS_PER_USD},
     oairegbox:{enabled:s.oairegboxEnabled,configured:Boolean(s.oairegboxApiKey),active:Boolean(s.oairegboxEnabled&&s.oairegboxApiKey)},
     lumenon:{enabled:s.lumenonEnabled,configured:Boolean(s.lumenonApiKey),active:Boolean(s.lumenonEnabled&&s.lumenonApiKey&&s.lumenonUsdPerCredit>0),usdPerCredit:s.lumenonUsdPerCredit},
-    openpix: {imageGroups,universalKeyConfigured:!!s.openpixUniversalKey,configuredGroups:Object.keys(s.openpixImageKeys),enabled:s.openpixEnabled,configured:!!(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey),active:!!(s.openpixEnabled&&(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,discountKeyConfigured:!!s.openpixDiscountKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
+    openpix: {imageGroups,universalKeyConfigured:!!s.openpixUniversalKey,configuredGroups:Object.keys(s.openpixImageKeys),enabled:s.openpixEnabled,configured:!!(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey||s.openpixMuseKey),active:!!(s.openpixEnabled&&(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey||s.openpixMuseKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,discountKeyConfigured:!!s.openpixDiscountKey,museKeyConfigured:!!s.openpixMuseKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
     huiqu: {
       baseUrl: require('./huiqu_models.js').BASE_URL,
       apiKeyConfigured: Boolean(s.huiquApiKey), configured: require('./huiqu_credentials').credentials(s,{activeOnly:true}).length>0,
@@ -470,7 +472,7 @@ async function updateProviderSettings(input = {}) {
     if(typeof input.lumenonEnabled!=='boolean')throw Object.assign(Error('Invalid Lumenon setting.'),{statusCode:400});
     await put('lumenon_enabled',String(input.lumenonEnabled));
   }
-  for(const [field,key] of [['oairegboxApiKey','oairegbox_api_key'],['lumenonApiKey','lumenon_api_key'],['openpixUniversalKey','openpix_universal_key'],['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key'],['openpixDiscountKey','openpix_discount_key']]){
+  for(const [field,key] of [['oairegboxApiKey','oairegbox_api_key'],['lumenonApiKey','lumenon_api_key'],['openpixUniversalKey','openpix_universal_key'],['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key'],['openpixDiscountKey','openpix_discount_key'],['openpixMuseKey','openpix_muse_key']]){
     if(Object.hasOwn(input,field)&&(typeof input[field]!=='string'||input[field].length>512||/\s/.test(input[field].trim())))throw Object.assign(Error('Invalid video API key'),{statusCode:400});
     if(input[field]?.trim())await put(key,input[field].trim(),true);
   }

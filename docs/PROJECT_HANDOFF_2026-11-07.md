@@ -1,3 +1,9 @@
+## 30 December 2026 — OpenPix Muse 2 video integration
+
+Added Muse 2 720p and conditional Muse 2 1080p routes to the existing OpenPix video catalog using opaque public IDs, dedicated encrypted Muse group key (universal fallback), documented 4–30 second output and ordinary image/video/audio reference roles. Live public pricing feed confirmed the 720p model, group ratio 1 and per-second expression at 0.01 quota units per second. HD is paused upstream and absent from the live feed; it is not advertised until OpenPix exposes a positive per-second price and the saved key is entitled. Retain the existing provider cost conversion, pre-submit quote guard, receipt lookup, polling and refunds. Use conservative existing reference ceilings, no unsupported frame or audio toggle. No unrelated providers changed.
+
+Local syntax and two focused catalog/validation tests passed; a mocked credential/submission test is included for CI. No paid video submitted. Deployment pending CI and merge. After deployment, Admin → Providers → OpenPix → Muse 2 group API key (if universal key lacks access) → Check and import catalog; verify 720p is ready and monitor the first generation.
+
 ## 29 December 2026 — Lumenon Image Studio
 
 Four recent OpenPix failures reported temporary unavailability and two reported overload. New Image Studio requests now use only Lumenon. OpenPix imports are video-only. Keep old keys and receipts for existing orders. The existing Lumenon visibility, key, and cost per credit apply. Nano Banana and GTMage use published single-output rates, with reference weight on Sunburst and Flare. Check these rates again on tariff changes. Dream uses live Dance stock and prices. Multiple results share a PNG grid. No automatic replays.

@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
+const {BASE_URL,VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,MUSE_GROUP,mediaModels,buildMedia}=require('../openpix_catalog');
 const {readBounded}=require('./vercel');
 const {stageVideo}=require('../staged_video');
 const {redact}=require('../activity_log');
@@ -83,7 +83,7 @@ function paymentReceiptRejected(payload,httpStatus=null){
 }
 
 class OpenPixClient{
-  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={...settings.openpixImageKeys,[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey,[DISCOUNT_GROUP]:settings.openpixDiscountKey};}
+  constructor(settings,{fetchImpl=fetch}={}){this.settings=settings;this.fetch=fetchImpl;this.keys={...settings.openpixImageKeys,[VIDEO_GROUP]:settings.openpixVideoKey,[SEEDANCE_GROUP]:settings.openpixSeedanceKey,[DISCOUNT_GROUP]:settings.openpixDiscountKey,[MUSE_GROUP]:settings.openpixMuseKey};}
   async request(path,key,body){
     const response=await this.fetch(BASE_URL+path,{redirect:'error',signal:AbortSignal.timeout(60000),method:body?'POST':'GET',headers:{...(key?{authorization:'Bearer '+key}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
     if(!response.ok){
@@ -110,7 +110,7 @@ class OpenPixClient{
     const result=await this.json(image?'/v1/images/models':'/v1/models',key);
     if(!Array.isArray(result.data))throw Error('Invalid universal model catalog');
     const account={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
-    const groups=image?Object.values(images.groups):[VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP];
+    const groups=image?Object.values(images.groups):[VIDEO_GROUP,SEEDANCE_GROUP,DISCOUNT_GROUP,MUSE_GROUP];
     const accounts=Object.fromEntries(groups.map(group=>[group,account]));
     const usd=this.settings.openpixUsdPerCredit;
     return image?images.catalog(pricing,accounts,usd,{auto:true}):mediaModels(pricing,accounts,usd);
@@ -128,7 +128,7 @@ class OpenPixClient{
       let result;
       const image=Object.values(images.groups).includes(group);
       if(videoOnly&&image)return;
-      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((this.settings.openpixUniversalKey||image||group===DISCOUNT_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
+      try{result=await this.json(image?'/v1/images/models':'/v1/models',key);}catch(error){if((this.settings.openpixUniversalKey||image||group===DISCOUNT_GROUP||group===MUSE_GROUP)&&[401,403].includes(error.providerStatus))return;throw error;}
       if(!Array.isArray(result.data))throw Error('Invalid account model catalog');
       accounts[group]={ids:new Set(result.data.map(m=>m.id)),fingerprint:fingerprint(key)};
     }));
