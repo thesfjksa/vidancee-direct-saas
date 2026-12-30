@@ -23,7 +23,10 @@ function verify(data){
   const row=data?.success&&data.data?.find(r=>r.model_name===name);
   const src=row?.listings?.find(l=>l.code===code);
   const tier=src?.capabilities?.resolutions?.find(r=>r.tier==='720p'&&r.is_default);
-  if(row?.billing_mode!=='per_second'||tier?.price!==rate||src.flat?.model_price!==rate||
+  // The configured rate is a cost ceiling, not an exact upstream price.
+  // Safe discounts must not remove this model or stop an already quoted job.
+  const withinBudget=price=>typeof price==='number'&&Number.isFinite(price)&&price>0&&price<=rate;
+  if(row?.billing_mode!=='per_second'||!withinBudget(tier?.price)||!withinBudget(src?.flat?.model_price)||
      src.flat.group_ratio!==1||src.group_ratio!==1||!(src.pool_status?.available>0))unavailable();
 }
 let expires=0;
