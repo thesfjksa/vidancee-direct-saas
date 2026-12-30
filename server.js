@@ -208,7 +208,8 @@ const { PureamClient } = require('./src/provider/puream.js');
 const {isOpenPixModel,validateCounts:validateOpenPixCounts,validateInputReferences:validateOpenPixInputReferences}=require('./src/openpix_catalog');
 const oairegbox=require('./src/oairegbox');
 const lumenon=require('./src/lumenon');
-const studioImages=require('./src/lumenon_images');
+const openPixImages=require('./src/openpix_images');
+const legacyLumenonImages=require('./src/lumenon_images');
 const {OpenPixClient}=require('./src/provider/openpix');
 const { isHuiquModel } = require('./src/huiqu_models.js');
 const { HuiquGroupPool } = require('./src/provider/huiqu.js');
@@ -707,7 +708,6 @@ async function sourceMediaCatalog(access,adminSettings=null){
   }
   if(access.lumenon && providerSettings.lumenon?.active){
     const settings=await getProviderSettings();
-    image.push(...await studioImages.catalog(settings));
     const catalog=await safeCatalog('lumenon',()=>lumenon.catalog(settings));
     video.push(...catalog.video);
   }
@@ -715,6 +715,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const settings=await getProviderSettings(),client=new OpenPixClient(settings);
     const catalog=await safeCatalog('openpix',()=>publicProviderCatalog('openpix',{transform:m=>client.key(m.openpix)&&m.openpix.usdPerCredit===settings.openpixUsdPerCredit?m:{...m,resolutions:[],mediaType:'unavailable'}}));
     video.push(...catalog.video);
+    image.push(...catalog.image.map(m=>({...m,referencePricing:true})));
   }
   if(access.huiqu && providerSettings.huiqu?.active){
     const settings=await getProviderSettings();
@@ -741,14 +742,15 @@ async function sourceMediaCatalog(access,adminSettings=null){
   video=[...video,...directVideoModels(access,providerSettings)];
   return {
     video:video.filter(model=>!isRetiredModel(model)),
-    image:image.filter(model=>studioImages.isImage(model.id)&&!isRetiredModel(model)),
+    image:image.filter(model=>openPixImages.isImage(model.id)&&!isRetiredModel(model)),
     upscaler:publicUpscalerConfig(Boolean(access.fal && providerSettings.fal.active)),
   };
 }
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
-  if(studioImages.isImage(id))return 'Lumenon';
+  if(openPixImages.isImage(id))return 'OpenPix';
+  if(legacyLumenonImages.isImage(id))return 'Lumenon';
   if(isEveModel(id))return 'EveAPIs';
   if(require('./src/omnibiu_catalog').MODELS.some(m=>m.publicId===id))return 'OmniBiu';
   if(isPureamModel(id))return 'Puream';
@@ -842,13 +844,25 @@ async function customerQuote(userId,body){
   return {...quote,cost:applyPriceRate(quote.cost,rate)};
 }
 
+async function openPixImageOrder(access,settings,body,preview=false){
+  if(!openPixImages.isImage(body.model))throw httpError(403,'This image model is no longer available. Choose a current image model.');
+  if(!access.openpix||!settings.openpixEnabled)throw httpError(403,'This image model is unavailable.');
+  const model=await getProviderModelByPublicId('openpix',body.model,'image');
+  if(!model?.ready||!new OpenPixClient(settings).key(model.openpix)||model.openpix.usdPerCredit!==settings.openpixUsdPerCredit)
+    throw httpError(503,'This image model is temporarily unavailable.');
+  const input={...body,reuseImageIds:undefined};
+  validateReferences(model,input,{forQuote:preview});
+  const count=preview?(body.previewImageCount??0):(body.images?.length||0);
+  return {model,quote:openPixImages.quote(model,input,count)};
+}
+
 async function quoteModelForUser(userId,body){
   if(isRetiredModel(String(body.model||'')))throw httpError(404,'This model is no longer available.');
   const providerSettings=await getAdminProviderSettings();
   const access=await getVisibleUserProviderAccess(userId,providerSettings);
   const mediaType=body.mediaType==='image'?'image':'video';
   if(mediaType==='image'){
-    const {quote}=await studioImages.order(access,await getProviderSettings(),body,true);
+    const {quote}=await openPixImageOrder(access,await getProviderSettings(),body,true);
     return {cost:quote.cost,isEstimate:false};
   }
   if(mediaType==='video'&&DIRECT_VIDEO_MODELS.includes(String(body.model))){
@@ -1274,14 +1288,14 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
 async function submitImageGeneration(user,body,req=null,apiRequest=null){
   const settings=await getProviderSettings();
   if(!settings.allowProviderCharges)throw httpError(503,'Generation submissions are currently paused.');
-  if(!studioImages.isImage(body.model))throw httpError(503,'This image model is no longer available. Choose a current image model.');
+  if(!openPixImages.isImage(body.model))throw httpError(503,'This image model is no longer available. Choose a current image model.');
   await attachReusedImageReferences(getPool(),user.id,body);
   const access=await getVisibleUserProviderAccess(user.id,settings);
-  const {model,quote}=await studioImages.order(access,settings,body);
+  const {model,quote}=await openPixImageOrder(access,settings,body);
   const generation=await createImageGenerationForUser(user.id,{...body,aspectRatio:quote.aspectRatio},{
-    apiRequest,provider:'lumenon',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
+    apiRequest,provider:'openpix',dynamicModel:true,referenceCapabilities:model.referenceCapabilities,
     costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',imageQuality:quote.quality,
-    generationOptions:{...quote,model:{providerModelId:model.providerModelId}}
+    generationOptions:{...quote,model:{providerModelId:model.providerModelId,openpix:model.openpix}}
   });
   wakeForNewWork(req);
   return generation;
@@ -1671,7 +1685,7 @@ const server=http.createServer(async (req,res)=>{
           providerSettings.vgenv.active ||
           providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
-        imageGenerationReady=Boolean(providerSettings.lumenon?.active);
+        imageGenerationReady=Boolean(providerSettings.openpix?.active&&(providerSettings.openpix.universalKeyConfigured||providerSettings.openpix.configuredGroups?.length));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
       }
       return sendJson(res,200,{
@@ -1686,7 +1700,7 @@ const server=http.createServer(async (req,res)=>{
           imageCanvasRevision:1,
           workerWakeup:workerWakeup.status(),
           generationBackendReady,
-          imageGenerationReady,lumenonImageRevision:1,
+          imageGenerationReady,lumenonImageRevision:1,imageStudioProvider:'openpix',
           workerEnabled:/^(1|true|yes|on)$/i.test(String(process.env.WORKER_ENABLED||'true')),
           workerMode:'isolated-child',
           workerOnline:Boolean(workerChild && workerChild.exitCode===null),
@@ -2661,7 +2675,7 @@ const server=http.createServer(async (req,res)=>{
         }catch(error){return sendJson(res,502,{ok:false,error:'OmniBiu connection check failed.',httpStatus:error.providerStatus||null});}
       }
       if(req.method==='POST'&&['/admin/openpix/check','/admin/openpix/sync'].includes(routePath)){
-        requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models({videoOnly:true});
+        requireDatabase();const models=await new OpenPixClient(await getProviderSettings()).models();
         const stored=await syncProviderModels('openpix',models);
         const ready=stored.filter(m=>m.ready&&m.enabled&&m.available);
         return sendJson(res,200,{ok:true,total:models.length,ready:ready.length,images:ready.filter(m=>m.mediaType==='image').length});
@@ -3273,7 +3287,7 @@ const server=http.createServer(async (req,res)=>{
         return sendJson(res,200,{ok:true,
           pricing:publicPricing(),
           aspectRatios:ASPECT_RATIOS,
-          imagePricing:(await sourceMediaCatalog({lumenon:true},providerSettings)).image,
+          imagePricing:(await sourceMediaCatalog({openpix:true},providerSettings)).image,
           imageAspectRatios:IMAGE_ASPECT_RATIOS,
           signupsEnabled:allowSignups,
           workerEnabled:/^(1|true|yes|on)$/i.test(String(process.env.WORKER_ENABLED||'true')),
