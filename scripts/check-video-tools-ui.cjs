@@ -617,6 +617,12 @@ const modelFixtures=[
     await page.locator('.main-nav [data-section="cinema"]').click();
     assert.equal(await page.evaluate(()=>referenceItems.filter(x=>x.characterId).length),2);
     await page.locator('.main-nav [data-section="create"]').click();
+    // Simulate switching from a WebP-capable model to OpenPix's JPEG/PNG contract.
+    assert(await page.evaluate(()=>referenceItems.filter(x=>x.characterId).every(x=>x.file.type==='image/webp')));
+    await page.evaluate(()=>{currentVideoModel().capabilities.image.formats=['jpg','jpeg','png'];currentVideoModel().capabilities.image.maxBytes=1024*1024;renderVideoReferenceControls(false);scheduleCharacters('video');});
+    await page.waitForFunction(()=>referenceItems.filter(x=>x.characterId).length===2&&referenceItems.filter(x=>x.characterId).every(x=>x.file.type==='image/jpeg'));
+    assert(await page.evaluate(async()=>{for(const item of referenceItems.filter(x=>x.characterId)){const bytes=new Uint8Array(await item.file.arrayBuffer());if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||item.file.size>1024*1024)return false;}return true;}));
+    await page.waitForFunction(()=>characterSubmissionReady('video'));
     const beforeCharacterPost=generationPosts;
     await page.locator('#generateBtn').click();
     await page.waitForFunction(()=>document.getElementById('genMsg').textContent.includes('Generation queued'));
@@ -624,8 +630,8 @@ const modelFixtures=[
     assert.match(characterVideoForm,/Character continuity references/);
     assert.match(characterVideoForm,/Ayaan \(@Image1, @Audio1\)/);
     assert.match(characterVideoForm,/Zara \(@Image2\)/);
-    assert.match(characterVideoForm,/filename="ayaan-image.webp"/);
-    assert.match(characterVideoForm,/filename="zara-image.webp"/);
+    assert.match(characterVideoForm,/filename="ayaan-image.jpg"/);
+    assert.match(characterVideoForm,/filename="zara-image.jpg"/);
     assert.match(characterVideoForm,/filename="ayaan-audio.wav"/);
     assert.equal(await page.locator('#prompt').inputValue(),'@ayaan @zara');
     await page.locator('#promptEditor').fill('No characters');
@@ -673,7 +679,7 @@ const modelFixtures=[
     assert.equal(await page.locator('#characterPicker').isVisible(),false);
     await page.setViewportSize({width:1440,height:900});
     await page.evaluate(()=>{
-      config.imagePricing=[{id:'fixture_image',label:'Image fixture',cost:10,aspectRatios:['1:1'],capabilities:{image:{supported:true,max:3,roles:['image']}}}];
+      config.imagePricing=[{id:'fixture_image',label:'Image fixture',cost:10,aspectRatios:['1:1'],capabilities:{image:{supported:true,max:3,roles:['image'],formats:['png'],maxBytes:4*1024*1024}}}];
       renderImageConfig();go('images');
     });
     await page.fill('#imagePrompt','@maya portrait');
@@ -685,7 +691,7 @@ const modelFixtures=[
     await page.locator('#generateImageBtn').click();
     await page.waitForFunction(()=>document.getElementById('imageGenMsg').textContent.includes('Image generation queued'));
     assert.match(characterImageForm,/Maya \(@Image1\)/);
-    assert.match(characterImageForm,/filename="maya-image.webp"/);
+    assert.match(characterImageForm,/filename="maya-image.png"/);
     assert.match(characterImageForm,/"prompt":"@maya portrait"/);
     await page.evaluate(()=>{
       imageGenerations=[{id:'history-image',status:'completed',mode:'reference-to-image',model:'fixture_image',aspect_ratio:'1:1',credits_cost:10,
