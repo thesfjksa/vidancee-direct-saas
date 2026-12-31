@@ -4,7 +4,8 @@ const nov=require('../src/novai');
 const {NovaiQueue}=require('../src/novai_queue');
 const s={novaiEnabled:true,novaiApiKey:'test-key',novaiUsdPerCredit:0.001};
 const opts={model:nov.id,duration:30,resolution:'720p',aspectRatio:'16:9',prompt:'test'};
-test('SV28 is independently gated and exposes all integer durations at 720p',async()=>{
+test('SV28 is independently gated and exposes all integer durations at 720p',async t=>{
+  t.mock.method(global,'fetch',async(url)=>{assert.ok(url.endsWith('/estimate'));return Response.json({cost:440,currency:'VND',server_id:'sv28',canonical_model:nov.upstream});});
   await assert.rejects(nov.catalog({...s,novaiApiKey:''}));
   const {video:[m]}=await nov.catalog(s);
   assert.deepEqual(m.durations.map(d=>d.seconds),Array.from({length:28},(_,i)=>i+3));
@@ -106,4 +107,46 @@ test('NOV result redirect to a private address is rejected without completing or
   q.complete=async()=>assert.fail('unexpected completion');
   await assert.rejects(q.pollJob({},s.novaiApiKey,{id:'original',provider_job_id:'receipt'}),/private address/);
   assert.equal(opened,1);
+});
+
+test('17s estimate above old flat ceiling is quoted before reservation and dispatched once',async t=>{
+  const requests=[], events=[];
+  let estimate=260;
+  t.mock.method(global,'fetch',async(url,req)=>{
+    requests.push([url,req]);
+    return Response.json(url.endsWith('/estimate')?{cost:estimate,currency:'CREDITS',server_id:'sv28',canonical_model:nov.upstream}:{id:'receipt-17'});
+  });
+  const input={...opts,duration:17};
+  const {quote}=await nov.quote(s,input,true);
+  assert.ok(Math.abs(quote.sourceUsd-.260)<1e-9);
+  assert.equal(quote.cost,1748);
+  assert.equal(JSON.parse(requests[0][1].body).duration,'17');
+  assert.equal(JSON.parse(requests[0][1].body).prompt,'Price estimate');
+  const queue=new NovaiQueue({getSettings:async()=>s});
+  queue.references=async()=>[{role:'image_references',mimeType:'image/webp',url:'https://example.com/ref.webp'},{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/ref.mp3'}];
+  queue.saveVideoReceipt=async(db,job,id)=>events.push(id);
+  const db={execute:async(sql,args)=>{assert.equal(args[1],.260);events.push('dispatch');return [{affectedRows:1}];}};
+  const job={id:'job-17',prompt:'test',generation_options:JSON.stringify({...quote,model:{providerModelId:nov.upstream}})};
+  await queue.submit(db,job,s.novaiApiKey);
+  assert.deepEqual(events,['dispatch','receipt-17']);
+  assert.equal(requests.filter(([url])=>url.endsWith('/generations')).length,1);
+  assert.equal(JSON.parse(requests[1][1].body).mode,'ref');
+  assert.equal(requests[2][1].headers['Idempotency-Key'],'job-17');
+  estimate=261;
+  events.length=0;
+  await assert.rejects(queue.submit(db,job,s.novaiApiKey),err=>err.code==='estimate_above_reservation');
+  assert.deepEqual(events,[]);
+  assert.equal(requests.filter(([url])=>url.endsWith('/generations')).length,1);
+});
+test('quote refuses anomalous, malformed, and wrong-route estimates',async t=>{
+  let result={cost:451,currency:'VND',server_id:'sv28',canonical_model:nov.upstream};
+  t.mock.method(global,'fetch',async url=>{assert.ok(url.endsWith('/estimate'));return Response.json(result);});
+  await assert.rejects(nov.quote(s,{...opts,duration:17},true),err=>err.code==='estimate_above_reservation');
+  result={...result,cost:250,server_id:'sv29'};
+  await assert.rejects(nov.quote(s,{...opts,duration:17},true),err=>err.code==='estimate_identity_mismatch');
+  result={...result,cost:true,server_id:'sv28'};
+  await assert.rejects(nov.quote(s,{...opts,duration:17},true),err=>err.code==='invalid_estimate_cost');
+  result={...result,cost:250};
+  const {quote}=await nov.quote(s,{...opts,duration:17},true);
+  assert.ok(Math.abs(quote.sourceUsd-.255)<1e-9);
 });
