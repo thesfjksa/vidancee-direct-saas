@@ -2,15 +2,15 @@
 
 // Permanently retired provider keys. Preserve historical receipts, output and
 // credentials for collection/reconciliation; never restore new paid work.
-const RETIRED_PROVIDERS=Object.freeze(["aivid","argolink","higgsfield","wxksai","puream","huiqu","omnibiu","sluice","longai","vercel","smartaipi"]);
-const ACTIVE_PROVIDERS=Object.freeze(["api888","vidancee","openpix","oairegbox","novai","lumenon","eveapis","vgenv","vibi","fal"]);
+const RETIRED_PROVIDERS=Object.freeze(["aivid","argolink","higgsfield","wxksai","puream","huiqu","omnibiu","sluice","longai","vercel","smartaipi","novai"]);
+const ACTIVE_PROVIDERS=Object.freeze(["api888","vidancee","openpix","oairegbox","lumenon","eveapis","vgenv","vibi","fal"]);
 const isRetiredProvider=provider=>RETIRED_PROVIDERS.includes(String(provider||'').toLowerCase());
 function activeAdminSettings(settings){
   return Object.fromEntries(Object.entries(settings).filter(([key])=>!isRetiredProvider(key)));
 }
 function activeProviderPatch(input){
   if(!input||typeof input!=='object'||Array.isArray(input))return input;
-  const prefix=/^(?:clear)?(?:aivid|argo(?:link)?|higgsfield|wxksai|dope|puream|huiqu|omnibiu|sluice|longai|vercel|smartaipi)/i;
+  const prefix=/^(?:clear)?(?:aivid|argo(?:link)?|higgsfield|wxksai|dope|puream|huiqu|omnibiu|sluice|longai|vercel|smartaipi|novai)/i;
   return Object.fromEntries(Object.entries(input).filter(([key])=>!prefix.test(key)));
 }
 function retiredAdminRoute(path){
