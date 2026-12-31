@@ -5,12 +5,13 @@ const {CREDITS_PER_USD}=require('./billing');
 const {readBounded}=require('./provider/vercel');
 const id='muse_video_2_sv28', upstream='muse-video-2.0-3-30s-per-second';
 const channelId='muse_video_2_channel_1',channelUpstream='muse-sv1';
-const isModel=value=>value===id||value===channelId;
+const economy=require('./novai_economy');
+const isModel=value=>value===economy.ID;
 const CHANNEL_PRICES={5:300,8:360,10:360,15:540,20:900,25:1140,30:1380};
 const CHANNEL_DURATIONS=Object.keys(CHANNEL_PRICES).map(Number);
 const CHANNEL_MAX_ESTIMATE=10000; // safety bound on live reference-inclusive quotes, not a tariff
 const isChannel=value=>value===channelId||value===channelUpstream;
-const publicIdForUpstream=value=>value===upstream?id:value===channelUpstream?channelId:null;
+const publicIdForUpstream=value=>value===economy.UPSTREAM?economy.ID:value===upstream?id:value===channelUpstream?channelId:null;
 // The published SV28 range is 45–440 credits; keep the existing 30s
 // conservative ceiling as an account-wide sanity bound, not a per-duration tariff.
 const MAX_ESTIMATE_CREDITS=450;
@@ -19,7 +20,15 @@ const cap=(max,roles,formats,maxBytes)=>({supported:true,min:0,max,roles,formats
 function modelFor(s,selected=id){
   const rate=Number(s.novaiUsdPerCredit);
   if(!s.novaiEnabled||!s.novaiApiKey||!Number.isFinite(rate)||rate<=0)fail('This model is unavailable.');
-  if(!isModel(selected))fail('This model is unavailable.');
+  if(selected===economy.ID)return {provider:'novai',publicModelId:economy.ID,providerModelId:economy.UPSTREAM,label:'Muse 2',mediaType:'video',adapterSupported:true,
+    defaultResolution:'720p',resolutions:['720p'],defaultDuration:5,durations:Array.from({length:28},(_,i)=>i+3),
+    defaultAspectRatio:'16:9',aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],
+    inputLimits:{text:{max_chars:8000}},pricing:{video_duration_pricing:[{resolution:'720p',cost_per_second:15*rate}]},
+    mediaRoles:['image_references','start_image','end_image'],referenceCapabilities:{textOnly:true,totalMax:10,
+      image:cap(10,['image_references','start_image','end_image'],['jpg','png','webp'],10000000),
+      video:{...cap(3,['video_references'],['mp4'],20000000),minSeconds:4,maxTotalSeconds:30},
+      audio:cap(3,['audio_references'],['mp3'],15000000)}};
+  if(selected!==id&&selected!==channelId)fail('This model is unavailable.');
   if(selected===channelId)return {provider:'novai',publicModelId:channelId,providerModelId:channelUpstream,label:'Muse 2 · Channel 1',mediaType:'video',adapterSupported:true,
     defaultResolution:'720p',resolutions:['720p'],defaultDuration:5,durations:CHANNEL_DURATIONS,
     defaultAspectRatio:'16:9',aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],
@@ -47,7 +56,7 @@ async function api(key,path,body,idempotencyKey){
         const data=JSON.parse((await readBounded(response,16384)).toString('utf8'));
         if(['server_maintenance','server_mismatch','ambiguous_package'].includes(data?.code))providerCode=data.code;
       }catch{}
-      const alternate=body?.model===upstream?' Choose Muse 2 · Channel 1 or retry later.':' Choose another model or retry later.';
+      const alternate=' Retry later.';
       const message=providerCode==='server_maintenance'
         ?'This model is temporarily under maintenance.'+alternate
         :'This model is temporarily unavailable.'+alternate;
@@ -122,22 +131,31 @@ function channelQuoteRefs(input,preview,duration){
     ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
     ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
 }
-async function catalog(s){return {video:[{...publicVideoModel(modelFor(s)),novLivePricing:true},{...publicVideoModel(modelFor(s,channelId)),novLivePricing:true,novReferencePricing:true}]};}
+async function catalog(s){return {video:[{...publicVideoModel(modelFor(s,economy.ID)),novLivePricing:true,novReferencePricing:true,novEconomy:true}]};}
 async function quote(s,input,preview=false){
   if(!isModel(input.model))fail('This model is unavailable.');
-  const model=modelFor(s,input.model);
+  const model=modelFor(s,economy.ID);
   validateReferences(model,input,{forQuote:preview});
-  const order=listInput(input.referenceOrder);
-  const roles=order.map(r=>r.role);
-  if(model.publicModelId===id&&(roles.includes('end_image')||(roles.includes('start_image')&&(roles.length!==1||input.videos?.length||input.audios?.length))))fail('Choose one start image or ordinary references.',400);
   const baseline=quoteGateway(model,input,CREDITS_PER_USD);
-  const channel=model.publicModelId===channelId;
-  const refs=channel?channelQuoteRefs(input,preview,baseline.duration):[];
-  let verified;
-  try{verified=await verifyEstimate(s.novaiApiKey,payload({...baseline,model:{providerModelId:model.providerModelId},prompt:'Price estimate'},refs),channel?CHANNEL_MAX_ESTIMATE:MAX_ESTIMATE_CREDITS);}
-  catch(error){if(error.recoveryStage==='novai.estimate')error.message='The video price could not be verified. Please try again.';throw error;}
-  const quoted=verified*Number(s.novaiUsdPerCredit);
-  const sourceUsd=channel?quoted:Math.max(baseline.sourceUsd,quoted);
+  let imageRoles,videoCount,audioCount;
+  if(preview&&input.previewNovReferences)({imageRoles,videoCount,audioCount}=input.previewNovReferences);
+  else{
+    const images=(input.images?.length||0)+listInput(input.reuseImageIds).length;
+    const order=listInput(input.referenceOrder);
+    if(order.length&&order.length!==images)fail('Invalid reference image order.',400);
+    imageRoles=order.length?order.map(r=>r.role||'image_references'):Array(images).fill('image_references');
+    videoCount=input.videos?.length||0;audioCount=input.audios?.length||0;
+  }
+  if(!Array.isArray(imageRoles)||imageRoles.length>10||!Number.isInteger(videoCount)||videoCount<0||videoCount>3||!Number.isInteger(audioCount)||audioCount<0||audioCount>3||imageRoles.length+videoCount+audioCount>10)fail('Too many reference files.',400);
+  const placeholder=(kind,role,i,ext,mime)=>({role,mimeType:mime,url:'https://example.com/quote-'+kind+'-'+i+'.'+ext});
+  const refs=[...imageRoles.map((role,i)=>placeholder('image',role,i,'jpg','image/jpeg')),
+    ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
+    ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
+  const routes=await economy.candidates(api,s.novaiApiKey,{...baseline,prompt:'Price estimate'},refs);
+  if(!routes.length)throw economy.unavailable();
+  // Show a single fixed credit price that covers the verified fallback routes.
+  // The worker starts with the cheapest, and never exceeds the approved price.
+  const sourceUsd=Math.max(...routes.map(r=>r.cost))*Number(s.novaiUsdPerCredit);
   const priced={...model,pricing:{video_duration_prices:[{duration:baseline.duration,cost:sourceUsd}]}};
   return {model,quote:quoteGateway(priced,input,CREDITS_PER_USD)};
 }
