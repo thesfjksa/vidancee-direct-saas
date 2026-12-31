@@ -112,14 +112,17 @@ class NovaiQueue extends VercelQueue{
     const conn=await db.getConnection();
     try{
       await conn.beginTransaction();
-      const [[row]]=await conn.execute('SELECT status,refunded_at,user_id,credits_cost,provider_cost,provider_job_id FROM generations WHERE id=? FOR UPDATE',[job.id]);
+      const [[row]]=await conn.execute('SELECT status,refunded_at,user_id,credits_cost,provider_cost,provider_job_id,generation_options FROM generations WHERE id=? FOR UPDATE',[job.id]);
       if(!row||row.refunded_at||!['submitted','processing'].includes(row.status)||row.provider_job_id!==job.provider_job_id){await conn.rollback();return;}
       const usd=Number(job.novFinalUsd??row.provider_cost);
       const reserved=Number(row.credits_cost);
       if(!Number.isFinite(usd)||usd<=0||!Number.isFinite(reserved)||reserved<=0)throw Error('Cannot verify video settlement.');
-      const raw=usd*require('./billing').CREDITS_PER_USD;
-      const actual=Math.min(reserved,Math.ceil(raw-Number.EPSILON*Math.abs(raw)*4));
-      const difference=reserved-actual;
+      const {CREDITS_PER_USD,applyPriceRate,roundCredits}=require('./billing');
+      const rate=Number(JSON.parse(row.generation_options||'{}').novPriceRate);
+      if(!Number.isFinite(rate)||rate<=0)throw Error('Cannot verify the reserved customer price multiplier.');
+      const raw=usd*CREDITS_PER_USD;
+      const actual=Math.min(reserved,applyPriceRate(Math.ceil(raw-Number.EPSILON*Math.abs(raw)*4),rate));
+      const difference=roundCredits(reserved-actual);
       const storage=await require('./video_outputs').saveVideoOutput(conn,job.id,output);
       if(difference>0){
         await conn.execute('UPDATE users SET credits=credits+? WHERE id=?',[difference,row.user_id]);

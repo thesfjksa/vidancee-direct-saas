@@ -190,13 +190,13 @@ test('successful economy generation returns unused reserved credits atomically',
   const writes=[];let committed=0;
   const conn={beginTransaction:async()=>{},rollback:async()=>assert.fail('unexpected rollback'),release(){},commit:async()=>committed++,
     execute:async(sql,args)=>{
-      if(sql.startsWith('SELECT'))return [[{status:'processing',user_id:42,credits_cost:2688,provider_cost:.25,provider_job_id:'receipt'}]];
+      if(sql.startsWith('SELECT'))return [[{status:'processing',user_id:42,credits_cost:2822.4,provider_cost:.25,provider_job_id:'receipt',generation_options:JSON.stringify({novPriceRate:1.05})}]];
       writes.push({sql,args});return [{affectedRows:1}];
     }};
   const q=new NovaiQueue();q.log=()=>{};
   await q.complete({getConnection:async()=>conn},{id:'test',model:economy.ID,provider_job_id:'receipt'},{});
   assert.equal(committed,1);
-  assert.deepEqual(writes[0].args,[1008,42]);
+  assert.deepEqual(writes[0].args,[1058.4,42]);
   assert.match(writes[1].sql,/credit_transactions/);
-  assert.deepEqual(writes[2].args,[1680,.25,'db:video','test']);
+  assert.deepEqual(writes[2].args,[1764,.25,'db:video','test']);
 });
