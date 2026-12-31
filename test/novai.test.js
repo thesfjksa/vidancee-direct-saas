@@ -48,3 +48,62 @@ test('failed provider job refunds without resubmission',async t=>{
   await q.pollJob({},s.novaiApiKey,{id:'job',provider_job_id:'receipt'});
   assert.equal(refund[0],'job');assert.equal(refund[1],'failed');
 });
+
+test('completed NOV receipt follows storage redirect and delivers original video without a new charge',async t=>{
+  const https=require('node:https'),dns=require('node:dns'),{Readable}=require('node:stream'),{EventEmitter}=require('node:events');
+  const bytes=Buffer.from('0000000866747970000000086d6f6f76000000096d6461742a','hex');
+  const apiCalls=[],downloads=[];
+  t.mock.method(global,'fetch',async(url,req)=>{
+    apiCalls.push([url,req.method]);
+    return Response.json({status:'succeeded',output:{files:[{type:'video',url:'https://nov.ai.vn/uploads/video.mp4'}]}});
+  });
+  t.mock.method(dns,'lookup',(_host,_opts,cb)=>cb(null,[{address:'8.8.8.8',family:4}]));
+  t.mock.method(https,'get',(url,opts,cb)=>{
+    const request=new EventEmitter();
+    downloads.push(url.href);
+    assert.equal(opts.headers.Authorization,undefined);
+    assert.equal(opts.headers['X-API-Key'],undefined);
+    opts.lookup(url.hostname,{},(err,address)=>{
+      if(err)return queueMicrotask(()=>request.emit('error',err));
+      assert.equal(address,'8.8.8.8');
+      const redirect=url.hostname==='nov.ai.vn';
+      const response=Readable.from(redirect?[]:[bytes]);
+      response.statusCode=redirect?302:200;
+      response.headers=redirect?{location:'https://cdn.example.test/signed.mp4?signature=example'}:{'content-length':String(bytes.length)};
+      queueMicrotask(()=>cb(response));
+    });
+    return request;
+  });
+  const q=new NovaiQueue({refund:async()=>assert.fail('unexpected refund')});
+  let completed=0,output;
+  q.complete=async(_db,job,file)=>{
+    completed++;output=file;assert.equal(job.id,'original');
+    assert.equal(file.mimeType,'video/mp4');assert.deepEqual(await file.readChunk(0,bytes.length),bytes);
+  };
+  await q.pollJob({},s.novaiApiKey,{id:'original',provider_job_id:'receipt'});
+  assert.equal(completed,1);
+  assert.deepEqual(apiCalls,[['https://nov.ai.vn/api/v1/generations/receipt','GET']]);
+  assert.deepEqual(downloads,['https://nov.ai.vn/uploads/video.mp4','https://cdn.example.test/signed.mp4?signature=example']);
+  await assert.rejects(output.readChunk(0,1));
+});
+test('NOV result redirect to a private address is rejected without completing or refunding',async t=>{
+  const https=require('node:https'),dns=require('node:dns'),{Readable}=require('node:stream'),{EventEmitter}=require('node:events');
+  t.mock.method(global,'fetch',async()=>Response.json({status:'succeeded',output:{files:[{type:'video',url:'https://nov.ai.vn/out.mp4'}]}}));
+  t.mock.method(dns,'lookup',(host,_opts,cb)=>cb(null,[{address:host==='nov.ai.vn'?'8.8.8.8':'127.0.0.1',family:4}]));
+  let opened=0;
+  t.mock.method(https,'get',(url,opts,cb)=>{
+    const request=new EventEmitter();
+    opts.lookup(url.hostname,{},err=>queueMicrotask(()=>{
+      if(err)return request.emit('error',err);
+      opened++;
+      const response=Readable.from([]);
+      response.statusCode=302;response.headers={location:'https://private.example.test/out.mp4'};
+      cb(response);
+    }));
+    return request;
+  });
+  const q=new NovaiQueue({refund:async()=>assert.fail('unexpected refund')});
+  q.complete=async()=>assert.fail('unexpected completion');
+  await assert.rejects(q.pollJob({},s.novaiApiKey,{id:'original',provider_job_id:'receipt'}),/private address/);
+  assert.equal(opened,1);
+});
