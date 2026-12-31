@@ -2675,7 +2675,7 @@ function isUpscaledVideoSelection(model){
 }
 
 function reviewedVideoPriceRequired(model){
-  return Boolean(model?.eveFamily||model?.novReferencePricing||model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
+  return Boolean(model?.eveFamily||model?.novLivePricing||model?.novReferencePricing||model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
 }
 
 function reviewedVideoPriceKey(model){
@@ -2713,12 +2713,13 @@ function syncVideoGenerateButton(){
 async function fetchQuote(body,{longVideo=false}={}){
   const model=String(body.model||'');
   const premium=model.startsWith('aivid_');
+  const nov=/^muse_video_2_(sv28|channel_1)$/.test(model);
   // Premium previews read the form price for the selected settings. The
   // submitted prompt and files still receive a fresh quote on the server.
   const request=premium?{...body,prompt:undefined,previewVideoSeconds:undefined}:longVideo?{...body,prompt:undefined,previewVideoSeconds:undefined}:body;
   const key=JSON.stringify(premium
     ?[model,request.duration,request.resolution,request.aspectRatio]
-    :/^(studio_gw_|argo_)/.test(model)?{...request,prompt:undefined}:request);
+    :nov||/^(studio_gw_|argo_)/.test(model)?{...request,prompt:undefined}:request);
   const cached=quoteCache.get(key);
   if(cached&&(cached.pending||cached.expiresAt>Date.now()))return cached.promise;
 
@@ -2728,7 +2729,7 @@ async function fetchQuote(body,{longVideo=false}={}){
       try{
         const d=await api('/api/model-cost',{method:'POST',body:JSON.stringify(request),signal:AbortSignal.timeout(premium?100000:longVideo?25000:10000)});
         const cost=Number(d.cost);
-        if((premium||longVideo)&&(!Number.isFinite(cost)||cost<=0))throw new Error('Price is unavailable.');
+        if((premium||longVideo||nov)&&(!Number.isFinite(cost)||cost<=0))throw new Error('Price is unavailable.');
         entry.expiresAt=Date.now()+(premium?15000:30000);
         return {cost,isEstimate:premium||Boolean(d.isEstimate)};
       }catch(error){
@@ -2736,7 +2737,8 @@ async function fetchQuote(body,{longVideo=false}={}){
           await new Promise(resolve=>setTimeout(resolve,750*2**attempt));
           continue;
         }
-        if(premium||attempt>0||(error.status&&error.status<500))throw error;
+        if(nov&&error.status===409)entry.expiresAt=Date.now()+10000;
+        if(premium||nov||attempt>0||(error.status&&error.status<500))throw error;
       }
     }
   })();
@@ -2744,7 +2746,7 @@ async function fetchQuote(body,{longVideo=false}={}){
   quoteCache.set(key,entry);
   try{return await entry.promise;}
   catch(error){
-    if(quoteCache.get(key)===entry)quoteCache.delete(key);
+    if(quoteCache.get(key)===entry&&entry.expiresAt<=Date.now())quoteCache.delete(key);
     throw error;
   }finally{entry.pending=false;}
 }
@@ -2819,12 +2821,13 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
     if(seq!==videoCostRequestSeq)return;
     if(!historical)$('cost').textContent='—';
     if(!model.premium){
-      note.textContent=longVideo&&/Long videos with reference files/.test(e.message)?e.message:'Price is temporarily unavailable. Retry to check the credits before generating.';
+      const novUnavailable=model.novLivePricing&&e.status===409&&/^This model is temporarily (?:under maintenance|unavailable)\./.test(e.message);
+      note.textContent=novUnavailable?e.message:longVideo&&/Long videos with reference files/.test(e.message)?e.message:'Price is temporarily unavailable. Retry to check the credits before generating.';
       note.classList.remove('hide');
       $('videoPriceRetry').classList.remove('hide');
     }
     if(priceKey&&reviewedVideoQuote?.key===priceKey)reviewedVideoQuote=null;
-    if(longVideo||upscaled||model.novReferencePricing)syncVideoGenerateButton();
+    if(longVideo||upscaled||model.novLivePricing||model.novReferencePricing)syncVideoGenerateButton();
     if(model.premium){
       $('cost').textContent=historical?past:'—';
       syncVideoGenerateButton();
@@ -4323,7 +4326,7 @@ async function createGeneration(){
   }catch(e){
     m.className='msg err';
     m.textContent=e.message;
-    if(/price changed/i.test(e.message)){reviewedVideoQuote=null;quoteCache.clear();updateCost();}
+    if(/price changed/i.test(e.message)||(model.novLivePricing&&/^This model is temporarily (?:under maintenance|unavailable)\./.test(e.message))){reviewedVideoQuote=null;quoteCache.clear();updateCost();}
   }finally{videoSubmissionInFlight=false;syncVideoGenerateButton();b.removeAttribute('aria-busy')}
   // Once acknowledged, the next submission must not wait for gallery/credit refreshes.
   if(accepted)await Promise.allSettled([loadGenerations(),loadDashboard(),loadCredits()]);
