@@ -209,3 +209,46 @@ test('Channel 1 authoritative quote ignores client hints and counts actual attac
   // hints do not change the actual generated route or currency guard.
   assert.throws(()=>nov.payload({...opts,model:{providerModelId:nov.channelUpstream}},[{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/a.mp3'}]),/10 seconds or less/);
 });
+
+test('SV28 maintenance is an actionable no-charge conflict and does not affect Channel 1',async t=>{
+  const calls=[];
+  let maintenance=true;
+  t.mock.method(global,'fetch',async(url,req)=>{
+    const body=JSON.parse(req.body);calls.push([url,body]);
+    if(maintenance&&body.server==='sv28')return Response.json({code:'server_maintenance',message:'private provider detail',healthy_servers:[]},{status:409});
+    return Response.json({cost:360,currency:'VND',server_id:body.server,canonical_model:body.model});
+  });
+  await assert.rejects(nov.quote(s,{...opts,duration:17},true),err=>err.statusCode===409&&err.providerCode==='server_maintenance'&&/under maintenance.*Channel 1/.test(err.message)&&!err.message.includes('private'));
+  const channel=await nov.quote(s,{...opts,model:nov.channelId,duration:10},true);
+  assert.equal(channel.quote.sourceUsd,.36);
+  assert.equal(calls.length,2);
+  const {video}=await nov.catalog(s);
+  assert.ok(video.every(m=>m.novLivePricing));
+  const q=new NovaiQueue({getSettings:async()=>s});
+  q.references=async()=>[];
+  await assert.rejects(q.submit({execute:async()=>assert.fail('must not dispatch')},{id:'maintenance-job',model:nov.id,generation_options:JSON.stringify({...opts,sourceUsd:.45,model:{providerModelId:nov.upstream}})},s.novaiApiKey),/under maintenance/);
+  assert.ok(calls.every(([url])=>url.endsWith('/estimate')));
+  maintenance=false;
+  assert.equal((await nov.quote(s,{...opts,duration:17},true)).quote.sourceUsd,.36);
+});
+test('known 409 submission rejection refunds rather than holds an ambiguous operation; unknown 409 remains reviewable',async t=>{
+  let code='server_maintenance';
+  t.mock.method(global,'fetch',async(url,req)=>url.endsWith('/estimate')
+    ?Response.json({cost:440,currency:'VND',server_id:'sv28',canonical_model:nov.upstream})
+    :Response.json({code,message:'private error'},{status:409}));
+  const q=new NovaiQueue({getSettings:async()=>s});q.references=async()=>[];
+  let receipt;
+  q.saveVideoReceipt=async(_db,_job,id,_waiting,opts)=>{receipt={id,...opts};};
+  const db={execute:async()=>[{affectedRows:1}]};
+  const job={id:'conflict',model:nov.id,generation_options:JSON.stringify({...opts,sourceUsd:.45,model:{providerModelId:nov.upstream}})};
+  await q.submit(db,job,s.novaiApiKey);
+  assert.equal(receipt.id,null);assert.deepEqual(receipt.rejection,{kind:'request',httpStatus:409});
+  assert.equal(receipt.diagnostic.code,'server_maintenance');
+  code='unknown_conflict';
+  await q.submit(db,job,s.novaiApiKey);
+  assert.equal(receipt.rejection,null);assert.equal(receipt.review,true);
+});
+test('Channel 1 frames cannot be combined with audio references',()=>{
+  const o={...opts,duration:10,model:{providerModelId:nov.channelUpstream}};
+  assert.throws(()=>nov.payload(o,[{role:'start_image',mimeType:'image/jpeg',url:'https://example.com/start.jpg'},{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/voice.mp3'}]),/optional end frame/);
+});
