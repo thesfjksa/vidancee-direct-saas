@@ -38,7 +38,24 @@ function modelFor(s,selected=id){
 }
 async function api(key,path,body,idempotencyKey){
   const response=await fetch('https://nov.ai.vn/api/v1/'+path,{method:body?'POST':'GET',headers:{'X-API-Key':key,...(body?{'Content-Type':'application/json'}:{}),...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(45000)});
-  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Object.assign(Error('Video service returned HTTP '+response.status),{providerStatus:response.status,statusCode:503});}
+  if(!response.ok){
+    // NOV uses HTTP 409 for maintenance, concurrency and route conflicts.
+    // Parse only documented machine codes; never expose raw provider content.
+    let providerCode=null;
+    if(response.status===409){
+      try{
+        const data=JSON.parse((await readBounded(response,16384)).toString('utf8'));
+        if(['server_maintenance','server_mismatch','ambiguous_package'].includes(data?.code))providerCode=data.code;
+      }catch{}
+      const alternate=body?.model===upstream?' Choose Muse 2 · Channel 1 or retry later.':' Choose another model or retry later.';
+      const message=providerCode==='server_maintenance'
+        ?'This model is temporarily under maintenance.'+alternate
+        :'This model is temporarily unavailable.'+alternate;
+      throw Object.assign(Error(message),{providerStatus:409,statusCode:409,code:providerCode||'novai_conflict',providerCode});
+    }
+    await response.body?.cancel().catch(()=>{});
+    throw Object.assign(Error('Video service returned HTTP '+response.status),{providerStatus:response.status,statusCode:503});
+  }
   return JSON.parse((await readBounded(response,1024*1024)).toString('utf8'));
 }
 function payload(o,refs=[]){
@@ -60,7 +77,7 @@ function channelRules(duration,imageRoles,videoCount,audioCount){
   if(!Array.isArray(imageRoles)||imageRoles.length>20||!Number.isInteger(videoCount)||videoCount<0||videoCount>5||!Number.isInteger(audioCount)||audioCount<0||audioCount>5)fail('Too many reference files for this model.',400);
   if((videoCount||audioCount)&&Number(duration)>10)fail('Channel 1 video or voice references require a duration of 10 seconds or less.',400);
   const starts=imageRoles.filter(r=>r==='start_image').length,ends=imageRoles.filter(r=>r==='end_image').length;
-  if(imageRoles.some(r=>!['image_references','start_image','end_image'].includes(r))||starts>1||ends>1||ends&&!starts||((starts||ends)&&(imageRoles.includes('image_references')||videoCount)))fail('Choose ordinary references or one start frame with an optional end frame.',400);
+  if(imageRoles.some(r=>!['image_references','start_image','end_image'].includes(r))||starts>1||ends>1||ends&&!starts||((starts||ends)&&(imageRoles.includes('image_references')||videoCount||audioCount)))fail('Choose ordinary references or one start frame with an optional end frame.',400);
 }
 function channelPayload(o,refs=[]){
   const imageRoles=refs.filter(r=>String(r.mimeType).startsWith('image/')).map(r=>r.role);
@@ -105,7 +122,7 @@ function channelQuoteRefs(input,preview,duration){
     ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
     ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
 }
-async function catalog(s){return {video:[publicVideoModel(modelFor(s)),{...publicVideoModel(modelFor(s,channelId)),novReferencePricing:true}]};}
+async function catalog(s){return {video:[{...publicVideoModel(modelFor(s)),novLivePricing:true},{...publicVideoModel(modelFor(s,channelId)),novLivePricing:true,novReferencePricing:true}]};}
 async function quote(s,input,preview=false){
   if(!isModel(input.model))fail('This model is unavailable.');
   const model=modelFor(s,input.model);
