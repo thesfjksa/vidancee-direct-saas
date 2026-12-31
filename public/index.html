@@ -2713,7 +2713,7 @@ function syncVideoGenerateButton(){
 async function fetchQuote(body,{longVideo=false}={}){
   const model=String(body.model||'');
   const premium=model.startsWith('aivid_');
-  const nov=/^muse_video_2_(sv28|channel_1)$/.test(model);
+  const nov=/^muse_video_2_(sv28|channel_1|auto)$/.test(model);
   // Premium previews read the form price for the selected settings. The
   // submitted prompt and files still receive a fresh quote on the server.
   const request=premium?{...body,prompt:undefined,previewVideoSeconds:undefined}:longVideo?{...body,prompt:undefined,previewVideoSeconds:undefined}:body;
@@ -2727,7 +2727,7 @@ async function fetchQuote(body,{longVideo=false}={}){
   entry.promise=(async()=>{
     for(let attempt=0; ;attempt++){
       try{
-        const d=await api('/api/model-cost',{method:'POST',body:JSON.stringify(request),signal:AbortSignal.timeout(premium?100000:longVideo?25000:10000)});
+        const d=await api('/api/model-cost',{method:'POST',body:JSON.stringify(request),signal:AbortSignal.timeout(premium?100000:nov?95000:longVideo?25000:10000)});
         const cost=Number(d.cost);
         if((premium||longVideo||nov)&&(!Number.isFinite(cost)||cost<=0))throw new Error('Price is unavailable.');
         entry.expiresAt=Date.now()+(premium?15000:30000);
@@ -2792,7 +2792,7 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
     note.textContent=reviewedPrice?'Long video price for the selected settings.':'Checking long video price…';
     note.classList.remove('hide');
   }
-  if(model.novReferencePricing&&(videoReferenceItems.length||audioReferenceItems.length)&&duration>10){
+  if(model.novReferencePricing&&!model.novEconomy&&(videoReferenceItems.length||audioReferenceItems.length)&&duration>10){
     $('cost').textContent='—';note.textContent='Channel 1 voice or video references require 10 seconds or less. Choose 5, 8 or 10 seconds.';note.classList.remove('hide');reviewedVideoQuote=null;syncVideoGenerateButton();return;
   }
   if(previewOnly)return;
@@ -2814,8 +2814,8 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       if(priceKey)reviewedVideoQuote={key:priceKey,cost:d.cost};
       $('cost').textContent=Number(d.cost);
       syncVideoGenerateButton();
-      note.textContent=upscaled?'Includes generation and 1080p upscaling.':'Estimated price for the selected settings.';
-      note.classList.toggle('hide',!upscaled&&!d.isEstimate);
+      note.textContent=model.novEconomy?'Maximum reserved credits. Unused credits are returned after generation.':upscaled?'Includes generation and 1080p upscaling.':'Estimated price for the selected settings.';
+      note.classList.toggle('hide',!model.novEconomy&&!upscaled&&!d.isEstimate);
     }
   }catch(e){
     if(seq!==videoCostRequestSeq)return;
