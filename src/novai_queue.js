@@ -1,6 +1,6 @@
 'use strict';
 const {VercelQueue,savedOptions,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
-const {api,payload,verifyEstimate,modelFor,upstream}=require('./novai');
+const {api,payload,verifyEstimate,modelFor,publicIdForUpstream,id:sv28Id}=require('./novai');
 const {stageVideo}=require('./staged_video');
 const {checkOutputUrl}=require('./provider/vercel');
 const {openPublicVideo}=require('./remote_image');
@@ -16,13 +16,16 @@ class NovaiQueue extends VercelQueue{
     ORDER BY g.queue_priority DESC,g.created_at LIMIT 20`;}
   async recoverInterrupted(db){await this.recoverVideoSubmissions(db,VIDEO_SUBMISSION_REVIEW_MESSAGE,{review:true});await this.recoverVideoRejections(db);}
   async submit(db,job,key){
-    const o=savedOptions(job),s=await this.getSettings(),model=modelFor(s);
-    if(key!==s.novaiApiKey||o.model.providerModelId!==upstream||!model.durations.includes(o.duration)||!model.aspectRatios.includes(o.aspectRatio)||o.resolution!=='720p'||!(o.sourceUsd>=model.pricing.video_duration_pricing[0].cost_per_second*o.duration-1e-9))throw Error('Refresh the video quote.');
+    const o=savedOptions(job),s=await this.getSettings(),selected=publicIdForUpstream(o.model.providerModelId);
+    if(!selected||job.model&&job.model!==selected)throw Error('Refresh the video quote.');
+    const model=modelFor(s,selected);
+    const minimum=selected===sv28Id?model.pricing.video_duration_pricing[0].cost_per_second*o.duration:0;
+    if(key!==s.novaiApiKey||!model.durations.includes(o.duration)||!model.aspectRatios.includes(o.aspectRatio)||!model.resolutions.includes(o.resolution)||!Number.isFinite(Number(o.sourceUsd))||Number(o.sourceUsd)<=0||o.sourceUsd<minimum-1e-9)throw Error('Refresh the video quote.');
     const body=payload(o,await this.references(db,job));
     // The reservation records the server-verified source USD price. Never
     // dispatch above it, even when NOV changes pricing after the quote.
     const verifiedCost=await verifyEstimate(key,body,o.sourceUsd/Number(s.novaiUsdPerCredit));
-    const operation={model:upstream,server:'sv28'};
+    const operation={model:body.model,server:body.server};
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,provider_cost=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(operation),verifiedCost*s.novaiUsdPerCredit,job.id]);
     if(!result.affectedRows)return;
     let id=null,rejection=null,diagnostic=null;
