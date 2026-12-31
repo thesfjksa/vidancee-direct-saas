@@ -754,6 +754,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
 
 // The API vendor behind a model id, for the admin.
 function modelVendor(id){
+  if(novai.isModel(id))return 'NOV AI';
   if(openPixImages.isImage(id))return 'OpenPix';
   if(legacyLumenonImages.isImage(id))return 'Lumenon';
   if(isEveModel(id))return 'EveAPIs';
@@ -1087,7 +1088,7 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
   const createVideo=(userId,input,options={})=>createGenerationForUser(userId,input,{...options,apiRequest,
     ...(clientDevice?{generationOptions:{...options.generationOptions,clientDevice}}:{})});
   // Preview hints are for /api/model-cost only; a job is priced from its files.
-  if(body&&typeof body==='object'){delete body.previewVideoSeconds;delete body.previewHasReferences;delete body.previewEveReferences;}
+  if(body&&typeof body==='object'){delete body.previewVideoSeconds;delete body.previewHasReferences;delete body.previewEveReferences;delete body.previewNovReferences;}
   const providerSettings=await getProviderSettings();
   if (!providerSettings.allowProviderCharges) {
     throw httpError(503,'Generation submissions are currently paused.');
