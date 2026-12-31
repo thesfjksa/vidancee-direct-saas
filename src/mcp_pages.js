@@ -67,7 +67,7 @@ function consentPage({ appName, redirectUri, email, fields, loopback }) {
 <div class="app"><div><b>${esc(appName)}</b><span>Returns to ${esc(hostOf(redirectUri))}</span></div></div>
 ${loopback ? '<div class="warn">This app runs on your computer (such as Claude Code). Only continue if you started this connection yourself.</div>' : ''}
 <p>It will be able to:</p>
-<ul><li>Create videos, images and upscales, which use your CMM Tools credits</li>
+<ul><li>Create videos and images, which use your CMM Tools credits</li>
 <li>See your credit balance, plan and models</li><li>See your videos and images and give download links</li></ul>
 <p class="muted">You can disconnect it at any time in CMM Tools under Use with Claude, or in Claude.</p>
 <form method="post" action="/oauth/authorize">${hidden}

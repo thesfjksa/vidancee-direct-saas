@@ -148,20 +148,6 @@ const TOOLS = [
     annotations: { title: 'List jobs', readOnlyHint: true, openWorldHint: false },
   },
   {
-    _meta: VIEW_META,
-    name: 'upscale_video', title: 'Upscale video',
-    description: 'Starts upscaling a finished CMM Tools video to 1080p, 2K or 4K and charges its price in credits. Returns a new job id.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        job_id: { type: 'string', description: 'Id of a finished video job.' },
-        resolution: { type: 'string', enum: ['1080p', '2k', '4k'] },
-      },
-      required: ['job_id', 'resolution'], additionalProperties: false,
-    },
-    annotations: { title: 'Upscale video', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-  },
-  {
     name: 'request_image_upload', title: 'Request image upload',
     description: 'Creates a link, valid for 1 hour, where the customer uploads a photo from their device. The returned upload_id can then be used in reference_images.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -329,7 +315,6 @@ async function runTool(name, args, ctx) {
     const out = {};
     if (type !== 'image') out.video_models = catalog.video.map(videoModelSummary);
     if (type !== 'video') out.image_models = catalog.image.map(imageModelSummary);
-    if (!type) out.upscaler = catalog.upscaler.enabled ? { resolutions: catalog.upscaler.resolutions.map(r => r.id) } : null;
     return textResult(out);
   }
 
@@ -426,15 +411,6 @@ async function runTool(name, args, ctx) {
     const limit = int(args, 'limit', { min: 1, max: 20 }) || 10;
     const jobs = await services.listJobs(user, { mediaType: type, limit });
     return textResult({ jobs: jobs.map(job => jobView(job, services)) });
-  }
-
-  if (name === 'upscale_video') {
-    const id = str(args, 'job_id', { required: true, max: 64 }), resolution = str(args, 'resolution', { required: true });
-    if (!/^[0-9a-f-]{36}$/i.test(id)) bad('job_id is not a CMM Tools job id.');
-    if (!['1080p', '2k', '4k'].includes(resolution)) bad('resolution must be 1080p, 2k or 4k.');
-    const { generation, credits } = await services.submitUpscale(user, { generationId: id, resolution });
-    ctx.log('mcp.upscale_video', 'Upscale job ' + generation.id + ' from ' + id + ' to ' + resolution, { source: id, resolution }, generation.id);
-    return textResult({ ...jobView(generation, services), credits_left: credits, view: viewKey(), next: 'Use get_job with this job_id to follow it.' });
   }
 
   if (name === 'request_image_upload') {

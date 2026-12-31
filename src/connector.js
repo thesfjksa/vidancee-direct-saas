@@ -141,10 +141,6 @@ function createConnector(deps) {
         const generation = await deps.submitImage(user, body);
         return { generation: { ...generation, media_type: 'image' }, credits: await creditsOf(user.id) };
       },
-      async submitUpscale(user, { generationId, resolution }) {
-        const row = await deps.submitUpscale(user, { resolution, source: { generationId } });
-        return { generation: { ...serializeGeneration(row), media_type: 'video' }, credits: await creditsOf(user.id) };
-      },
       async getJob(user, id) {
         const [[row]] = await getPool().execute('SELECT * FROM generations WHERE id=? AND user_id=? AND media_type IN (\'video\',\'image\') LIMIT 1', [id, user.id]);
         return row ? viewOf(row) : null;

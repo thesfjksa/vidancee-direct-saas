@@ -260,7 +260,7 @@ test('a public image link downloads, follows a redirect and rejects non-images',
 test('job tools render the CMM Tools card in Claude (MCP App)', async () => {
   const { VIEW_URI } = require('../src/mcp_view.js');
   const linked = mcp.TOOLS.filter(t => t._meta?.ui?.resourceUri === VIEW_URI && t._meta['ui/resourceUri'] === VIEW_URI).map(t => t.name).sort();
-  assert.deepEqual(linked, ['create_image', 'create_video', 'get_job', 'upscale_video']);
+  assert.deepEqual(linked, ['create_image', 'create_video', 'get_job']);
   const ctx = ctxFor(fakeServices());
   let out = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'resources/list', params: {} }, ctx);
   assert.deepEqual(out.body.result.resources.map(r => [r.uri, r.mimeType]), [[VIEW_URI, 'text/html;profile=mcp-app']]);
@@ -291,4 +291,13 @@ test('a finished image is also shown to Claude as a small picture', async () => 
   thumb = big; // too large for Claude's tool result limit: text and link only
   out = await call(ctxFor(services), 'get_job', { job_id: '9f937e14-6304-49c4-821c-a23623462ffa' });
   assert.equal(out.body.result.content.some(c => c.type === 'image'), false);
+});
+
+test('retired upscale MCP tool cannot be called or advertised even with fal enabled',async()=>{
+ const ctx=ctxFor(fakeServices({catalog:async()=>({video:[],image:[],upscaler:{enabled:true,resolutions:[{id:'4k'}]}}),submitUpscale:async()=>assert.fail('retired tool dispatched')}));
+ assert.ok(!mcp.TOOLS.some(t=>t.name==='upscale_video'));
+ const result=await call(ctx,'upscale_video',{job_id:'6f9619ff-8b86-4011-b42d-00c04fc964ff',resolution:'4k'});
+ assert.match(result.body.error.message,/Unknown tool/);
+ const list=await call(ctx,'list_models',{});
+ assert.doesNotMatch(list.body.result.content[0].text,/upscaler/);
 });

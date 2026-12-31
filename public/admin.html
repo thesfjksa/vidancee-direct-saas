@@ -284,15 +284,15 @@
           <div class="field"><label class="muted" for="vgenvInflight">Max inflight H3 jobs</label><input id="vgenvInflight" type="number" min="1" max="50" value="4">
         </div></div>
         <div class="card provider-source-card" data-provider-source="fal" hidden="hidden"><div class="provider-model-visibility" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><label style="display:inline-flex;align-items:center;gap:8px"><input id="modelsVisible-fal" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-fal').disabled=false">Show models to all customers by default</label><button id="saveModelsVisible-fal" class="secondary" type="button" disabled aria-label="Save fal.ai model visibility" onclick="saveProviderModelVisibility('fal')">Save visibility</button><span id="modelsVisibleMsg-fal" class="muted" role="status"></span></div>
-          <div class="source-head"><h3>Upscaler + HD enhancement · fal.ai</h3><label class="source-switch"><input id="falEnabled" type="checkbox" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
+          <div class="source-head"><h3>Model HD enhancement · fal.ai</h3><label class="source-switch"><input id="falEnabled" type="checkbox" onchange="updateSourceSwitchLabels()"><span class="source-switch-track"></span></label></div>
           <div id="falEnabledText" class="source-state"></div>
           <div class="muted">ByteDance Video Upscaler · fal-ai/bytedance-upscaler</div>
           <div class="field"><label class="muted" for="falApiKey">fal.ai API key</label><input id="falApiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep current">
           </div><label class="muted"><input id="clearFalApiKey" type="checkbox" style="width:auto">  Clear saved key</label>
           <div id="falSecretStatus" class="muted" style="margin-top:8px"></div>
-          <div class="field"><label class="muted" for="falInflight">Max inflight upscales</label><input id="falInflight" type="number" min="1" max="10" value="3">
+          <div class="field"><label class="muted" for="falInflight">Max inflight HD / legacy jobs</label><input id="falInflight" type="number" min="1" max="10" value="3">
           </div><div class="field"><label class="muted" for="falCreditsPerUsd">Customer credits per USD</label><input id="falCreditsPerUsd" readonly title="Fixed: 24 credits per rupee of cost (Rs 280 per USD); the plan price carries the profit." type="number" min="0.01" max="1000000" step="any">
-          </div><div class="muted" style="margin:10px 0">fal charges per second: up to 1080p $0.0072, 2K $0.0144, 4K $0.0288. Also used for Video Studio 720p and 1080p (ArgoLink renders lower and fal upscales).</div>
+          </div><div class="muted" style="margin:10px 0">Standalone upscaling is retired. This connection is retained for model-specific HD enhancement and already submitted legacy jobs.</div>
         </div>
         <div class="card provider-source-card" data-provider-source="vibi" hidden="hidden"><div class="provider-model-visibility" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><label style="display:inline-flex;align-items:center;gap:8px"><input id="modelsVisible-vibi" type="checkbox" disabled onchange="document.getElementById('saveModelsVisible-vibi').disabled=false">Show models to all customers by default</label><button id="saveModelsVisible-vibi" class="secondary" type="button" disabled aria-label="Save Vibi model visibility" onclick="saveProviderModelVisibility('vibi')">Save visibility</button><span id="modelsVisibleMsg-vibi" class="muted" role="status"></span></div>
           <div class="source-head">
@@ -424,7 +424,7 @@
       <label class="provider-access-item"><div><strong>Lumenon</strong><span class="muted">Dance and HappyWanx</span></div><span class="source-switch"><input id="accessLumenon" type="checkbox" aria-label="Lumenon access"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>OpenPix</strong><span class="muted">Video Studio</span></div><span class="source-switch"><input id="accessOpenpix" type="checkbox" aria-label="Openpix access"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>MiniMax / VGENV</strong><span class="muted">Cartoon Studio · MiniMax H3</span></div><span class="source-switch"><input id="accessVgenv" type="checkbox"><span class="source-switch-track"></span></span></label>
-      <label class="provider-access-item"><div><strong>fal.ai</strong><span class="muted">Upscaler tab</span></div><span class="source-switch"><input id="accessFal" type="checkbox"><span class="source-switch-track"></span></span></label>
+      <label class="provider-access-item"><div><strong>fal.ai</strong><span class="muted">Model HD enhancement</span></div><span class="source-switch"><input id="accessFal" type="checkbox"><span class="source-switch-track"></span></span></label>
       <label class="provider-access-item"><div><strong>Voice Studio</strong><span class="muted">Voice generation source</span></div><span class="source-switch"><input id="accessVibi" type="checkbox"><span class="source-switch-track"></span></span></label>
     </div>
     <div id="providerAccessMsg" class="muted"></div>
@@ -662,7 +662,7 @@ function planOptions(selected){
 const num=v=>Number(v||0).toLocaleString();
 function userRow(u){
   const a=u.provider_access||{};
-  const sourceLabels=[['aivid','AIVID'],['api888','888API'],['omnibiu','OmniBiu'],['openpix','OpenPix'],['oairegbox','Oairegbox'],['novai','NOV AI'],['lumenon','Lumenon'],['eveapis','EveAPIs'],['argolink','ArgoLink'],['higgsfield','Higgsfield'],['sluice','Sluice'],['longai','LONG AI'],['wxksai','Dope'],['puream','Puream'],['huiqu','Huiqu'],['vidancee','Vidancee'],['fal','Upscaler'],['vercel','Vercel'],['vgenv','MiniMax'],['smartaipi','SmartAIPI'],['vibi','Voice']];
+  const sourceLabels=[['aivid','AIVID'],['api888','888API'],['omnibiu','OmniBiu'],['openpix','OpenPix'],['oairegbox','Oairegbox'],['novai','NOV AI'],['lumenon','Lumenon'],['eveapis','EveAPIs'],['argolink','ArgoLink'],['higgsfield','Higgsfield'],['sluice','Sluice'],['longai','LONG AI'],['wxksai','Dope'],['puream','Puream'],['huiqu','Huiqu'],['vidancee','Vidancee'],['fal','Model HD enhancement'],['vercel','Vercel'],['vgenv','MiniMax'],['smartaipi','SmartAIPI'],['vibi','Voice']];
   const off=sourceLabels.filter(([k])=>a[k]===false).map(([,l])=>l);
   const sources=off.length?'<span class="muted" title="Turned off: '+esc(off.join(', '))+'">'+(sourceLabels.length-off.length)+' of '+sourceLabels.length+' on</span>':'<span class="muted">All on</span>';
   return '<tr id="urow'+u.id+'"><td>'+u.id+'</td>'+

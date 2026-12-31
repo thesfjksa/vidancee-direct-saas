@@ -52,7 +52,7 @@ test('primary pages use local artwork and shared styles where applicable',()=>{
 
 test('creative studios, marketing cards, developer pages, and admin navigation retain their actions',()=>{
  const app=read('public/index.html');
- for(const title of ['Create video','Create image','Create cartoon','Upscale video'])assert.match(app,new RegExp('<strong(?: id="videoComposerTitle")?>'+title+'</strong>[\\s\\S]{0,250}cmm-creator-art'));
+ for(const title of ['Create video','Create image','Create cartoon'])assert.match(app,new RegExp('<strong(?: id="videoComposerTitle")?>'+title+'</strong>[\\s\\S]{0,250}cmm-creator-art'));
  for(const name of ['speech','dialogue','voice-changer','dubbing','cloning']){
   assert.ok(app.includes('data-voice-tool="'+name+'"'));
   assert.ok(app.includes("setVoiceTool('"+name+"')"));
@@ -62,7 +62,7 @@ test('creative studios, marketing cards, developer pages, and admin navigation r
  for(const id of ['voices','library','plans','credits','claude','account'])assert.ok(app.includes('id="'+id+'"'));
  const landing=read('public/landing.html');
  for(const name of homeArt)assert.ok(landing.includes('/assets/site-art/'+name+'.webp'),'missing artwork '+name);
- for(const route of ['/app','/app?signup=1','/app#images','/app#voices','/app#video-tools','/app#cartoon','/app#upscaler','/pricing','/compare','/developers']){
+ for(const route of ['/app','/app?signup=1','/app#images','/app#voices','/app#video-tools','/app#cartoon','/pricing','/compare','/developers']){
   assert.ok(landing.includes('href="'+route+'"'),'missing landing link '+route);
  }
  for(const file of ['pricing.html','compare.html'])assert.match(read('public/'+file),/class="cmm-marketing-hero cmm-visual"/);
@@ -172,4 +172,13 @@ test('workspace uses one prompt-first composer, navigation rail and full-width h
  assert.equal((app.match(/id="sharedVideoComposer"/g)||[]).length,1);
  assert.ok(css.includes('--workspace-rail:162px'));
  assert.ok(css.includes('#shell #create #videoStudioLayout{display:flex;flex-direction:column'));
+});
+
+test('retired standalone upscaler is absent from customer navigation, cards and marketing; Library retains history',()=>{
+ const app=read('public/index.html'),landing=read('public/landing.html'),pricing=read('public/pricing.html');
+ assert.doesNotMatch(app,/id="upscaler(?:Nav)?"|startUpscale\(|createUpscale\(|\/api\/upscales/);
+ assert.doesNotMatch(landing,/\/app#upscaler|<h3>Upscaler<\/h3>/);
+ assert.doesNotMatch(pricing,/upscaling to 4K|The Upscaler/);
+ assert.match(app,/function renderLibrary\(\)\{\s*updateGallery\(\s*'libraryGallery',\s*generations,/);
+ assert.match(app,/Upscaled to/);
 });
