@@ -19,7 +19,9 @@ class NovaiQueue extends VercelQueue{
     const o=savedOptions(job),s=await this.getSettings(),model=modelFor(s);
     if(key!==s.novaiApiKey||o.model.providerModelId!==upstream||!model.durations.includes(o.duration)||!model.aspectRatios.includes(o.aspectRatio)||o.resolution!=='720p'||!(o.sourceUsd>=model.pricing.video_duration_pricing[0].cost_per_second*o.duration-1e-9))throw Error('Refresh the video quote.');
     const body=payload(o,await this.references(db,job));
-    const verifiedCost=await verifyEstimate(key,body);
+    // The reservation records the server-verified source USD price. Never
+    // dispatch above it, even when NOV changes pricing after the quote.
+    const verifiedCost=await verifyEstimate(key,body,o.sourceUsd/Number(s.novaiUsdPerCredit));
     const operation={model:upstream,server:'sv28'};
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,provider_cost=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(operation),verifiedCost*s.novaiUsdPerCredit,job.id]);
     if(!result.affectedRows)return;

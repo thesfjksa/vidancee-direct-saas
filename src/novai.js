@@ -5,6 +5,9 @@ const {CREDITS_PER_USD}=require('./billing');
 const {readBounded}=require('./provider/vercel');
 const id='muse_video_2_sv28', upstream='muse-video-2.0-3-30s-per-second';
 const isModel=value=>value===id;
+// The published SV28 range is 45–440 credits; keep the existing 30s
+// conservative ceiling as an account-wide sanity bound, not a per-duration tariff.
+const MAX_ESTIMATE_CREDITS=450;
 const fail=(message,statusCode=503)=>{throw Object.assign(Error(message),{statusCode});};
 const cap=(max,roles,formats,maxBytes)=>({supported:true,min:0,max,roles,formats,maxBytes});
 function modelFor(s){
@@ -42,14 +45,32 @@ async function quote(s,input,preview=false){
   const order=typeof input.referenceOrder==='string'?JSON.parse(input.referenceOrder):input.referenceOrder||[];
   const roles=order.map(r=>r.role);
   if(roles.includes('end_image')||(roles.includes('start_image')&&(roles.length!==1||input.videos?.length||input.audios?.length)))fail('Choose one start image or ordinary references.',400);
-  return {model,quote:quoteGateway(model,input,CREDITS_PER_USD)};
+  const baseline=quoteGateway(model,input,CREDITS_PER_USD);
+  // Estimates do not start or charge for a generation. SV28 pricing is by output
+  // duration; request the selected duration with a neutral prompt and no private
+  // reference URLs. The worker rechecks the exact uploaded-reference payload.
+  let verified;
+  try{verified=await verifyEstimate(s.novaiApiKey,payload({...baseline,prompt:'Price estimate'}),MAX_ESTIMATE_CREDITS);}
+  catch(error){if(error.recoveryStage==='novai.estimate')error.message='The video price could not be verified. Please try again.';throw error;}
+  const sourceUsd=Math.max(baseline.sourceUsd,verified*Number(s.novaiUsdPerCredit));
+  // Preserve the existing customer price floor. If a verified duration costs
+  // more, quote it before wallet reservation, never after the user is charged.
+  const priced={...model,pricing:{video_duration_prices:[{duration:baseline.duration,cost:sourceUsd}]}};
+  return {model,quote:quoteGateway(priced,input,CREDITS_PER_USD)};
 }
-async function verifyEstimate(key,body){
+async function verifyEstimate(key,body,maxCost=15*Number(body.duration)){
   const estimate=await api(key,'generations/estimate',body);
-  // NOV's model docs specify provider credits; their sample currency is VND.
-  // The configured credit purchase rate is independent of CMM customer credits.
-  const cost=Number(estimate.cost);
-  if(!Number.isFinite(cost)||cost<=0||cost>15*Number(body.duration)||!['VND','CREDIT','CREDITS'].includes(String(estimate.currency).toUpperCase())||estimate.server_id!=='sv28'||![upstream,upstream.replace('2.0','2-0')].includes(estimate.canonical_model||estimate.model))fail('The video price could not be verified. Credits were refunded.');
+  const cost=typeof estimate?.cost==='number'||(typeof estimate?.cost==='string'&&estimate.cost.trim()!=='')?Number(estimate.cost):NaN;
+  const limit=Math.min(MAX_ESTIMATE_CREDITS,Number(maxCost));
+  const currencyOk=['VND','CREDIT','CREDITS'].includes(String(estimate?.currency).trim().toUpperCase());
+  const serverOk=estimate?.server_id==='sv28';
+  const modelOk=[upstream,upstream.replace('2.0','2-0')].includes(estimate?.canonical_model||estimate?.model);
+  const reject=(code,detail)=>{throw Object.assign(Error('The video price could not be verified. Credits were refunded.'),{statusCode:503,code,recoveryStage:'novai.estimate',detail});};
+  // Log only bounded numeric costs and fixed reason codes, not raw provider
+  // responses, prompts, reference URLs, keys, or other customer information.
+  if(!Number.isFinite(cost)||cost<=0)reject('invalid_estimate_cost','Missing or invalid cost');
+  if(!currencyOk||!serverOk||!modelOk)reject('estimate_identity_mismatch','currency='+currencyOk+' server='+serverOk+' model='+modelOk);
+  if(!Number.isFinite(limit)||limit<=0||cost-limit>1e-8)reject('estimate_above_reservation','duration='+Number(body.duration)+' cost='+cost+' maximum='+limit);
   return cost;
 }
 module.exports={id,upstream,isModel,modelFor,api,payload,catalog,quote,verifyEstimate};
