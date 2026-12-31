@@ -150,3 +150,62 @@ test('quote refuses anomalous, malformed, and wrong-route estimates',async t=>{
   const {quote}=await nov.quote(s,{...opts,duration:17},true);
   assert.ok(Math.abs(quote.sourceUsd-.255)<1e-9);
 });
+
+test('Channel 1 has its own documented native 720p duration and reference contract',async()=>{
+  const {video}=await nov.catalog(s);
+  assert.deepEqual(video.map(m=>m.id),[nov.id,nov.channelId]);
+  const m=video[1];
+  assert.equal(m.label,'Muse 2 · Channel 1');
+  assert.deepEqual(m.durations.map(d=>d.seconds),[5,8,10,15,20,25,30]);
+  assert.deepEqual(m.resolutions.map(r=>r.id),['720p']);
+  assert.equal(m.promptMaxChars,8000);assert.equal(m.novReferencePricing,true);
+  assert.equal(m.capabilities.image.max,20);assert.equal(m.capabilities.video.minSeconds,4);
+  assert.deepEqual(m.capabilities.audio.formats,['mp3']);
+  const o={...opts,duration:10,model:{providerModelId:nov.channelUpstream}};
+  const refs=[{role:'image_references',mimeType:'image/jpeg',url:'https://example.com/a.jpg'},{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/a.mp3'},{role:'video_references',mimeType:'video/mp4',url:'https://example.com/a.mp4'}];
+  assert.deepEqual(nov.payload(o,refs),{model:'muse-sv1',server:'sv62',prompt:'test',resolution:'720p',aspect_ratio:'16:9',duration:'10',image_urls:['https://example.com/a.jpg'],audio_urls:['https://example.com/a.mp3'],video_urls:['https://example.com/a.mp4']});
+  assert.throws(()=>nov.payload({...o,duration:15},refs),/10 seconds or less/);
+  const frames=[{role:'start_image',mimeType:'image/jpeg',url:'https://example.com/start.jpg'},{role:'end_image',mimeType:'image/jpeg',url:'https://example.com/end.jpg'}];
+  const body=nov.payload(o,frames);
+  assert.equal(body.image_url,frames[0].url);assert.equal(body.last_frame_url,frames[1].url);
+  assert.throws(()=>nov.payload(o,[frames[1]]),/optional end frame/);
+});
+test('Channel 1 prices reference counts before reservation, pins server and guards the actual request',async t=>{
+  let cost=450,server='sv62',requests=[],events=[];
+  t.mock.method(global,'fetch',async(url,req)=>{
+    requests.push([url,JSON.parse(req.body),req.headers]);
+    return Response.json(url.endsWith('/estimate')?{cost,currency:'VND',server_id:server,canonical_model:nov.channelUpstream}:{id:'channel-receipt'});
+  });
+  const input={...opts,model:nov.channelId,duration:10,previewNovReferences:{imageRoles:['image_references'],videoCount:0,audioCount:1}};
+  await assert.rejects(nov.quote(s,{...input,duration:15},true),/10 seconds or less/);
+  assert.equal(requests.length,0);
+  const {quote}=await nov.quote(s,input,true);
+  assert.ok(Math.abs(quote.sourceUsd-.45)<1e-9);
+  assert.equal(requests[0][1].image_urls.length,1);assert.equal(requests[0][1].audio_urls.length,1);
+  assert.equal(requests[0][1].server,'sv62');assert.equal(requests[0][1].mode,undefined);
+  const q=new NovaiQueue({getSettings:async()=>s});
+  q.references=async()=>[{role:'image_references',mimeType:'image/jpeg',url:'https://example.com/actual.jpg'},{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/actual.mp3'}];
+  q.saveVideoReceipt=async(db,job,id)=>events.push(id);
+  const db={execute:async(sql,args)=>{events.push(JSON.parse(args[0]));return [{affectedRows:1}];}};
+  const job={id:'channel-job',model:nov.channelId,prompt:'test',generation_options:JSON.stringify({...quote,model:{providerModelId:nov.channelUpstream}})};
+  await q.submit(db,job,s.novaiApiKey);
+  assert.deepEqual(events,[{model:'muse-sv1',server:'sv62'},'channel-receipt']);
+  assert.equal(requests[1][1].audio_urls[0],'https://example.com/actual.mp3');
+  assert.equal(requests[2][2]['Idempotency-Key'],'channel-job');
+  cost=451;events=[];
+  await assert.rejects(q.submit(db,job,s.novaiApiKey),err=>err.code==='estimate_above_reservation');
+  assert.deepEqual(events,[]);
+  server='sv28';cost=450;
+  await assert.rejects(q.submit(db,job,s.novaiApiKey),err=>err.code==='estimate_identity_mismatch');
+  assert.equal(requests.filter(r=>r[0].endsWith('/generations')).length,1);
+});
+test('Channel 1 authoritative quote ignores client hints and counts actual attached references',async t=>{
+  let body;
+  t.mock.method(global,'fetch',async(url,req)=>{body=JSON.parse(req.body);return Response.json({cost:360,currency:'CREDIT',server_id:'sv62',canonical_model:nov.channelUpstream});});
+  const {quote}=await nov.quote(s,{...opts,model:nov.channelId,duration:30,previewNovReferences:{imageRoles:[],videoCount:0,audioCount:1},images:[{data:Buffer.from('test-image'),mimeType:'image/jpeg'}]},false);
+  assert.ok(Math.abs(quote.sourceUsd-.36)<1e-9);
+  assert.equal(body.image_urls.length,1);assert.equal(body.audio_urls,undefined);
+  // Worker validates actual reference payload independently; forged preview
+  // hints do not change the actual generated route or currency guard.
+  assert.throws(()=>nov.payload({...opts,model:{providerModelId:nov.channelUpstream}},[{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/a.mp3'}]),/10 seconds or less/);
+});
