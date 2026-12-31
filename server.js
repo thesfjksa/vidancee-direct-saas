@@ -207,6 +207,7 @@ const { isPureamModel, pureamMediaModels } = require('./src/puream_models.js');
 const { PureamClient } = require('./src/provider/puream.js');
 const {isOpenPixModel,validateCounts:validateOpenPixCounts,validateInputReferences:validateOpenPixInputReferences}=require('./src/openpix_catalog');
 const oairegbox=require('./src/oairegbox');
+const novai=require('./src/novai');
 const lumenon=require('./src/lumenon');
 const openPixImages=require('./src/openpix_images');
 const legacyLumenonImages=require('./src/lumenon_images');
@@ -706,6 +707,10 @@ async function sourceMediaCatalog(access,adminSettings=null){
     const catalog=await safeCatalog('oairegbox',()=>oairegbox.catalog(settings));
     video.push(...catalog.video);
   }
+  if(access.novai && providerSettings.novai?.active){
+    const catalog=await safeCatalog('novai',async()=>novai.catalog(await getProviderSettings()));
+    video.push(...catalog.video);
+  }
   if(access.lumenon && providerSettings.lumenon?.active){
     const settings=await getProviderSettings();
     const catalog=await safeCatalog('lumenon',()=>lumenon.catalog(settings));
@@ -899,6 +904,11 @@ async function quoteModelForUser(userId,body){
   if(oairegbox.isModel(body.model)&&mediaType==='video'){
     if(!access.oairegbox)throw httpError(403,'This model source is unavailable.');
     const {quote}=await oairegbox.quote(await getProviderSettings(),body,true);
+    return {cost:quote.cost,isEstimate:false};
+  }
+  if(novai.isModel(body.model)&&mediaType==='video'){
+    if(!access.novai)throw httpError(403,'This model source is unavailable.');
+    const {quote}=await novai.quote(await getProviderSettings(),body,true);
     return {cost:quote.cost,isEstimate:false};
   }
   if(lumenon.isModel(body.model)&&mediaType==='video'){
@@ -1155,6 +1165,11 @@ async function submitVideoGeneration(user,body,req=null,apiRequest=null){
     generation=await createVideo(user.id,{...body,...quote,videos,model:requestedModel},{provider:'oairegbox',dynamicModel:true,
       defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,
       providerCost:quote.sourceUsd,providerCostUnit:'usd',generationOptions:{...quote,model:{providerModelId:model.providerModelId}}});
+  }
+  if(!cartoonOptions&&novai.isModel(requestedModel)){
+    if(!customerAccess.novai)throw httpError(403,'This model source is unavailable.');
+    const {model,quote}=await novai.quote(providerSettings,body);
+    generation=await createVideo(user.id,{...body,...quote,model:requestedModel},{provider:'novai',dynamicModel:true,defaultResolution:quote.resolution,referenceCapabilities:model.referenceCapabilities,costOverride:quote.cost,providerCost:quote.sourceUsd,providerCostUnit:'usd',maxCustomerCredits:body.maxCustomerCredits,generationOptions:{...quote,model:{providerModelId:model.providerModelId}}});
   }
   if(!cartoonOptions&&lumenon.isModel(requestedModel)){
     if(!customerAccess.lumenon)throw httpError(403,'This model source is unavailable.');
@@ -1683,7 +1698,7 @@ const server=http.createServer(async (req,res)=>{
         const providerSettings=await getAdminProviderSettings();
         generationBackendReady=Boolean(
           providerSettings.vgenv.active ||
-          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
+          providerSettings.vibi.active || providerSettings.smartaipi.active || providerSettings.vercel.active || providerSettings.argolink.active || providerSettings.higgsfield.active || providerSettings.sluice.active || providerSettings.vidancee.active || providerSettings.longai.active || providerSettings.puream?.active || providerSettings.huiqu?.active || providerSettings.oairegbox?.active || providerSettings.novai?.active || providerSettings.lumenon?.active || providerSettings.openpix?.active || providerSettings.eveapis?.active
         );
         imageGenerationReady=Boolean(providerSettings.openpix?.active&&(providerSettings.openpix.universalKeyConfigured||providerSettings.openpix.configuredGroups?.length));
         generationEnabled=Boolean(providerSettings.allowProviderCharges);
@@ -3168,7 +3183,7 @@ const server=http.createServer(async (req,res)=>{
           }catch(error){huiquSync={ok:false,error:error.message};}
         }
         // Keys and passwords are masked by the activity log.
-        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.falApiKey?{falApiKey:'[REDACTED]'}:{}),...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixUniversalKey?{openpixUniversalKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.openpixMuseKey?{openpixMuseKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
+        logActivity({category:'admin',event:'settings.saved',message:'Provider settings saved',details:{changes:{...body,...(body.falApiKey?{falApiKey:'[REDACTED]'}:{}),...(body.novaiApiKey?{novaiApiKey:'[REDACTED]'}:{}),...(body.oairegboxApiKey?{oairegboxApiKey:'[REDACTED]'}:{}),...(body.lumenonApiKey?{lumenonApiKey:'[REDACTED]'}:{}),...(body.wxksaiApiKey?{wxksaiApiKey:'[REDACTED]'}:{}),...(body.pureamApiKey?{pureamApiKey:'[REDACTED]'}:{}),...(body.openpixImageKeys?{openpixImageKeys:'[REDACTED]'}:{}),...(body.openpixUniversalKey?{openpixUniversalKey:'[REDACTED]'}:{}),...(body.openpixVideoKey?{openpixVideoKey:'[REDACTED]'}:{}),...(body.openpixSeedanceKey?{openpixSeedanceKey:'[REDACTED]'}:{}),...(body.openpixDiscountKey?{openpixDiscountKey:'[REDACTED]'}:{}),...(body.openpixMuseKey?{openpixMuseKey:'[REDACTED]'}:{}),...(body.huiquApiKey?{huiquApiKey:'[REDACTED]'}:{}),...(body.huiquAddCredential?{huiquAddCredential:'[REDACTED]'}:{})}}});
         // A new Higgsfield key: read Wan 3.0's prices right away, so the model appears.
         let higgsfieldSync=null;
         if(String(body.higgsfieldApiKey||'').trim()){

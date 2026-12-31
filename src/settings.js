@@ -23,6 +23,7 @@ const DEFAULTS = {
   omnibiu_enabled: 'false',
   omnibiu_max_inflight: '2',
   oairegbox_api_key:'', oairegbox_enabled:'false',
+  novai_api_key:'', novai_enabled:'false', novai_usd_per_credit:'0',
   lumenon_api_key:'', lumenon_enabled:'false', lumenon_usd_per_credit:'0',
   openpix_universal_key: '',
   openpix_video_key: '',
@@ -236,6 +237,7 @@ async function getProviderSettings(db = getPool()) {
     omnibiuMaxInflight: Math.max(1,Math.min(10,Number(read('omnibiu_max_inflight'))||2)),
     oairegboxApiKey:String(read('oairegbox_api_key')||'').trim(),
     oairegboxEnabled:asBool(read('oairegbox_enabled')),
+    novaiApiKey:String(read('novai_api_key')||'').trim(),novaiEnabled:asBool(read('novai_enabled')),novaiUsdPerCredit:Number(read('novai_usd_per_credit')||0),
     lumenonApiKey:String(read('lumenon_api_key')||'').trim(),
     lumenonEnabled:asBool(read('lumenon_enabled')),
     lumenonUsdPerCredit:Number(read('lumenon_usd_per_credit')||0),
@@ -320,6 +322,7 @@ async function getAdminProviderSettings() {
     eveapis: {enabled:s.eveapisEnabled,configured:Boolean(s.eveapisApiKey),active:Boolean(s.eveapisEnabled&&s.eveapisApiKey),creditsPerUsd:CREDITS_PER_USD},
     omnibiu: {enabled:s.omnibiuEnabled,configured:!!s.omnibiuApiKey,active:!!(s.omnibiuEnabled&&s.omnibiuApiKey),creditsPerUsd:CREDITS_PER_USD},
     oairegbox:{enabled:s.oairegboxEnabled,configured:Boolean(s.oairegboxApiKey),active:Boolean(s.oairegboxEnabled&&s.oairegboxApiKey)},
+    novai:{enabled:s.novaiEnabled,configured:Boolean(s.novaiApiKey),active:Boolean(s.novaiEnabled&&s.novaiApiKey&&s.novaiUsdPerCredit>0),usdPerCredit:s.novaiUsdPerCredit},
     lumenon:{enabled:s.lumenonEnabled,configured:Boolean(s.lumenonApiKey),active:Boolean(s.lumenonEnabled&&s.lumenonApiKey&&s.lumenonUsdPerCredit>0),usdPerCredit:s.lumenonUsdPerCredit},
     openpix: {imageGroups,universalKeyConfigured:!!s.openpixUniversalKey,configuredGroups:Object.keys(s.openpixImageKeys),enabled:s.openpixEnabled,configured:!!(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey||s.openpixMuseKey),active:!!(s.openpixEnabled&&(Object.keys(s.openpixImageKeys).length||s.openpixUniversalKey||s.openpixVideoKey||s.openpixSeedanceKey||s.openpixDiscountKey||s.openpixMuseKey)&&s.openpixUsdPerCredit>0),videoKeyConfigured:!!s.openpixVideoKey,seedanceKeyConfigured:!!s.openpixSeedanceKey,discountKeyConfigured:!!s.openpixDiscountKey,museKeyConfigured:!!s.openpixMuseKey,usdPerCredit:s.openpixUsdPerCredit,creditsPerUsd:CREDITS_PER_USD},
     huiqu: {
@@ -459,6 +462,15 @@ async function updateProviderSettings(input = {}) {
   for(const update of pureamUpdates)await put(...update);
   if(input.clearPureamApiKey===true)await del('puream_api_key');
   else if(input.pureamApiKey?.trim())await put('puream_api_key',input.pureamApiKey.trim(),true);
+  if(Object.hasOwn(input,'novaiUsdPerCredit')){
+    const rate=Number(input.novaiUsdPerCredit);
+    if(!Number.isFinite(rate)||rate<0||rate>100)throw Object.assign(Error('Invalid NOV unit cost.'),{statusCode:400});
+    await put('novai_usd_per_credit',String(rate));
+  }
+  if(Object.hasOwn(input,'novaiEnabled')){
+    if(typeof input.novaiEnabled!=='boolean')throw Object.assign(Error('Invalid NOV setting.'),{statusCode:400});
+    await put('novai_enabled',String(input.novaiEnabled));
+  }
   if(Object.hasOwn(input,'lumenonUsdPerCredit')){
     const rate=Number(input.lumenonUsdPerCredit);
     if(!Number.isFinite(rate)||rate<0||rate>100)throw Object.assign(Error('Invalid Lumenon unit cost.'),{statusCode:400});
@@ -472,7 +484,7 @@ async function updateProviderSettings(input = {}) {
     if(typeof input.lumenonEnabled!=='boolean')throw Object.assign(Error('Invalid Lumenon setting.'),{statusCode:400});
     await put('lumenon_enabled',String(input.lumenonEnabled));
   }
-  for(const [field,key] of [['oairegboxApiKey','oairegbox_api_key'],['lumenonApiKey','lumenon_api_key'],['openpixUniversalKey','openpix_universal_key'],['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key'],['openpixDiscountKey','openpix_discount_key'],['openpixMuseKey','openpix_muse_key']]){
+  for(const [field,key] of [['novaiApiKey','novai_api_key'],['oairegboxApiKey','oairegbox_api_key'],['lumenonApiKey','lumenon_api_key'],['openpixUniversalKey','openpix_universal_key'],['openpixVideoKey','openpix_video_key'],['openpixSeedanceKey','openpix_seedance_key'],['openpixDiscountKey','openpix_discount_key'],['openpixMuseKey','openpix_muse_key']]){
     if(Object.hasOwn(input,field)&&(typeof input[field]!=='string'||input[field].length>512||/\s/.test(input[field].trim())))throw Object.assign(Error('Invalid video API key'),{statusCode:400});
     if(input[field]?.trim())await put(key,input[field].trim(),true);
   }
