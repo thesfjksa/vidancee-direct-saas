@@ -93,6 +93,7 @@ class GenerationWorker {
     this.wxksaiQueue = new WxksaiQueue();
     this.pureamQueue = new PureamQueue();
     this.huiquQueue = new HuiquQueue();
+    this.novaiQueue = new (require('./novai_queue').NovaiQueue)();
     this.oairegboxQueue = new (require('./oairegbox_queue').OairegboxQueue)();
     this.lumenonQueue = new (require('./lumenon_queue').LumenonQueue)();
     this.openpixQueue = new OpenPixQueue();
@@ -158,6 +159,7 @@ class GenerationWorker {
     this.wxksaiQueue.start();
     this.pureamQueue.start();
     this.huiquQueue.start();
+    this.novaiQueue.start();
     this.oairegboxQueue.start();
     this.lumenonQueue.start();
     this.openpixQueue.start();
@@ -185,6 +187,7 @@ class GenerationWorker {
     this.wxksaiQueue.stop();
     this.pureamQueue.stop();
     this.huiquQueue.stop();
+    this.novaiQueue.stop();
     this.oairegboxQueue.stop();
     this.lumenonQueue.stop();
     this.openpixQueue.stop();
