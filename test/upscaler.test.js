@@ -89,7 +89,7 @@ test('the upscale queue sends a signed source link, resumes from the saved queue
   assert.match(queue.queuedSql(), /g\.provider='fal'/);
 });
 
-test('customers upscale a finished video or an upload; the source link is signed', async t => {
+test('retired upscale API rejects library and uploaded clips without charge; legacy source links remain signed', async t => {
   process.env.PORT = '0'; process.env.HOST = '127.0.0.1'; process.env.WORKER_ENABLED = 'false'; process.env.ADMIN_TOKEN = 'up-admin';
   process.env.APP_URL = 'https://cmmtools.site'; process.env.PROVIDER_ASSET_SECRET = 'test-secret';
   const user = { id: 5, email: 'u@example.com', credits: 100000, status: 'active', plan_code: 'pro', role: 'user' };
@@ -123,30 +123,18 @@ test('customers upscale a finished video or an upload; the source link is signed
   const json = (path, body) => fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, data: await r.json() }));
 
   const config = await (await fetch(origin + '/api/config')).json();
-  assert.equal(config.upscaler.enabled, true);
-  assert.deepEqual(config.upscaler.resolutions.map(r => r.id), ['1080p', '2k', '4k']);
-  assert.deepEqual((await json('/api/upscales/quote', { sourceGenerationId: source.id, resolution: '4k' })).data, { ok: true, cost: 2032.8 });
-  assert.deepEqual((await json('/api/upscales/quote', { width: 854, height: 480, seconds: 4.5, resolution: '1080p' })).data, { ok: true, cost: 254.1 });
-  assert.equal((await json('/api/upscales/quote', { width: 1920, height: 1080, seconds: 4, resolution: '1080p' })).status, 400);
-
+  assert.equal(config.upscaler.enabled, false);
+  assert.equal((await json('/api/upscales/quote', { sourceGenerationId: source.id, resolution: '4k' })).status, 410);
+  assert.equal((await json('/api/upscales/quote', { width: 854, height: 480, seconds: 4.5, resolution: '1080p' })).status, 410);
   const form = new FormData(); form.append('resolution', '4k'); form.append('sourceGenerationId', source.id);
-  let r = await fetch(origin + '/api/upscales', { method: 'POST', body: form });
-  let d = await r.json();
-  assert.equal(r.status, 201);
-  assert.deepEqual(d.generation.generation_options, { generationMode: null, generateAudio: false, studio: 'upscale', source_generation_id: source.id, target_resolution: '4k', source_seconds: 10 });
-  assert.deepEqual([d.generation.credits_cost, d.generation.resolution, d.generation.aspect_ratio, debits[0]], [2032.8, '4k', '9:16', 2032.8]);
-  assert.equal(JSON.parse(jobs.get(d.generation.id).generation_options).upscale.input.target_resolution, '4k');
-
+  assert.equal((await fetch(origin + '/api/upscales', { method: 'POST', body: form })).status, 410);
   const upload = new FormData(); upload.append('resolution', '1080p');
   upload.append('videos', new Blob([mp4(4.5, 854, 480)], { type: 'video/mp4' }), 'clip.mp4');
-  r = await fetch(origin + '/api/upscales', { method: 'POST', body: upload });
-  d = await r.json();
-  assert.equal(r.status, 201);
-  assert.deepEqual([d.generation.credits_cost, d.generation.duration], [254.1, 5]); // 5 billed seconds x $0.0072 x 6,720, rounded up
-  assert.equal(media[0][2], 'video/mp4');
-
-  const bad = new FormData(); bad.append('resolution', '4k'); bad.append('sourceGenerationId', '00000000-0000-4000-8000-000000000000');
-  assert.equal((await fetch(origin + '/api/upscales', { method: 'POST', body: bad })).status, 404);
+  assert.equal((await fetch(origin + '/api/upscales', { method: 'POST', body: upload })).status, 410);
+  assert.equal(jobs.size, 0);
+  assert.equal(media.length, 0);
+  assert.equal(debits.length, 0);
+  assert.equal(user.credits, 100000);
 
   // The source link works only with its signature.
   const { providerOutputUrl } = require('../src/provider/assets.js');

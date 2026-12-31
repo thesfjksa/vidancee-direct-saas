@@ -416,7 +416,7 @@ const modelFixtures=[
     await page.locator('#home.active').waitFor();
     // Exercise a populated gallery with the complete navigation, then restore the original flags.
     await page.evaluate(()=>{
-      for(const id of ['voiceNav','cartoonNav','upscalerNav'])document.getElementById(id).classList.remove('hide');
+      for(const id of ['voiceNav','cartoonNav'])document.getElementById(id).classList.remove('hide');
       prepareHome();
 
       imageGenerations=['character-swap','motion-control','object-swap','character-swap'].map((name,id)=>({

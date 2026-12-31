@@ -187,7 +187,7 @@ const {
   deleteSettingValue,
 } = require('./src/settings.js');
 const { verifyAssetSignature, verifyOutputSignature, providerMediaExtension } = require('./src/provider/assets.js');
-const { createUpscaleJob, publicUpscalerConfig, quoteForCustomer } = require('./src/upscaler.js');
+const { publicUpscalerConfig } = require('./src/upscaler.js');
 const { VercelGatewayClient } = require('./src/provider/vercel.js');
 const { ArgoLinkClient } = require('./src/provider/argolink.js');
 const { Api888Client } = require('./src/provider/api888.js');
@@ -748,7 +748,7 @@ async function sourceMediaCatalog(access,adminSettings=null){
   return {
     video:video.filter(model=>!isRetiredModel(model)),
     image:image.filter(model=>openPixImages.isImage(model.id)&&!isRetiredModel(model)),
-    upscaler:publicUpscalerConfig(Boolean(access.fal && providerSettings.fal.active)),
+    upscaler:publicUpscalerConfig(false),
   };
 }
 
@@ -1316,17 +1316,6 @@ async function submitImageGeneration(user,body,req=null,apiRequest=null){
   return generation;
 }
 
-// Upscaler submissions (the website and the Claude connector).
-async function submitUpscale(user,{resolution,source},req=null){
-  const settings=await getProviderSettings();
-  if (!settings.allowProviderCharges) throw httpError(503,'Generation submissions are currently paused.');
-  const access=await getVisibleUserProviderAccess(user.id);
-  if (!access.fal || !settings.falEnabled || !settings.falApiKey) throw httpError(503,'The video upscaler is currently unavailable.');
-  const row=await createUpscaleJob(user.id,{resolution,source},settings);
-  wakeForNewWork(req);
-  return row;
-}
-
 function userPayload(user) {
   return {
     id:Number(user.id), email:user.email, credits:Number(user.credits),
@@ -1404,7 +1393,6 @@ const connector=createConnector({
   quote:customerQuote,
   submitVideo:(user,body)=>submitVideoGeneration(user,body),
   submitImage:(user,body)=>submitImageGeneration(user,body),
-  submitUpscale:(user,input)=>submitUpscale(user,input),
   wake:()=>{if(wakeAllowed())wakeWorker();},
 });
 
@@ -1836,7 +1824,6 @@ const server=http.createServer(async (req,res)=>{
           recommendedModels=recommendations.visibleRecommendations(await recommendedVideoIds().catch(()=>[]),videoPricing);
           imagePricing=scalePrices(imagePricing,rate);
           cartoonPricing=scalePrices(cartoonPricing,rate);
-          upscalerConfig=media.upscaler;
 
           if (customerProviderAccess.vibi && providerSettings.vibi.active) {
             voiceConfig={enabled:true,cloningAvailable:true,maxTextChars:10000,cloneMaxBytes:20*1024*1024};
@@ -2179,26 +2166,10 @@ const server=http.createServer(async (req,res)=>{
       }
     }
 
-    if (req.method==='POST' && routePath==='/api/upscales/quote') {
-      requireDatabase();
-      const user=await requireUser(req);
-      const settings=await getProviderSettings();
-      const access=await getVisibleUserProviderAccess(user.id);
-      if (!access.fal || !settings.falEnabled || !settings.falApiKey) return sendJson(res,503,{ok:false,error:'The video upscaler is currently unavailable.'});
-      const quote=await quoteForCustomer(user.id,await readJson(req),settings);
-      return sendJson(res,200,{ok:true,cost:applyPriceRate(quote.cost,await userPriceRate(user.id))});
-    }
-
-    if (req.method==='POST' && routePath==='/api/upscales') {
-      requireDatabase();
-      const user=await requireUser(req);
-      const body=await readGenerationRequest(req);
-      const video=Array.isArray(body.videos)?body.videos[0]:null;
-      const sourceId=String(body.sourceGenerationId||'');
-      if (video && sourceId) return sendJson(res,400,{ok:false,error:'Choose either a library video or an upload.'});
-      const row=await submitUpscale(user,{resolution:body.resolution,source:video?{video}:{generationId:sourceId}},req);
-      const [users]=await getPool().execute('SELECT * FROM users WHERE id=?',[user.id]);
-      return sendJson(res,201,{ok:true,generation:serializeGeneration(row),user:userPayload(users[0])});
+    // Retired standalone feature: reject old clients before parsing uploads,
+    // quoting, reserving credits or dispatching any provider work.
+    if (req.method==='POST' && ['/api/upscales','/api/upscales/quote'].includes(routePath)) {
+      return sendJson(res,410,{ok:false,error:'Video upscaling is no longer available.'});
     }
 
     const genMatch=routePath.match(/^\/api\/generations\/([0-9a-f-]{36})$/i);
