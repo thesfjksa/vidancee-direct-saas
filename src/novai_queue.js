@@ -30,7 +30,7 @@ class NovaiQueue extends VercelQueue{
     if(!result.affectedRows)return;
     let id=null,rejection=null,diagnostic=null;
     try{const task=await api(key,'generations',body,job.id);if(typeof task.id==='string'&&/^[a-zA-Z0-9_-]{1,255}$/.test(task.id))id=task.id;}
-    catch(error){const status=error.providerStatus;diagnostic={httpStatus:status||null,stage:'submission'};if([400,401,402,403,404,413,422,429].includes(status))rejection={kind:status===402?'payment':'request',httpStatus:status};}
+    catch(error){const status=error.providerStatus;diagnostic={httpStatus:status||null,stage:'submission',...(error.providerCode?{code:error.providerCode}:{})};if([400,401,402,403,404,413,422,429].includes(status)||(status===409&&['server_maintenance','server_mismatch','ambiguous_package'].includes(error.providerCode)))rejection={kind:status===402?'payment':'request',httpStatus:status};}
     await this.saveVideoReceipt(db,job,id,null,{review:true,operation,rejection,diagnostic});
   }
   async pollJob(db,key,job){
