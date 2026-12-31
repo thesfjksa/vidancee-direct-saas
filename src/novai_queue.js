@@ -3,6 +3,7 @@ const {VercelQueue,savedOptions,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./verc
 const {api,payload,verifyEstimate,modelFor,upstream}=require('./novai');
 const {stageVideo}=require('./staged_video');
 const {checkOutputUrl}=require('./provider/vercel');
+const {openPublicVideo}=require('./remote_image');
 const {failureMessage,providerFailureReason}=require('./provider_errors');
 class NovaiQueue extends VercelQueue{
   constructor(options={}){super({...options,provider:'novai',clientFactory:({apiKey})=>apiKey});this.videoTimeoutMs=4*60*60*1000;}
@@ -35,9 +36,12 @@ class NovaiQueue extends VercelQueue{
     if(!url)throw Error('Missing video result.');
     const safeUrl=checkOutputUrl(url);
     if(new URL(safeUrl).hostname!=='nov.ai.vn')throw Error('Unexpected video download host.');
-    const res=await fetch(safeUrl,{redirect:'error',signal:AbortSignal.timeout(180000)});
-    if(!res.ok){await res.body?.cancel();throw Error('Video download failed.');}
-    const output=await stageVideo(res.body,{contentLength:res.headers.get('content-length'),maxBytes:256*1024*1024});
+    // NOV returns a same-origin download link that may redirect to its storage CDN.
+    // The public-media reader validates HTTPS and the connected IP at every hop,
+    // never forwards API credentials, and bounds redirects, time and response size.
+    const maxBytes=256*1024*1024;
+    const res=await openPublicVideo(safeUrl,{timeoutMs:180000,maxBytes,accept:'video/*, application/octet-stream'});
+    const output=await stageVideo(res.body,{contentLength:res.contentLength,maxBytes});
     try{return await this.complete(db,job,output);}finally{await output.cleanup();}
   }
 }
