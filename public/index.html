@@ -2675,14 +2675,14 @@ function isUpscaledVideoSelection(model){
 }
 
 function reviewedVideoPriceRequired(model){
-  return Boolean(model?.eveFamily||model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
+  return Boolean(model?.eveFamily||model?.novReferencePricing||model?.premium||isLongVideoSelection(model)||isUpscaledVideoSelection(model));
 }
 
 function reviewedVideoPriceKey(model){
   const resolution=$('resolutionControl').classList.contains('hide')?'':$('resolution').value;
   return JSON.stringify([model.id,Number($('duration').value),resolution,$('ratio').value,
     isLongVideoSelection(model)&&Boolean(referenceItems.length||videoReferenceItems.length||audioReferenceItems.length),
-    model.eveFamily?[referenceItems.map(item=>item.role),videoReferenceItems.map(item=>item.seconds),audioReferenceItems.length]:null]);
+    (model.eveFamily||model.novReferencePricing)?[referenceItems.map(item=>item.role),videoReferenceItems.map(item=>item.seconds),audioReferenceItems.length]:null]);
 }
 
 function reviewedVideoPriceFor(model){
@@ -2790,6 +2790,9 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
     note.textContent=reviewedPrice?'Long video price for the selected settings.':'Checking long video price…';
     note.classList.remove('hide');
   }
+  if(model.novReferencePricing&&(videoReferenceItems.length||audioReferenceItems.length)&&duration>10){
+    $('cost').textContent='—';note.textContent='Channel 1 voice or video references require 10 seconds or less. Choose 5, 8 or 10 seconds.';note.classList.remove('hide');reviewedVideoQuote=null;syncVideoGenerateButton();return;
+  }
   if(previewOnly)return;
 
   try{
@@ -2802,6 +2805,7 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       generateAudio:$('videoGenerateAudio').value==='true',
       ...(videoReferenceItems.length?{previewVideoSeconds:videoReferenceItems.map(item=>item.seconds)}:{}),
       ...(model.eveFamily?{previewEveReferences:{imageRoles:referenceItems.map(item=>item.role),audioCount:audioReferenceItems.length}}:{}),
+      ...(model.novReferencePricing?{previewNovReferences:{imageRoles:referenceItems.map(item=>item.role||'image_references'),videoCount:videoReferenceItems.length,audioCount:audioReferenceItems.length}}:{}),
       ...(referenceItems.length||videoReferenceItems.length||audioReferenceItems.length?{previewHasReferences:true}:{}),
     },{longVideo});
     if(seq===videoCostRequestSeq){
@@ -2820,7 +2824,7 @@ async function updateCost({previousGeneration=null, previewOnly=false}={}){
       $('videoPriceRetry').classList.remove('hide');
     }
     if(priceKey&&reviewedVideoQuote?.key===priceKey)reviewedVideoQuote=null;
-    if(longVideo||upscaled)syncVideoGenerateButton();
+    if(longVideo||upscaled||model.novReferencePricing)syncVideoGenerateButton();
     if(model.premium){
       $('cost').textContent=historical?past:'—';
       syncVideoGenerateButton();
