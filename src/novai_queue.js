@@ -13,7 +13,7 @@ class NovaiQueue extends VercelQueue{
   maxInflight(){return 2;}
   queuedSql(){return `SELECT g.* FROM generations g JOIN users u ON u.id=g.user_id AND u.status='active'
     LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='novai'
-    WHERE g.provider='novai' AND g.model='exclusive_video_10s' AND g.status='queued' AND COALESCE(a.enabled,1)>0
+    WHERE g.provider='novai' AND g.model='exclusive_video_sv47' AND g.status='queued' AND COALESCE(a.enabled,1)>0
     ORDER BY g.queue_priority DESC,g.created_at LIMIT 20`;}
   async recoverInterrupted(db){await this.recoverVideoSubmissions(db,VIDEO_SUBMISSION_REVIEW_MESSAGE,{review:true});await this.recoverVideoRejections(db);}
   async submit(db,job,key){

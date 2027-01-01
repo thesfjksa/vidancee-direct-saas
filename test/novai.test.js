@@ -201,14 +201,34 @@ test('successful economy generation returns unused reserved credits atomically',
   assert.deepEqual(writes[2].args,[1764,.25,'db:video','test']);
 });
 
-test('SV47 exclusive is the only active model, fixed 10s, native 720p and exact estimate',async t=>{
-  let cost=68; const calls=[];
+test('SV47 exclusive is the only active model, variable duration and native 720p with live pricing',async t=>{
+  let cost=510;const calls=[];
   t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push(body);return Response.json({cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'});});
   const input={model:nov.exclusiveId,duration:10,resolution:'720p',aspectRatio:'9:16',prompt:'test'};
   assert.equal(nov.isModel(nov.exclusiveId),true);
-  assert.deepEqual(nov.payload(input),{model:'muse-video-v3',server:'sv47',prompt:'test',aspect_ratio:'9:16',upscale4k:'goc'});
-  const {quote}=await nov.quote(s,input,true);assert.equal(quote.sourceUsd,.068);
-  await assert.rejects(nov.quote(s,{...input,duration:15},true),/duration/);
-  cost=69;await assert.rejects(nov.quote(s,input,true),/price could not be verified/);
+  assert.deepEqual(nov.payload(input),{model:'muse-video-v3',server:'sv47',mode:'t2v',prompt:'test',duration:10,aspect_ratio:'9:16',upscale4k:'goc'});
+  const {quote}=await nov.quote(s,input,true);assert.equal(quote.sourceUsd,.510);
+  cost=1530;assert.equal((await nov.quote(s,{...input,duration:30},true)).quote.sourceUsd,1.53);
+  assert.equal(calls.at(-1).duration,30);
+  await assert.rejects(nov.quote(s,{...input,duration:31},true),/duration/);
+  await assert.rejects(nov.quote(s,{...input,resolution:'1080p'},true),/resolution/);
+  const ref={role:'image_references',mimeType:'image/jpeg',url:'https://example.com/ref.jpg'};
+  assert.equal(nov.payload(input,[ref]).mode,'ref');
+  assert.equal(nov.payload(input,[{...ref,role:'start_image'}]).mode,'i2v');
+  assert.equal(nov.payload(input,[{...ref,role:'start_image'},{...ref,role:'end_image'}]).mode,'start-end');
+  assert.equal(nov.payload(input,[ref,{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/a.mp3'}]).audio_url,'https://example.com/a.mp3');
+  assert.throws(()=>nov.payload(input,Array(21).fill(ref)));
   assert.throws(()=>nov.payload(input,[{role:'video_references',mimeType:'video/mp4',url:'https://example.com/test.mp4'}]));
+  cost=10001;await assert.rejects(nov.quote(s,input,true),/price could not be verified/);
+});
+test('SV47 worker rejects cost increase above reviewed reservation and dispatches once at verified price',async t=>{
+  let cost=511;const calls=[];t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push({body,headers:req.headers});
+    return Response.json(url.endsWith('/estimate')?{cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'}:{id:'sv47-receipt'});});
+  const q=new NovaiQueue({getSettings:async()=>s});q.references=async()=>[];let receipt;
+  q.saveVideoReceipt=async(db,job,id)=>receipt=id;
+  const job={id:'sv47-job',model:nov.exclusiveId,prompt:'test',generation_options:JSON.stringify({duration:10,resolution:'720p',aspectRatio:'16:9',sourceUsd:.510,model:{providerModelId:nov.exclusiveUpstream}})};
+  const db={execute:async()=>[{affectedRows:1}]};
+  await assert.rejects(q.submit(db,job,s.novaiApiKey),/price could not be verified/);assert.equal(calls.length,1);
+  cost=510;await q.submit(db,job,s.novaiApiKey);
+  assert.equal(receipt,'sv47-receipt');assert.equal(calls.length,3);assert.deepEqual(calls[1].body,calls[2].body);assert.equal(calls[2].headers['Idempotency-Key'],'sv47-job');
 });

@@ -6,7 +6,7 @@ const {readBounded}=require('./provider/vercel');
 const id='muse_video_2_sv28', upstream='muse-video-2.0-3-30s-per-second';
 const channelId='muse_video_2_channel_1',channelUpstream='muse-sv1';
 const economy=require('./novai_economy');
-const exclusiveId='exclusive_video_10s',exclusiveUpstream='muse-video-v3',exclusivePrice=68;
+const exclusiveId='exclusive_video_sv47',exclusiveUpstream='muse-video-v3',exclusivePrice=10000; // safety ceiling; actual charge always comes from a live quote
 const isModel=value=>value===exclusiveId;
 const CHANNEL_PRICES={5:300,8:360,10:360,15:540,20:900,25:1140,30:1380};
 const CHANNEL_DURATIONS=Object.keys(CHANNEL_PRICES).map(Number);
@@ -22,10 +22,10 @@ function modelFor(s,selected=id){
   const rate=Number(s.novaiUsdPerCredit);
   if(!s.novaiEnabled||!s.novaiApiKey||!Number.isFinite(rate)||rate<=0)fail('This model is unavailable.');
   if(selected===exclusiveId)return {provider:'novai',publicModelId:exclusiveId,providerModelId:exclusiveUpstream,label:'Exclusive Video',mediaType:'video',adapterSupported:true,
-    defaultResolution:'720p',resolutions:['720p'],defaultDuration:10,durations:[10],
-    defaultAspectRatio:'9:16',aspectRatios:['9:16','16:9','1:1'],inputLimits:{text:{max_chars:4000}},
-    pricing:{video_duration_prices:[{duration:10,cost:exclusivePrice*rate}]},
-    mediaRoles:['image_references'],referenceCapabilities:{textOnly:true,totalMax:10,image:cap(10,['image_references'],['jpg','png','webp'],10000000)}};
+    defaultResolution:'720p',resolutions:['720p'],defaultDuration:10,durations:Array.from({length:27},(_,i)=>i+4),
+    defaultAspectRatio:'9:16',aspectRatios:['9:16','16:9','1:1','4:3','3:4','21:9'],inputLimits:{text:{max_chars:4000}},
+    pricing:{video_duration_pricing:[{resolution:'720p',cost_per_second:51*rate}]},
+    mediaRoles:['image_references','start_image','end_image'],referenceCapabilities:{textOnly:true,totalMax:21,image:cap(20,['image_references','start_image','end_image'],['jpg','png','webp'],10000000),audio:{...cap(1,['audio_references'],['mp3','wav','m4a'],15000000),needsImage:true}}};
   if(selected===economy.ID)return {provider:'novai',publicModelId:economy.ID,providerModelId:economy.UPSTREAM,label:'Muse 2',mediaType:'video',adapterSupported:true,
     defaultResolution:'720p',resolutions:['720p'],defaultDuration:5,durations:Array.from({length:28},(_,i)=>i+3),
     defaultAspectRatio:'16:9',aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'],
@@ -76,9 +76,17 @@ async function api(key,path,body,idempotencyKey){
 function payload(o,refs=[]){
   const selected=o.model?.providerModelId||o.model||upstream;
   if(selected===exclusiveUpstream||selected===exclusiveId){
-    if(Number(o.duration)!==10||o.resolution!=='720p'||!['9:16','16:9','1:1'].includes(o.aspectRatio)||typeof o.prompt!=='string'||!o.prompt.trim()||o.prompt.length>4000||refs.length>10)fail('Unsupported video settings.',400);
-    if(refs.some(r=>r.role!=='image_references'||!['image/jpeg','image/png','image/webp'].includes(r.mimeType)))fail('Only ordinary image references are supported.',400);
-    return {model:exclusiveUpstream,server:'sv47',prompt:o.prompt,aspect_ratio:o.aspectRatio,upscale4k:'goc',...(refs.length?{image_urls:refs.map(r=>r.url)}:{})};
+    const n=Number(o.duration);
+    if(!Number.isInteger(n)||n<4||n>30||o.resolution!=='720p'||!['9:16','16:9','1:1','4:3','3:4','21:9'].includes(o.aspectRatio)||typeof o.prompt!=='string'||!o.prompt.trim()||o.prompt.length>4000)fail('Unsupported video settings.',400);
+    const images=refs.filter(r=>['image/jpeg','image/png','image/webp'].includes(r.mimeType));
+    const audio=refs.filter(r=>['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/mp4','audio/m4a','audio/x-m4a'].includes(r.mimeType)&&r.role==='audio_references');
+    if(images.length+audio.length!==refs.length||images.length>20||audio.length>1)fail('Unsupported references.',400);
+    const starts=images.filter(r=>r.role==='start_image'),ends=images.filter(r=>r.role==='end_image'),ordinary=images.filter(r=>r.role==='image_references');
+    if(starts.length+ends.length+ordinary.length!==images.length||starts.length>1||ends.length>1||ends.length&&!starts.length||((starts.length||ends.length)&&(ordinary.length||audio.length))||audio.length&&!ordinary.length)fail('Choose image references with optional audio, or a start frame with optional end frame.',400);
+    const mode=ends.length?'start-end':starts.length?'i2v':ordinary.length?'ref':'t2v';
+    return {model:exclusiveUpstream,server:'sv47',mode,prompt:o.prompt,duration:n,aspect_ratio:o.aspectRatio,upscale4k:'goc',
+      ...(starts.length?{image_url:starts[0].url}:{}),...(ends.length?{last_frame_url:ends[0].url}:{}),
+      ...(ordinary.length?{image_urls:ordinary.map(r=>r.url)}:{}),...(audio.length?{audio_url:audio[0].url}:{})};
   }
   if(isChannel(selected))return channelPayload(o,refs);
   if(selected!==upstream&&selected!==id)fail('This model is unavailable.');
@@ -142,18 +150,27 @@ function channelQuoteRefs(input,preview,duration){
     ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
     ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
 }
-async function catalog(s){return {video:[{...publicVideoModel(modelFor(s,exclusiveId)),novLivePricing:true}]};}
+async function catalog(s){return {video:[{...publicVideoModel(modelFor(s,exclusiveId)),novLivePricing:true,novReferencePricing:true}]};}
 async function quote(s,input,preview=false){
   if(!isModel(input.model))fail('This model is unavailable.');
   const model=modelFor(s,exclusiveId);
   validateReferences(model,input,{forQuote:preview});
   const baseline=quoteGateway(model,input,CREDITS_PER_USD);
-  const count=(input.images?.length||0)+listInput(input.reuseImageIds).length;
-  const order=listInput(input.referenceOrder);
-  if(count>10||order.some(r=>r.role&&r.role!=='image_references'))fail('Only ordinary image references are supported.',400);
-  const body=payload({...baseline,model:exclusiveId,prompt:'Price estimate'},Array.from({length:count},(_,i)=>({role:'image_references',mimeType:'image/jpeg',url:'https://example.com/reference-'+i+'.jpg'})));
+  let imageRoles,audioCount,videoCount;
+  if(preview&&input.previewNovReferences)({imageRoles,audioCount,videoCount}=input.previewNovReferences);
+  else{
+    const count=(input.images?.length||0)+listInput(input.reuseImageIds).length;
+    const order=listInput(input.referenceOrder);
+    if(order.length&&order.length!==count)fail('Invalid reference image order.',400);
+    imageRoles=order.length?order.map(r=>r.role||'image_references'):Array(count).fill('image_references');
+    audioCount=input.audios?.length||0;videoCount=input.videos?.length||0;
+  }
+  if(!Array.isArray(imageRoles)||imageRoles.length>20||!Number.isInteger(audioCount)||audioCount<0||audioCount>1||videoCount)fail('Unsupported references.',400);
+  const refs=imageRoles.map((role,i)=>({role,mimeType:'image/jpeg',url:'https://example.com/reference-'+i+'.jpg'}));
+  if(audioCount)refs.push({role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/audio.mp3'});
+  const body=payload({...baseline,model:exclusiveId,prompt:'Price estimate'},refs);
   const credits=await verifyEstimate(s.novaiApiKey,body,exclusivePrice);
-  const priced={...model,pricing:{video_duration_prices:[{duration:10,cost:credits*Number(s.novaiUsdPerCredit)}]}};
+  const priced={...model,pricing:{video_duration_prices:[{duration:baseline.duration,cost:credits*Number(s.novaiUsdPerCredit)}]}};
   return {model,quote:quoteGateway(priced,input,CREDITS_PER_USD)};
 }
 async function quoteEconomy(s,input,preview=false){
