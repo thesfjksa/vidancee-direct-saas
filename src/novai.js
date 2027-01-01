@@ -9,7 +9,7 @@ const economy=require('./novai_economy');
 const exclusiveId='exclusive_video_sv47',exclusiveUpstream='muse-video-v3',exclusivePrice=10000; // safety ceiling; actual charge always comes from a live quote
 const cinemaId='cinema_video_sv4',cinemaUpstream='cinema-video-5-20s';
 const cinemaDurations=[10,15,20,30],cinemaRatios=['16:9','9:16','1:1'];
-const isModel=value=>value===exclusiveId||value===cinemaId;
+const isModel=value=>value===cinemaId;
 const CHANNEL_PRICES={5:300,8:360,10:360,15:540,20:900,25:1140,30:1380};
 const CHANNEL_DURATIONS=Object.keys(CHANNEL_PRICES).map(Number);
 const CHANNEL_MAX_ESTIMATE=10000; // safety bound on live reference-inclusive quotes, not a tariff
@@ -174,8 +174,9 @@ function channelQuoteRefs(input,preview,duration){
     ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
     ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
 }
-async function catalog(s){const model=publicVideoModel(modelFor(s,exclusiveId));return {video:[{...model,resolutions:model.resolutions.map(r=>r.id==='1080p'?{...r,label:'1080p (enhanced)'}:r),novLivePricing:true,novReferencePricing:true},
-    {...publicVideoModel(modelFor(s,cinemaId)),billingCategory:'per_video',novLivePricing:true,novReferencePricing:true}]};}
+async function catalog(s){
+  return {video:[{...publicVideoModel(modelFor(s,cinemaId)),billingCategory:'per_video',novLivePricing:true,novReferencePricing:true}]};
+}
 async function quote(s,input,preview=false){
   if(!isModel(input.model))fail('This model is unavailable.');
   const model=modelFor(s,input.model);

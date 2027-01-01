@@ -34,6 +34,6 @@ test('actual production worker queues are collection-only and cannot fail over t
 
 test('NOV AI queued jobs refund only before an upstream operation or receipt',()=>{
   assert.equal(safelyUnsent({provider:'novai',model:'muse_video_2_auto',status:'queued'}),true);
-  assert.equal(safelyUnsent({provider:'novai',model:'exclusive_video_sv47',status:'queued'}),false);
+  assert.equal(safelyUnsent({provider:'novai',model:'exclusive_video_sv47',status:'queued'}),true);
   for(const value of [{status:'submitted'},{status:'processing'},{provider_job_id:'receipt'},{provider_operation:'{}'},{refunded_at:'2026-12-31'}])assert.equal(safelyUnsent({provider:'novai',status:'queued',...value}),false);
 });

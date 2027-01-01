@@ -62,12 +62,12 @@ test('retire only requested MiniMax models without affecting other variants',()=
 });
 
 test('retire NOV AI models regardless of renamed labels, but not other Muse 2 providers',()=>{
-  for(const id of ['muse_video_2_sv28','muse_video_2_channel_1','muse_video_2_auto']){
+  for(const id of ['muse_video_2_sv28','muse_video_2_channel_1','muse_video_2_auto','exclusive_video_sv47']){
     assert.equal(isRetiredModel(id),true);
     assert.equal(isRetiredModel({publicModelId:id,label:'Custom name'}),true);
   }
   assert.equal(isRetiredModel({provider:'novai',publicModelId:'future-model'}),true);
-  assert.equal(isRetiredModel({provider:'novai',publicModelId:'exclusive_video_sv47'}),false);
+  assert.equal(isRetiredModel({provider:'novai',publicModelId:'cinema_video_sv4'}),false);
   assert.equal(isRetiredModel('muse_video_2'),false);
   assert.equal(isRetiredModel({provider:'oairegbox',publicModelId:'muse_video_2',label:'Muse 2'}),false);
 });

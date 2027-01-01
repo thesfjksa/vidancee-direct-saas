@@ -13,11 +13,12 @@ class NovaiQueue extends VercelQueue{
   maxInflight(){return 2;}
   queuedSql(){return `SELECT g.* FROM generations g JOIN users u ON u.id=g.user_id AND u.status='active'
     LEFT JOIN user_provider_access a ON a.user_id=g.user_id AND a.provider='novai'
-    WHERE g.provider='novai' AND g.model IN ('exclusive_video_sv47','cinema_video_sv4') AND g.status='queued' AND COALESCE(a.enabled,1)>0
+    WHERE g.provider='novai' AND g.model='cinema_video_sv4' AND g.status='queued' AND COALESCE(a.enabled,1)>0
     ORDER BY g.queue_priority DESC,g.created_at LIMIT 20`;}
   async recoverInterrupted(db){await this.recoverVideoSubmissions(db,VIDEO_SUBMISSION_REVIEW_MESSAGE,{review:true});await this.recoverVideoRejections(db);}
   async submit(db,job,key){
     const o=savedOptions(job),s=await this.getSettings(),selected=publicIdForUpstream(o.model.providerModelId);
+    if(selected===exclusiveId||job.model===exclusiveId)throw Error('This video model is no longer available.');
     if(selected===economy.ID)return this.submitEconomy(db,job,key,o,s);
     if(!selected||job.model&&job.model!==selected)throw Error('Refresh the video quote.');
     const model=modelFor(s,selected);
@@ -28,10 +29,6 @@ class NovaiQueue extends VercelQueue{
     // dispatch above it, even when NOV changes pricing after the quote.
     const verifiedCost=await verifyEstimate(key,body,o.sourceUsd/Number(s.novaiUsdPerCredit));
     const operation={model:body.model,server:body.server};
-    if(selected===exclusiveId&&o.resolution==='1080p'){
-      const baseCost=await verifyEstimate(key,{...body,upscale4k:'goc'},verifiedCost);
-      Object.assign(operation,{targetResolution:'1080p',baseUsd:baseCost*Number(s.novaiUsdPerCredit),usdPerCredit:Number(s.novaiUsdPerCredit)});
-    }
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,provider_cost=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(operation),verifiedCost*s.novaiUsdPerCredit,job.id]);
     if(!result.affectedRows)return;
     let id=null,rejection=null,diagnostic=null;

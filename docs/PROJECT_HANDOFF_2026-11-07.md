@@ -1382,3 +1382,8 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - Added Cinema 4 alongside SV47 under existing NOV credentials. The SV4 API parameter list at https://nov.ai.vn/api-docs/models/cinema-video-5-20s confirms 10, 15, 20 and 30 seconds despite the shorter title. Use the direct resolution field for 720p and 1080p, with a verified live quote before reservation and dispatch. Legacy routes remain retired.
 - All 60 targeted tests passed locally with simulated estimates and worker dispatch. CI and deployment pending. Verify the live admin description and check customer visibility with an enabled NOV account. No paid test.
+
+## 1 January 2027 — Retire Exclusive Video (SV47)
+
+- Remove SV47 from the customer and admin lists, block new quotes and submissions by ID and exclude it from worker claims. Apply existing guarded refunds for unsent queued jobs. Preserve history, polling and enhancement settlement for accepted jobs. Cinema 4 (SV4) remains active.
+- 58 targeted tests passed. CI and deployment pending. Verify the live Studio and admin pages after merge.
