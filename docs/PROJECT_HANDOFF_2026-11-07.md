@@ -1371,3 +1371,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - Owner confirmed SV47 Exclusive 10s Video · 720p. The refreshed public API docs confirm `muse-video-v3` on `sv47`, 4–30s integer duration (additional cost above 10s), native 720p only, multiple aspect ratios, text, reference images with optional audio, or start/end frames. Video-to-video and extend workflows are not exposed in this release. No upscaling. Screenshot shows starting rate 51 NOV credits/sec; catalog is indicative only, exact upstream quote is verified before reservation and dispatch with a bounded sanity cap. Public docs report maintenance; availability depends on account and live upstream status.
 - Restore NOV connection controls and only `exclusive_video_sv47`. Other NOV models remain retired, previously accepted receipts remain recoverable, and definitely-unsubmitted retired jobs remain refundable. No paid generation. CI and production account activation pending.
+
+
+## 1 January 2027 — SV47 native 720p and enhanced 1080p
+
+- NOV updated its documented SV47 input to permit `upscale4k: '1080p'`; 720p stays `goc`. Both resolutions are selectable in the same existing model; no standalone upscale tab. API duration contract now 4–24s, reduced from the prior 4–30s. Live estimates include the chosen resolution and worker refuses increased cost before dispatch.
+- Enhanced jobs reserve the full quote, also verify the native fallback estimate and record the customer multiplier. Output dimensions are checked on the staged MP4; if enhancement fails, deliver original as 720p and return unused enhancement credits atomically. Older receipts preserve prior behavior. No paid generation. Full CI and production verification pending.

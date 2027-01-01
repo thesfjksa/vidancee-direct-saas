@@ -352,7 +352,7 @@ async function createGenerationForUser(userId, input, options = {}) {
       cinematicUpscale:{...cinematicUpscale,refundableCredits:roundCredits(cost-applyPriceRate(cinematicUpscale.renderCredits,rate))},
     } : options.generationOptions;
     // Preserve the customer price multiplier for final economy credit settlement.
-    if(provider==='novai'&&model==='muse_video_2_auto')generationOptions={...generationOptions,novPriceRate:rate};
+    if(provider==='novai'&&['muse_video_2_auto','exclusive_video_sv47'].includes(model))generationOptions={...generationOptions,novPriceRate:rate};
     // Freeze the transport for newly accepted H3 jobs; older queued or
     // ambiguous submissions retain their original URL payload/idempotency key.
     if (provider === 'vgenv' && isH3Model(model) && !options.dynamicModel && !generationOptions?.videoTool)
