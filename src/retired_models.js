@@ -11,7 +11,7 @@ const CMM_MINI = /(?:^|[^a-z0-9])cmm[\s_.-]*mini(?=$|[^a-z0-9])/i;
 const RETIRED_IDS = new Set(['seedance_2_0_mini', 'minimax_h3_origin_standard', 'minimax_beast', 'minimax_h3', 'cmmtools_origin_2_0', 'muse_video_2_sv28', 'muse_video_2_channel_1', 'muse_video_2_auto', ...AIVID_MODELS.map(model => model.id)]);
 function isRetiredModel(model) {
   // Retire NOV AI specifically; do not remove Muse 2 from another provider.
-  if(model?.provider==='novai')return true;
+  if(model?.provider==='novai'&&(model.publicModelId||model.id)!=='exclusive_video_sv47')return true;
   const names=typeof model==='string'?[model]:[
     model?.id,model?.publicModelId,model?.providerModelId,model?.label,model?.name,
   ];

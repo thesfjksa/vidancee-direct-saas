@@ -67,6 +67,7 @@ test('retire NOV AI models regardless of renamed labels, but not other Muse 2 pr
     assert.equal(isRetiredModel({publicModelId:id,label:'Custom name'}),true);
   }
   assert.equal(isRetiredModel({provider:'novai',publicModelId:'future-model'}),true);
+  assert.equal(isRetiredModel({provider:'novai',publicModelId:'exclusive_video_sv47'}),false);
   assert.equal(isRetiredModel('muse_video_2'),false);
   assert.equal(isRetiredModel({provider:'oairegbox',publicModelId:'muse_video_2',label:'Muse 2'}),false);
 });

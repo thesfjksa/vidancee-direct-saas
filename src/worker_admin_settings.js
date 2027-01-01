@@ -103,7 +103,7 @@ class GenerationWorker {
     this.vidanceeQueue = new VidanceeQueue();
     this.aividQueue = new AividQueue();
     // Retired queues may recover accepted jobs but cannot claim new work or refresh their catalogs.
-    for(const queue of [this.vercelQueue,this.argoLinkQueue,this.higgsfieldQueue,this.sluiceQueue,this.longAiQueue,this.wxksaiQueue,this.pureamQueue,this.huiquQueue,this.omnibiuQueue,this.novaiQueue])queue.sourceEnabled=()=>false;
+    for(const queue of [this.vercelQueue,this.argoLinkQueue,this.higgsfieldQueue,this.sluiceQueue,this.longAiQueue,this.wxksaiQueue,this.pureamQueue,this.huiquQueue,this.omnibiuQueue])queue.sourceEnabled=()=>false;
     this.aividQueue.retired=true;
     this.upscaleQueue = new UpscaleQueue();
     this.running = false;
