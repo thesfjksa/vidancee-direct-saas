@@ -140,7 +140,7 @@ function mockProvider(t,{maintenance=[],prices={},submit=()=>Response.json({id:'
 test('single unified public entry: maintenance skipped, exact 17s quote covers fallback routes',async t=>{
   const calls=mockProvider(t,{maintenance:['sv28']});
   await assert.rejects(nov.catalog({...s,novaiApiKey:''}));
-  const {video}=await nov.catalog(s);assert.equal(video.length,2);assert.equal(video[0].id,nov.exclusiveId);assert.equal(video[0].label,'Exclusive Video');assert.equal(video[0].novLivePricing,true);assert.equal(nov.isModel(economy.ID),false);
+  const {video}=await nov.catalog(s);assert.equal(video.length,1);assert.equal(video[0].id,nov.cinemaId);assert.equal(video[0].label,'Cinema 4');assert.equal(video[0].novLivePricing,true);assert.equal(nov.isModel(economy.ID),false);
   assert.equal(nov.isModel(nov.id),false);assert.equal(nov.isModel(nov.channelId),false);
   const {quote}=await nov.quoteEconomy(s,{...autoOpts,previewNovReferences:{imageRoles:['image_references'],videoCount:0,audioCount:1}},true);
   assert.equal(quote.sourceUsd,.4);
@@ -201,46 +201,16 @@ test('successful economy generation returns unused reserved credits atomically',
   assert.deepEqual(writes[2].args,[1764,.25,'db:video','test']);
 });
 
-test('SV47 exclusive remains available, variable duration and 720p/1080p with live pricing',async t=>{
-  let cost=510;const calls=[];
-  t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push(body);return Response.json({cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'});});
-  const input={model:nov.exclusiveId,duration:10,resolution:'720p',aspectRatio:'9:16',prompt:'test'};
-  assert.equal(nov.isModel(nov.exclusiveId),true);
-  assert.deepEqual(nov.payload(input),{model:'muse-video-v3',server:'sv47',mode:'t2v',prompt:'test',duration:10,aspect_ratio:'9:16',upscale4k:'goc'});
-  const {quote}=await nov.quote(s,input,true);assert.equal(quote.sourceUsd,.510);
-  cost=1530;assert.equal((await nov.quote(s,{...input,duration:24},true)).quote.sourceUsd,1.53);
-  assert.equal(calls.at(-1).duration,24);
-  await assert.rejects(nov.quote(s,{...input,duration:25},true),/duration/);
-  cost=800;assert.equal((await nov.quote(s,{...input,resolution:'1080p'},true)).quote.sourceUsd,.8);assert.equal(calls.at(-1).upscale4k,'1080p');
-  await assert.rejects(nov.quote(s,{...input,resolution:'4k'},true),/resolution/);
-  const ref={role:'image_references',mimeType:'image/jpeg',url:'https://example.com/ref.jpg'};
-  assert.equal(nov.payload(input,[ref]).mode,'ref');
-  assert.equal(nov.payload(input,[{...ref,role:'start_image'}]).mode,'i2v');
-  assert.equal(nov.payload(input,[{...ref,role:'start_image'},{...ref,role:'end_image'}]).mode,'start-end');
-  assert.equal(nov.payload(input,[ref,{role:'audio_references',mimeType:'audio/mpeg',url:'https://example.com/a.mp3'}]).audio_url,'https://example.com/a.mp3');
-  assert.throws(()=>nov.payload(input,Array(21).fill(ref)));
-  assert.throws(()=>nov.payload(input,[{role:'video_references',mimeType:'video/mp4',url:'https://example.com/test.mp4'}]));
-  cost=10001;await assert.rejects(nov.quote(s,input,true),/price could not be verified/);
-});
-test('SV47 worker rejects cost increase above reviewed reservation and dispatches once at verified price',async t=>{
-  let cost=511;const calls=[];t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push({body,headers:req.headers});
-    return Response.json(url.endsWith('/estimate')?{cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'}:{id:'sv47-receipt'});});
-  const q=new NovaiQueue({getSettings:async()=>s});q.references=async()=>[];let receipt;
-  q.saveVideoReceipt=async(db,job,id)=>receipt=id;
-  const job={id:'sv47-job',model:nov.exclusiveId,prompt:'test',generation_options:JSON.stringify({duration:10,resolution:'720p',aspectRatio:'16:9',sourceUsd:.510,model:{providerModelId:nov.exclusiveUpstream}})};
-  const db={execute:async()=>[{affectedRows:1}]};
-  await assert.rejects(q.submit(db,job,s.novaiApiKey),/price could not be verified/);assert.equal(calls.length,1);
-  cost=510;await q.submit(db,job,s.novaiApiKey);
-  assert.equal(receipt,'sv47-receipt');assert.equal(calls.length,3);assert.deepEqual(calls[1].body,calls[2].body);assert.equal(calls[2].headers['Idempotency-Key'],'sv47-job');
-});
-
-test('SV47 enhanced dispatch verifies both the full quote and native fallback price',async t=>{
-  const calls=[];t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push({url,body});return Response.json(url.endsWith('/estimate')?{cost:body.upscale4k==='1080p'?800:512,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'}:{id:'hd-receipt'});});
-  const q=new NovaiQueue({getSettings:async()=>s});q.references=async()=>[];let operation;
-  q.saveVideoReceipt=async(db,job,id,a,opts)=>{assert.equal(id,'hd-receipt');operation=opts.operation;};
-  const job={id:'hd',model:nov.exclusiveId,prompt:'test',generation_options:JSON.stringify({duration:10,resolution:'1080p',aspectRatio:'16:9',sourceUsd:.8,model:{providerModelId:nov.exclusiveUpstream}})};
-  await q.submit({execute:async()=>[{affectedRows:1}]},job,s.novaiApiKey);
-  assert.deepEqual(calls.map(c=>c.body.upscale4k),['1080p','goc','1080p']);assert.equal(operation.targetResolution,'1080p');assert.equal(operation.baseUsd,.512);
+test('SV47 is unavailable to stale clients and cannot dispatch new work',async t=>{
+  const fetch=t.mock.method(global,'fetch',async()=>{throw Error('Unexpected request');});
+  assert.equal(nov.isModel(nov.exclusiveId),false);
+  const input={...opts,model:nov.exclusiveId,duration:10};
+  for(const preview of [true,false])await assert.rejects(nov.quote(s,input,preview),/unavailable/);
+  const q=new NovaiQueue({getSettings:async()=>s});
+  assert.doesNotMatch(q.queuedSql(),/exclusive_video_sv47/);
+  const job={id:'old',model:nov.exclusiveId,prompt:'test',generation_options:JSON.stringify({...input,model:{providerModelId:nov.exclusiveUpstream}})};
+  await assert.rejects(q.submit({},job,s.novaiApiKey),/no longer available/);
+  assert.equal(fetch.mock.callCount(),0);
 });
 test('SV47 fallback delivers original and refunds enhancement credits atomically',async t=>{
   t.mock.method(require('../src/video_outputs'),'saveVideoOutput',async()=> 'db:video');
