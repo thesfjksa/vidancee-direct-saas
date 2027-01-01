@@ -1377,3 +1377,8 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - NOV updated its documented SV47 input to permit `upscale4k: '1080p'`; 720p stays `goc`. Both resolutions are selectable in the same existing model; no standalone upscale tab. API duration contract now 4–24s, reduced from the prior 4–30s. Live estimates include the chosen resolution and worker refuses increased cost before dispatch.
 - Enhanced jobs reserve the full quote, also verify the native fallback estimate and record the customer multiplier. Output dimensions are checked on the staged MP4; if enhancement fails, deliver original as 720p and return unused enhancement credits atomically. Older receipts preserve prior behavior. No paid generation. Full CI and production verification pending.
+
+## 1 January 2027 — Cinema 4 (SV4)
+
+- Added Cinema 4 alongside SV47 under existing NOV credentials. The SV4 API parameter list at https://nov.ai.vn/api-docs/models/cinema-video-5-20s confirms 10, 15, 20 and 30 seconds despite the shorter title. Use the direct resolution field for 720p and 1080p, with a verified live quote before reservation and dispatch. Legacy routes remain retired.
+- All 60 targeted tests passed locally with simulated estimates and worker dispatch. CI and deployment pending. Verify the live admin description and check customer visibility with an enabled NOV account. No paid test.

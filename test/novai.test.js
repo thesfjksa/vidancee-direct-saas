@@ -140,7 +140,7 @@ function mockProvider(t,{maintenance=[],prices={},submit=()=>Response.json({id:'
 test('single unified public entry: maintenance skipped, exact 17s quote covers fallback routes',async t=>{
   const calls=mockProvider(t,{maintenance:['sv28']});
   await assert.rejects(nov.catalog({...s,novaiApiKey:''}));
-  const {video}=await nov.catalog(s);assert.equal(video.length,1);assert.equal(video[0].id,nov.exclusiveId);assert.equal(video[0].label,'Exclusive Video');assert.equal(video[0].novLivePricing,true);assert.equal(nov.isModel(economy.ID),false);
+  const {video}=await nov.catalog(s);assert.equal(video.length,2);assert.equal(video[0].id,nov.exclusiveId);assert.equal(video[0].label,'Exclusive Video');assert.equal(video[0].novLivePricing,true);assert.equal(nov.isModel(economy.ID),false);
   assert.equal(nov.isModel(nov.id),false);assert.equal(nov.isModel(nov.channelId),false);
   const {quote}=await nov.quoteEconomy(s,{...autoOpts,previewNovReferences:{imageRoles:['image_references'],videoCount:0,audioCount:1}},true);
   assert.equal(quote.sourceUsd,.4);
@@ -201,7 +201,7 @@ test('successful economy generation returns unused reserved credits atomically',
   assert.deepEqual(writes[2].args,[1764,.25,'db:video','test']);
 });
 
-test('SV47 exclusive is the only active model, variable duration and 720p/1080p with live pricing',async t=>{
+test('SV47 exclusive remains available, variable duration and 720p/1080p with live pricing',async t=>{
   let cost=510;const calls=[];
   t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push(body);return Response.json({cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'});});
   const input={model:nov.exclusiveId,duration:10,resolution:'720p',aspectRatio:'9:16',prompt:'test'};
@@ -252,4 +252,51 @@ test('SV47 fallback delivers original and refunds enhancement credits atomically
   const q=new NovaiQueue();q.log=()=>{};
   await q.complete({getConnection:async()=>conn},{id:'test',model:nov.exclusiveId,provider_job_id:'receipt',novEnhanced:false,novFinalUsd:.25},{});
   assert.equal(committed,1);assert.deepEqual(writes[0].args,[1058.4,42]);assert.match(writes[2].sql,/resolution='720p'/);assert.equal(writes[2].args[0],1764);
+});
+
+test('Cinema 4 exposes exactly eight live-priced SV4 choices and preserves reference order',async t=>{
+  const cinema=(await nov.catalog(s)).video.find(m=>m.id===nov.cinemaId);
+  assert.equal(cinema.label,'Cinema 4');
+  assert.equal(cinema.promptMaxChars,50000);
+  assert.deepEqual(cinema.resolutions.map(r=>r.id),['720p','1080p']);
+  assert.equal(require('../src/retired_models').isRetiredModel({provider:'novai',id:cinema.id}),false);
+  assert.equal(require('../src/retired_providers').safelyUnsent({provider:'novai',model:cinema.id,status:'queued'}),false);
+  const input={...opts,model:cinema.id};
+  let last,server='sv4';
+  t.mock.method(global,'fetch',async(url,req)=>{
+    assert.ok(url.endsWith('/estimate'));
+    last=JSON.parse(req.body);
+    const cost=(last.resolution==='720p'?[225,450]:[293,585])[Number(last.duration)>=20?1:0];
+    return Response.json({cost,server_id:server,canonical_model:'cinema-video-5-20s',currency:'CREDIT'});
+  });
+  for(const r of cinema.resolutions){
+    assert.deepEqual(r.durations.map(d=>d.seconds),[10,15,20,30]);
+    for(const {seconds:duration} of r.durations){
+      const resolution=r.id;
+      const {quote}=await nov.quote(s,{...input,duration,resolution},true);
+      assert.deepEqual(last,{model:'cinema-video-5-20s',server:'sv4',resolution,duration:String(duration),aspect_ratio:'16:9',prompt:'Price estimate'});
+      assert.equal(quote.sourceUsd,(duration<=15?(resolution==='720p'?225:293):(resolution==='720p'?450:585))*s.novaiUsdPerCredit);
+    }
+  }
+  const refs=['a','b','c','d'].map(url=>({mimeType:'image/png',role:'image_references',url}));
+  assert.deepEqual(nov.payload(input,refs).image_urls,['a','b','c','d']);
+  assert.throws(()=>nov.payload(input,[...refs,refs[0]]));
+  assert.equal(nov.payload(input,[{...refs[0],role:'start_image'},{...refs[1],role:'end_image'}]).end_image_url,'b');
+  await assert.rejects(nov.quote(s,{...input,duration:25},true),/duration/);
+  await assert.rejects(nov.quote(s,{...input,resolution:'2k-upscale'},true),/resolution/);
+  server='sv47';await assert.rejects(nov.quote(s,input,true),/price could not be verified/);
+});
+test('Cinema 4 worker dispatches the verified SV4 resolution directly',async t=>{
+  const calls=[];
+  t.mock.method(global,'fetch',async(url,req)=>{
+    calls.push(JSON.parse(req.body));
+    return Response.json(url.endsWith('/estimate')?{cost:585,currency:'CREDIT',server_id:'sv4',model:nov.cinemaUpstream}:{id:'sv4-receipt'});
+  });
+  const q=new NovaiQueue({getSettings:async()=>s});q.references=async()=>[];
+  assert.match(q.queuedSql(),/cinema_video_sv4/);
+  let receipt;q.saveVideoReceipt=async(db,job,id)=>receipt=id;
+  const job={id:'sv4-job',model:nov.cinemaId,prompt:'test',generation_options:JSON.stringify({duration:30,resolution:'1080p',aspectRatio:'16:9',sourceUsd:.585,model:{providerModelId:nov.cinemaUpstream}})};
+  await q.submit({execute:async()=>[{affectedRows:1}]},job,s.novaiApiKey);
+  assert.equal(receipt,'sv4-receipt');assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
+  assert.equal(calls[1].resolution,'1080p');assert.equal(calls[1].upscale4k,undefined);
 });
