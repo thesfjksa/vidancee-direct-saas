@@ -2713,7 +2713,7 @@ function syncVideoGenerateButton(){
 async function fetchQuote(body,{longVideo=false}={}){
   const model=String(body.model||'');
   const premium=model.startsWith('aivid_');
-  const nov=/^muse_video_2_(sv28|channel_1|auto)$/.test(model);
+  const nov=model==='cinema_video_sv4'||/^muse_video_2_(sv28|channel_1|auto)$/.test(model);
   // Premium previews read the form price for the selected settings. The
   // submitted prompt and files still receive a fresh quote on the server.
   const request=premium?{...body,prompt:undefined,previewVideoSeconds:undefined}:longVideo?{...body,prompt:undefined,previewVideoSeconds:undefined}:body;
