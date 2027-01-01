@@ -1,6 +1,6 @@
 'use strict';
 const {VercelQueue,savedOptions,VIDEO_SUBMISSION_REVIEW_MESSAGE}=require('./vercel_queue');
-const {api,payload,verifyEstimate,modelFor,publicIdForUpstream,id:sv28Id}=require('./novai');
+const {api,payload,verifyEstimate,modelFor,publicIdForUpstream,id:sv28Id,exclusiveId}=require('./novai');
 const economy=require('./novai_economy');
 const {stageVideo}=require('./staged_video');
 const {checkOutputUrl}=require('./provider/vercel');
@@ -28,6 +28,10 @@ class NovaiQueue extends VercelQueue{
     // dispatch above it, even when NOV changes pricing after the quote.
     const verifiedCost=await verifyEstimate(key,body,o.sourceUsd/Number(s.novaiUsdPerCredit));
     const operation={model:body.model,server:body.server};
+    if(selected===exclusiveId&&o.resolution==='1080p'){
+      const baseCost=await verifyEstimate(key,{...body,upscale4k:'goc'},verifiedCost);
+      Object.assign(operation,{targetResolution:'1080p',baseUsd:baseCost*Number(s.novaiUsdPerCredit),usdPerCredit:Number(s.novaiUsdPerCredit)});
+    }
     const [result]=await db.execute("UPDATE generations SET provider_operation=?,provider_cost=?,updated_at=UTC_TIMESTAMP() WHERE id=? AND status='submitting' AND provider_operation IS NULL AND refunded_at IS NULL",[JSON.stringify(operation),verifiedCost*s.novaiUsdPerCredit,job.id]);
     if(!result.affectedRows)return;
     let id=null,rejection=null,diagnostic=null;
@@ -104,11 +108,23 @@ class NovaiQueue extends VercelQueue{
         const cost=route&&economy.estimateCost(route,task);
         if(cost&&Number.isFinite(operation.usdPerCredit)&&operation.usdPerCredit>0)finalJob={...job,novFinalUsd:cost*operation.usdPerCredit};
       }
+      if(job.model===exclusiveId){
+        const operation=JSON.parse(job.provider_operation||'{}');
+        if(operation.targetResolution==='1080p'&&Number.isFinite(operation.baseUsd)&&operation.baseUsd>0){
+          const dimensions=await stagedDimensions(output);
+          const enhanced=dimensions&&Math.min(dimensions.width,dimensions.height)>=1080*.98;
+          const actual=Number(task.cost);
+          const trustedCost=task.server_id==='sv47'&&(task.canonical_model||task.model)==='muse-video-v3'&&['CREDIT','CREDITS'].includes(String(task.currency).toUpperCase())&&Number.isFinite(actual)&&actual>0&&Number.isFinite(operation.usdPerCredit)&&operation.usdPerCredit>0?actual*operation.usdPerCredit:null;
+          // NOV may return its native render if enhancement failed. Never label
+          // it 1080p or keep the enhancement premium when dimensions are lower.
+          finalJob={...job,novEnhanced:Boolean(enhanced),novFinalUsd:Math.min(Number(job.provider_cost),trustedCost??Infinity,enhanced?Infinity:operation.baseUsd)};
+        }
+      }
       return await this.complete(db,finalJob,output);
     }finally{await output.cleanup();}
   }
   async complete(db,job,output){
-    if(job.model!==economy.ID)return super.complete(db,job,output);
+    if(job.model!==economy.ID&&!(job.model===exclusiveId&&typeof job.novEnhanced==='boolean'))return super.complete(db,job,output);
     const conn=await db.getConnection();
     try{
       await conn.beginTransaction();
@@ -127,12 +143,32 @@ class NovaiQueue extends VercelQueue{
       if(difference>0){
         await conn.execute('UPDATE users SET credits=credits+? WHERE id=?',[difference,row.user_id]);
         await conn.execute(`INSERT INTO credit_transactions (user_id,generation_id,amount,type,note,generation_provider,generation_model,generation_media_type)
-          VALUES (?,?,?,'generation_refund','Unused video fallback reservation','novai',?,'video')`,[row.user_id,job.id,difference,economy.ID]);
+          VALUES (?,?,?,'generation_refund',?,'novai',?,'video')`,[row.user_id,job.id,difference,job.model===exclusiveId?'Unused video enhancement reservation':'Unused video fallback reservation',job.model]);
       }
-      await conn.execute("UPDATE generations SET status='completed',credits_cost=?,provider_cost=?,output_url=?,completed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=?",[actual,usd,storage,job.id]);
+      if(job.model===exclusiveId&&!job.novEnhanced){
+        await conn.execute("UPDATE generations SET status='completed',credits_cost=?,provider_cost=?,output_url=?,resolution='720p',completed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),error_message=? WHERE id=?",[actual,usd,storage,'1080p enhancement did not complete; the original video is available in 720p. Unused credits were returned.',job.id]);
+      }else await conn.execute("UPDATE generations SET status='completed',credits_cost=?,provider_cost=?,output_url=?,completed_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP(),error_message=NULL WHERE id=?",[actual,usd,storage,job.id]);
       await conn.commit();
       this.log(job,'job.completed','Completed',{reservedCredits:reserved,chargedCredits:actual,unusedCredits:difference});
     }catch(error){await conn.rollback();throw error;}finally{conn.release();}
   }
 }
-module.exports={NovaiQueue};
+// Read only the bounded moov box from the already validated staged MP4.
+async function stagedDimensions(output){
+  let offset=0;
+  for(let i=0;i<16384&&offset<output.size;i++){
+    const header=await output.readChunk(offset,Math.min(16,output.size-offset));
+    if(header.length<8)return null;
+    let length=header.readUInt32BE(0);
+    if(length===1){if(header.length<16)return null;length=Number(header.readBigUInt64BE(8));}
+    else if(length===0)length=output.size-offset;
+    if(!Number.isSafeInteger(length)||length<8||length>output.size-offset)return null;
+    if(header.toString('latin1',4,8)==='moov'){
+      if(length>16*1024*1024)return null;
+      return require('./enhance').mp4Dimensions(await output.readChunk(offset,length));
+    }
+    offset+=length;
+  }
+  return null;
+}
+module.exports={NovaiQueue,stagedDimensions};

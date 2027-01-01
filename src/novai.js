@@ -22,9 +22,9 @@ function modelFor(s,selected=id){
   const rate=Number(s.novaiUsdPerCredit);
   if(!s.novaiEnabled||!s.novaiApiKey||!Number.isFinite(rate)||rate<=0)fail('This model is unavailable.');
   if(selected===exclusiveId)return {provider:'novai',publicModelId:exclusiveId,providerModelId:exclusiveUpstream,label:'Exclusive Video',mediaType:'video',adapterSupported:true,
-    defaultResolution:'720p',resolutions:['720p'],defaultDuration:10,durations:Array.from({length:27},(_,i)=>i+4),
+    defaultResolution:'720p',resolutions:['720p','1080p'],defaultDuration:10,durations:Array.from({length:21},(_,i)=>i+4),
     defaultAspectRatio:'9:16',aspectRatios:['9:16','16:9','1:1','4:3','3:4','21:9'],inputLimits:{text:{max_chars:4000}},
-    pricing:{video_duration_pricing:[{resolution:'720p',cost_per_second:51*rate}]},
+    pricing:{video_duration_pricing:[{cost_per_second:51*rate}]},
     mediaRoles:['image_references','start_image','end_image'],referenceCapabilities:{textOnly:true,totalMax:21,image:cap(20,['image_references','start_image','end_image'],['jpg','png','webp'],10000000),audio:{...cap(1,['audio_references'],['mp3','wav','m4a'],15000000),needsImage:true}}};
   if(selected===economy.ID)return {provider:'novai',publicModelId:economy.ID,providerModelId:economy.UPSTREAM,label:'Muse 2',mediaType:'video',adapterSupported:true,
     defaultResolution:'720p',resolutions:['720p'],defaultDuration:5,durations:Array.from({length:28},(_,i)=>i+3),
@@ -77,14 +77,14 @@ function payload(o,refs=[]){
   const selected=o.model?.providerModelId||o.model||upstream;
   if(selected===exclusiveUpstream||selected===exclusiveId){
     const n=Number(o.duration);
-    if(!Number.isInteger(n)||n<4||n>30||o.resolution!=='720p'||!['9:16','16:9','1:1','4:3','3:4','21:9'].includes(o.aspectRatio)||typeof o.prompt!=='string'||!o.prompt.trim()||o.prompt.length>4000)fail('Unsupported video settings.',400);
+    if(!Number.isInteger(n)||n<4||n>24||!['720p','1080p'].includes(o.resolution)||!['9:16','16:9','1:1','4:3','3:4','21:9'].includes(o.aspectRatio)||typeof o.prompt!=='string'||!o.prompt.trim()||o.prompt.length>4000)fail('Unsupported video settings.',400);
     const images=refs.filter(r=>['image/jpeg','image/png','image/webp'].includes(r.mimeType));
     const audio=refs.filter(r=>['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/mp4','audio/m4a','audio/x-m4a'].includes(r.mimeType)&&r.role==='audio_references');
     if(images.length+audio.length!==refs.length||images.length>20||audio.length>1)fail('Unsupported references.',400);
     const starts=images.filter(r=>r.role==='start_image'),ends=images.filter(r=>r.role==='end_image'),ordinary=images.filter(r=>r.role==='image_references');
     if(starts.length+ends.length+ordinary.length!==images.length||starts.length>1||ends.length>1||ends.length&&!starts.length||((starts.length||ends.length)&&(ordinary.length||audio.length))||audio.length&&!ordinary.length)fail('Choose image references with optional audio, or a start frame with optional end frame.',400);
     const mode=ends.length?'start-end':starts.length?'i2v':ordinary.length?'ref':'t2v';
-    return {model:exclusiveUpstream,server:'sv47',mode,prompt:o.prompt,duration:n,aspect_ratio:o.aspectRatio,upscale4k:'goc',
+    return {model:exclusiveUpstream,server:'sv47',mode,prompt:o.prompt,duration:n,aspect_ratio:o.aspectRatio,upscale4k:o.resolution==='1080p'?'1080p':'goc',
       ...(starts.length?{image_url:starts[0].url}:{}),...(ends.length?{last_frame_url:ends[0].url}:{}),
       ...(ordinary.length?{image_urls:ordinary.map(r=>r.url)}:{}),...(audio.length?{audio_url:audio[0].url}:{})};
   }
@@ -150,7 +150,7 @@ function channelQuoteRefs(input,preview,duration){
     ...Array.from({length:videoCount},(_,i)=>placeholder('video','video_references',i,'mp4','video/mp4')),
     ...Array.from({length:audioCount},(_,i)=>placeholder('audio','audio_references',i,'mp3','audio/mpeg'))];
 }
-async function catalog(s){return {video:[{...publicVideoModel(modelFor(s,exclusiveId)),novLivePricing:true,novReferencePricing:true}]};}
+async function catalog(s){const model=publicVideoModel(modelFor(s,exclusiveId));return {video:[{...model,resolutions:model.resolutions.map(r=>r.id==='1080p'?{...r,label:'1080p (enhanced)'}:r),novLivePricing:true,novReferencePricing:true}]};}
 async function quote(s,input,preview=false){
   if(!isModel(input.model))fail('This model is unavailable.');
   const model=modelFor(s,exclusiveId);
