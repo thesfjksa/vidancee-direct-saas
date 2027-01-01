@@ -140,9 +140,9 @@ function mockProvider(t,{maintenance=[],prices={},submit=()=>Response.json({id:'
 test('single unified public entry: maintenance skipped, exact 17s quote covers fallback routes',async t=>{
   const calls=mockProvider(t,{maintenance:['sv28']});
   await assert.rejects(nov.catalog({...s,novaiApiKey:''}));
-  const {video}=await nov.catalog(s);assert.equal(video.length,1);assert.equal(video[0].id,economy.ID);assert.equal(video[0].label,'Muse 2');assert.equal(video[0].novEconomy,true);
+  const {video}=await nov.catalog(s);assert.equal(video.length,1);assert.equal(video[0].id,nov.exclusiveId);assert.equal(video[0].label,'Exclusive Video');assert.equal(video[0].novLivePricing,true);assert.equal(nov.isModel(economy.ID),false);
   assert.equal(nov.isModel(nov.id),false);assert.equal(nov.isModel(nov.channelId),false);
-  const {quote}=await nov.quote(s,{...autoOpts,previewNovReferences:{imageRoles:['image_references'],videoCount:0,audioCount:1}},true);
+  const {quote}=await nov.quoteEconomy(s,{...autoOpts,previewNovReferences:{imageRoles:['image_references'],videoCount:0,audioCount:1}},true);
   assert.equal(quote.sourceUsd,.4);
   assert.deepEqual(calls.map(c=>c.body.server).sort(),['sv58','sv59']);
   assert.ok(calls.every(c=>c.body.image_urls.length===1&&c.body.audio_urls.length===1));
@@ -199,4 +199,16 @@ test('successful economy generation returns unused reserved credits atomically',
   assert.deepEqual(writes[0].args,[1058.4,42]);
   assert.match(writes[1].sql,/credit_transactions/);
   assert.deepEqual(writes[2].args,[1764,.25,'db:video','test']);
+});
+
+test('SV47 exclusive is the only active model, fixed 10s, native 720p and exact estimate',async t=>{
+  let cost=68; const calls=[];
+  t.mock.method(global,'fetch',async(url,req)=>{const body=JSON.parse(req.body);calls.push(body);return Response.json({cost,currency:'CREDIT',server_id:'sv47',model:'muse-video-v3'});});
+  const input={model:nov.exclusiveId,duration:10,resolution:'720p',aspectRatio:'9:16',prompt:'test'};
+  assert.equal(nov.isModel(nov.exclusiveId),true);
+  assert.deepEqual(nov.payload(input),{model:'muse-video-v3',server:'sv47',prompt:'test',aspect_ratio:'9:16',upscale4k:'goc'});
+  const {quote}=await nov.quote(s,input,true);assert.equal(quote.sourceUsd,.068);
+  await assert.rejects(nov.quote(s,{...input,duration:15},true),/duration/);
+  cost=69;await assert.rejects(nov.quote(s,input,true),/price could not be verified/);
+  assert.throws(()=>nov.payload(input,[{role:'video_references',mimeType:'video/mp4',url:'https://example.com/test.mp4'}]));
 });

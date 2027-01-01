@@ -1365,3 +1365,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 - Video Studio offers **1080p (upscaled)** for MiniMax H3 Cinematic when the account can use the configured Upscaler. It renders with vgenv at 768p and requests 1080p from the existing fal ByteDance upscaler. The customer reviews one combined credit quote. Long clips use vgenv’s live 768p quote and keep the original render-cost ceiling separate from upscale credits.
 - The worker keeps the upscale receipt on the original generation and resumes it after restart. An interrupted submission with no saved receipt is not re-sent. An unsuccessful upscale delivers the 768p render and returns the exact upscale portion of the reservation. Only a verified 1080p-class output is published as 1080p.
 - Mock tests cover the 768p payload, combined quote, accepted receipt recovery, output dimensions, and refund. The web deployment was verified in the live public catalog. The worker path has mocked coverage. A paid end-to-end render and active worker revision remain unverified.
+
+
+## 1 January 2027 — NOV Exclusive Video (SV47)
+
+- Owner requested exactly SV47 Exclusive 10s Video · 720p. Restore NOV connection controls and only the new `exclusive_video_10s` catalog ID. Upstream `muse-video-v3` pinned to `sv47`, 10 seconds, 720p, 9:16/16:9/1:1, 4,000 characters and up to 10 ordinary image references. No upscaling or duration payload; documented 68-credit flat price is checked by the free estimate before reservation and dispatch.
+- Older NOV models remain retired, accepted receipts remain recoverable, old definitely-unsubmitted jobs remain refundable. No paid generation. Deployment and account enable/visibility verification pending CI.
