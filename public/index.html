@@ -513,6 +513,7 @@
       </form>
       <div class="vt-history">
         <h2>Video Tools history</h2>
+        <p class="muted">Download your videos within 48 hours of completion.</p>
         <div id="videoToolsGallery" class="gallery"></div>
       </div>
     </section>
@@ -599,7 +600,7 @@
           <div class="canvas-head">
             <div>
               <h1>Your generations</h1>
-              <p>Review, reuse and download your work.</p>
+              <p>Download your files within 48 hours of completion. Older generations are deleted automatically.</p>
             </div>
             <div class="filters">
               <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)"><svg class="cine-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>All</span></button>
@@ -683,7 +684,7 @@
         <main class="canvas">
           <div class="studio-intro"><div><div class="studio-eyebrow">Image Studio</div><h1>Compose an image.</h1><p>Describe the subject, framing and light.</p></div><div class="studio-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></div></div>
           <div class="canvas-head">
-            <div><h1>Your images</h1><p>Your growing collection of original images.</p></div>
+            <div><h1>Your images</h1><p>Download your files within 48 hours of completion. Older generations are deleted automatically.</p></div>
             <div class="filters">
               <button class="filter-btn active" onclick="setImageFilter('all',this)">All</button>
               <button class="filter-btn" onclick="setImageFilter('completed',this)">Completed</button>
@@ -749,7 +750,7 @@
             <button id="cloneSpeechBtn" class="btn primary voice-start-action" onclick="createCloneSpeech()" disabled>Generate with clone</button><div id="cloneSpeechMsg" class="msg muted" aria-live="polite"></div>
           </div>
         </div>
-        <div class="card" style="margin-top:18px"><div class="panel-title">Voice history</div><div class="panel-sub">Play and download speech, dialogue, converted voices and dubbed media.</div><div id="voiceHistory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px"></div></div>
+        <div class="card" style="margin-top:18px"><div class="panel-title">Voice history</div><div class="panel-sub">Download your files within 48 hours of completion. Older generations are deleted automatically.</div><div id="voiceHistory" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px"></div></div>
       </div>
     </section>
 
@@ -800,7 +801,7 @@
         <main class="canvas">
           <div class="studio-intro"><div><div class="studio-eyebrow">Cartoon Studio</div><h1>Animate a story.</h1><p>Pick an illustration style and describe what happens.</p></div><div class="studio-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8 14.5c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/></svg></div></div>
           <div class="canvas-head">
-            <div><h1>Your cartoons</h1><p>Every cartoon you have made.</p></div>
+            <div><h1>Your cartoons</h1><p>Download your files within 48 hours of completion. Older generations are deleted automatically.</p></div>
           </div>
           <div id="cartoonGallery" class="gallery"></div>
         </main>
@@ -810,7 +811,7 @@
     <section id="library" class="section">
       <div class="page">
         <div class="page-head">
-          <div><img class="cmm-page-art cmm-visual" src="/assets/site-art/library.svg" alt="" loading="lazy" decoding="async"><h1>Library</h1><p>Everything you have generated, in one visual archive.</p></div>
+          <div><img class="cmm-page-art cmm-visual" src="/assets/site-art/library.svg" alt="" loading="lazy" decoding="async"><h1>Library</h1><p>Download your files within 48 hours of completion. Older generations are deleted automatically.</p></div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px">
             <button type="button" class="btn secondary" onclick="loadGenerations()"><svg class="cmm-glyph" aria-hidden="true" focusable="false"><use href="/assets/site-art/glyphs.svg#refresh"></use></svg>Refresh</button>
             <a class="btn primary" href="/api/generations/backup" download title="Download completed videos and their prompts as a ZIP">Download backup</a>
