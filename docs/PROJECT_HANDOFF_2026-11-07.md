@@ -1387,3 +1387,9 @@ PR #180 logs `aivid.preparation_failed` in **Admin → Activity** with safe `sta
 
 - Remove SV47 from the customer and admin lists, block new quotes and submissions by ID and exclude it from worker claims. Apply existing guarded refunds for unsent queued jobs. Preserve history, polling and enhancement settlement for accepted jobs. Cinema 4 (SV4) remains active.
 - 58 targeted tests passed. CI and deployment pending. Verify the live Studio and admin pages after merge.
+
+## 2 January 2027 — Rolling 48-hour generation retention
+
+All accounts use the same 48-hour UTC window from completion (last update for legacy rows missing completion). Keep in-flight and unresolved submissions. Existing media removers recheck eligibility under lock and preserve ledger attribution. The standalone worker starts on boot, scans 25 rows at a time and checks again every minute after a full sweep. Activity shows batch counts. Worker health reports generationRetention timing and errors. The separate 12-hour admin warning does not control this schedule. Reports that read generation rows will only include retained rows.
+
+16 retention, backup, cleanup and credit tests passed locally. CI and deployment pending. Check the worker health and customer notices after deployment and monitor storage deletion warnings.

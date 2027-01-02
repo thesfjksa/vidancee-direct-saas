@@ -17,7 +17,7 @@ const {startStorageMigrationLoop}=require('./src/r2_migration.js');
 let worker=null;
 let stopDriveMigration=null,stopStorageMigration=null;
 let stopping=false;
-let healthServer=null;
+let healthServer=null,generationRetention=null;
 const port=Number(process.env.PORT||3000);
 const host=process.env.HOST||'0.0.0.0';
 
@@ -91,6 +91,7 @@ healthServer=http.createServer((req,res)=>{
       pid:process.pid,
       uptimeSeconds:Math.round(process.uptime()),
       revision:8,
+      generationRetention,
       imageQuoteRevision:1,lumenonImageRevision:1,
       gatewayPolling:worker.vercelQueue.health(),
       api888Polling:worker.api888Queue.health(),
@@ -163,6 +164,7 @@ healthServer.listen(port,host,()=>{
   await ensureGatewayCatalog().catch(error=>console.error('Gateway catalog initialization failed:',error.message));
   worker=new GenerationWorker();
   worker.start();
+  generationRetention=require('./src/generation_retention').startGenerationRetention(getPool());
   // Customers only see 888API models that 888API currently marks available.
   const refreshHealth=async()=>{
     try{
